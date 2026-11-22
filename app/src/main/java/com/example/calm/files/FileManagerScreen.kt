@@ -1,0 +1,1241 @@
+package com.example.calm.files
+
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
+import com.example.calm.media.CalmVideoPlayerScreen
+import com.example.calm.requestAllFilesPermission
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private enum class SortMode(val label: String) { NAME("按名称"), TIME("按时间"), SIZE("按大小") }
+private enum class PasteMode { COPY, MOVE }
+private data class ClipboardState(val mode: PasteMode, val files: List<File>)
+private data class InputAction(val title: String, val initial: String, val onConfirm: (String) -> Unit)
+
+/**
+ * 全盘文件管理器
+ * - 根路径 /storage/emulated/0，面包屑跳转、排序、搜索
+ * - 新建文件夹 / 重命名 / 复制 / 移动 / 删除 / 多选压缩 ZIP
+ * - 压缩包（zip/cbz/jar/epub）免解压浏览与一键解压
+ * - 智能分发：小说/漫画（回调预留）、音视频（CalmVideoPlayerScreen）、图片全屏预览
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun FileManagerScreen(
+    onClose: () -> Unit,
+    onOpenNovel: (File) -> Unit = {},
+    onOpenComic: (File) -> Unit = {},
+    embedded: Boolean = false
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val root = remember { Environment.getExternalStorageDirectory() }
+
+    var currentDir by remember { mutableStateOf(root) }
+    var entries by remember { mutableStateOf<List<File>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var sortMode by remember { mutableStateOf(SortMode.NAME) }
+    var query by remember { mutableStateOf("") }
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var clipboard by remember { mutableStateOf<ClipboardState?>(null) }
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+
+    // 视图模式：home 分类首页 / dir 目录浏览 / category:xx 分类聚合列表
+    var browseMode by remember { mutableStateOf("home") }
+    var categoryFiles by remember { mutableStateOf<List<File>>(emptyList()) }
+    var categoryLoading by remember { mutableStateOf(false) }
+
+    var showSortMenu by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    var inputAction by remember { mutableStateOf<InputAction?>(null) }
+    var confirmDelete by remember { mutableStateOf<List<File>?>(null) }
+    var archiveBrowse by remember { mutableStateOf<File?>(null) }
+    var imagePreview by remember { mutableStateOf<Pair<List<File>, Int>?>(null) }
+    var videoPlay by remember { mutableStateOf<File?>(null) }
+    var pdfView by remember { mutableStateOf<File?>(null) }
+
+    fun selectedFiles(): List<File> = selected.mapNotNull { path -> entries.firstOrNull { it.absolutePath == path } ?: File(path) }
+
+    fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+
+    fun dispatch(file: File, siblings: List<File> = emptyList()) {
+        when {
+            file.isDirectory -> currentDir = file // 打开文件夹就是进入文件夹浏览
+            file.extension.lowercase() == "pdf" -> pdfView = file // PDF → 内置 PdfRenderer 查看器
+            ArchiveHelper.isArchive(file) -> {
+                // 单击压缩包一律免解压预览（漫画模式请长按压缩包）
+                busy = true
+                scope.launch {
+                    val imageCount = withContext(Dispatchers.IO) {
+                        ArchiveHelper.countImageEntries(ArchiveHelper.listEntries(file))
+                    }
+                    busy = false
+                    archiveBrowse = file
+                }
+            }
+            file.extension.lowercase() in com.example.calm.reader.novel.BookParser.novelExtensions -> onOpenNovel(file)
+            file.extension.lowercase() in ArchiveHelper.videoExtensions ||
+                file.extension.lowercase() in ArchiveHelper.audioExtensions -> videoPlay = file
+            file.extension.lowercase() in ArchiveHelper.imageExtensions -> {
+                // 图片预览：收集同级图片列表，支持左右滑动切换
+                busy = true
+                scope.launch {
+                    val images = withContext(Dispatchers.IO) {
+                        file.parentFile?.listFiles()
+                            ?.filter { it.isFile && it.extension.lowercase() in ArchiveHelper.imageExtensions }
+                            ?.sortedWith { a, b -> a.name.naturalCompare(b.name) }
+                            ?: listOf(file)
+                    }
+                    busy = false
+                    val idx = images.indexOfFirst { it.absolutePath == file.absolutePath }
+                    imagePreview = images to idx.coerceAtLeast(0)
+                }
+            }
+            else -> toast("暂不支持打开此类型文件")
+        }
+    }
+
+    // 返回手势：清空多选 → 分类聚合列表回首页 → root 浏览回首页 → 目录上一级（根目录交外层）
+    androidx.activity.compose.BackHandler(
+        enabled = selected.isNotEmpty() || browseMode != "home" || currentDir != root
+    ) {
+        when {
+            selected.isNotEmpty() -> selected = emptySet()
+            browseMode.startsWith("category:") -> browseMode = "home"
+            browseMode == "dir" && currentDir == root -> browseMode = "home"
+            browseMode == "dir" -> currentDir = currentDir.parentFile ?: root
+        }
+    }
+
+    // 进入时自动申请全盘存储权限
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+            requestAllFilesPermission(context)
+        }
+    }
+
+    // 分类聚合扫描
+    fun openCategory(cat: FileCategory) {
+        browseMode = "category:" + cat.key
+        categoryLoading = true
+        scope.launch {
+            categoryFiles = withContext(Dispatchers.IO) { scanCategory(root, cat) }
+            categoryLoading = false
+        }
+    }
+
+    // 目录读取（IO + 排序 + 搜索过滤）
+    LaunchedEffect(currentDir, sortMode, query, refreshTick) {
+        loading = true
+        entries = withContext(Dispatchers.IO) {
+            val list = currentDir.listFiles()?.toList() ?: emptyList()
+            list.filter { it.name.contains(query.trim(), ignoreCase = true) }
+                .sortedWith(
+                    compareByDescending<File> { it.isDirectory }
+                        .then(
+                            when (sortMode) {
+                                SortMode.NAME -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+                                SortMode.TIME -> compareByDescending<File> { it.lastModified() }
+                                SortMode.SIZE -> compareByDescending<File> { if (it.isFile) it.length() else 0L }
+                            }
+                        )
+                )
+        }
+        loading = false
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+    ) {
+        when {
+            // ================= 分类首页 =================
+            browseMode == "home" -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                ) {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                    Text(
+                        text = "文件管理",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { requestAllFilesPermission(context) }) {
+                        Icon(Icons.Default.Key, contentDescription = "权限", Modifier.size(18.dp))
+                    }
+                }
+
+                var categoryCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+                LaunchedEffect(Unit) {
+                    categoryCounts = withContext(Dispatchers.IO) {
+                        fileCategories().drop(1).associate { it.key to scanCategory(root, it).size }
+                    }
+                }
+                LazyColumn {
+                    val categories = fileCategories()
+                    item {
+                        CategoryRow(
+                            icon = Icons.Default.Folder,
+                            label = "全部文件",
+                            subtitle = "浏览内部存储全部文件",
+                            onClick = {
+                                currentDir = root
+                                browseMode = "dir"
+                            }
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    }
+                    items(categories.drop(1), key = { it.key }) { cat ->
+                        val count = categoryCounts[cat.key]
+                        CategoryRow(
+                            icon = cat.icon,
+                            label = cat.label,
+                            subtitle = count?.let { "$it 个文件" } ?: "…",
+                            onClick = { openCategory(cat) }
+                        )
+                    }
+                }
+            }
+
+            // ================= 分类聚合列表 =================
+            browseMode.startsWith("category:") -> {
+                val catKey = browseMode.removePrefix("category:")
+                val cat = fileCategories().firstOrNull { it.key == catKey }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                ) {
+                    IconButton(onClick = { browseMode = "home" }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回分类")
+                    }
+                    Text(
+                        text = "${cat?.label ?: "分类"}（${categoryFiles.size}）",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                when {
+                    categoryLoading -> {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator()
+                                Spacer(Modifier.height(8.dp))
+                                Text("正在扫描全盘…", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
+                            }
+                        }
+                    }
+                    categoryFiles.isEmpty() -> {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("未找到该类型的文件", color = MaterialTheme.colorScheme.outline, fontSize = 13.sp)
+                        }
+                    }
+                    else -> {
+                        LazyColumn(contentPadding = PaddingValues(vertical = 4.dp)) {
+                            items(categoryFiles, key = { it.absolutePath }) { file ->
+                                FileRow(
+                                    file = file,
+                                    isSelected = false,
+                                    onClick = { dispatch(file) },
+                                    onLongClick = { }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ================= 目录浏览 =================
+            else -> {
+        // 顶部栏：返回 / 面包屑 / 排序 / 更多
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+        ) {
+            IconButton(onClick = {
+                if (selected.isNotEmpty()) {
+                    selected = emptySet()
+                } else if (currentDir != root) {
+                    currentDir = currentDir.parentFile ?: root
+                } else {
+                    onClose()
+                }
+            }) {
+                Icon(
+                    if (embedded) Icons.Default.Home else Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = if (embedded) "根目录" else "返回"
+                )
+            }
+
+            // 面包屑路径
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState())
+            ) {
+                var crumb: File? = currentDir
+                val crumbs = mutableListOf<File>()
+                while (crumb != null) {
+                    crumbs.add(0, crumb)
+                    crumb = crumb.parentFile
+                }
+                crumbs.forEachIndexed { index, dir ->
+                    if (index > 0) {
+                        Text(" / ", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
+                    }
+                    Text(
+                        text = dir.name.ifEmpty { "内部存储" },
+                        fontSize = 13.sp,
+                        fontWeight = if (dir == currentDir) FontWeight.Bold else FontWeight.Normal,
+                        color = if (dir == currentDir) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.clickableNoRipple { currentDir = dir }
+                    )
+                }
+            }
+
+            Box {
+                IconButton(onClick = { showSortMenu = true }) {
+                    Icon(Icons.Default.Sort, contentDescription = "排序")
+                }
+                DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                    SortMode.entries.forEach { mode ->
+                        DropdownMenuItem(
+                            text = { Text(mode.label) },
+                            trailingIcon = {
+                                if (mode == sortMode) {
+                                    Icon(Icons.Default.Check, contentDescription = null, Modifier.size(16.dp))
+                                }
+                            },
+                            onClick = {
+                                sortMode = mode
+                                showSortMenu = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            Box {
+                IconButton(onClick = { showMoreMenu = true }) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "更多")
+                }
+                DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("新建文件夹") },
+                        leadingIcon = { Icon(Icons.Default.CreateNewFolder, contentDescription = null, Modifier.size(18.dp)) },
+                        onClick = {
+                            showMoreMenu = false
+                            inputAction = InputAction("新建文件夹", "") { name ->
+                                val dir = File(currentDir, name.trim())
+                                busy = true
+                                scope.launch {
+                                    val ok = withContext(Dispatchers.IO) { dir.mkdirs() }
+                                    busy = false
+                                    if (ok) {
+                                        toast("已创建 ${dir.name}")
+                                        refreshTick++
+                                    } else toast("创建失败（名称重复或无权限）")
+                                }
+                            }
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("粘贴（${clipboard?.mode?.name ?: "-"} ${clipboard?.files?.size ?: 0} 项）") },
+                        leadingIcon = { Icon(Icons.Default.ContentPaste, contentDescription = null, Modifier.size(18.dp)) },
+                        enabled = clipboard != null,
+                        onClick = {
+                            showMoreMenu = false
+                            val clip = clipboard ?: return@DropdownMenuItem
+                            busy = true
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) {
+                                    clip.files.all { file -> pasteFile(file, currentDir, clip.mode) }
+                                }
+                                busy = false
+                                if (ok) {
+                                    toast("粘贴完成")
+                                    refreshTick++
+                                } else toast("部分文件粘贴失败")
+                                if (clip.mode == PasteMode.MOVE) clipboard = null
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        // 搜索框
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("搜索当前目录", fontSize = 13.sp) },
+            singleLine = true,
+            shape = MaterialTheme.shapes.extraLarge,
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, Modifier.size(18.dp)) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Default.Close, contentDescription = "清除", Modifier.size(16.dp))
+                    }
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+        )
+
+        // 多选操作栏
+        if (selected.isNotEmpty()) {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "已选 ${selected.size} 项",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { selected = entries.map { it.absolutePath }.toSet() }) {
+                        Text("全选", fontSize = 12.sp)
+                    }
+                    TextButton(
+                        enabled = selected.size >= 2,
+                        onClick = {
+                            val files = selectedFiles()
+                            val base = files.firstOrNull()?.nameWithoutExtension ?: "archive"
+                            busy = true
+                            scope.launch {
+                                val dest = withContext(Dispatchers.IO) { uniqueChild(currentDir, "$base.zip") }
+                                val ok = withContext(Dispatchers.IO) { ArchiveHelper.zipFiles(files, dest) }
+                                busy = false
+                                if (ok) {
+                                    toast("已压缩为 ${dest.name}")
+                                    selected = emptySet()
+                                    refreshTick++
+                                } else toast("压缩失败")
+                            }
+                        }
+                    ) { Text("压缩ZIP", fontSize = 12.sp) }
+                    TextButton(
+                        onClick = {
+                            clipboard = ClipboardState(PasteMode.COPY, selectedFiles())
+                            selected = emptySet()
+                            toast("已复制 ${clipboard?.files?.size ?: 0} 项，到目标目录粘贴")
+                        }
+                    ) { Text("复制", fontSize = 12.sp) }
+                    TextButton(
+                        onClick = {
+                            clipboard = ClipboardState(PasteMode.MOVE, selectedFiles())
+                            selected = emptySet()
+                            toast("已剪切 ${clipboard?.files?.size ?: 0} 项，到目标目录粘贴")
+                        }
+                    ) { Text("移动", fontSize = 12.sp) }
+                    TextButton(onClick = { confirmDelete = selectedFiles() }) {
+                        Text("删除", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                    }
+                    IconButton(onClick = { selected = emptySet() }) {
+                        Icon(Icons.Default.Close, contentDescription = "取消多选", Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+
+        // 文件列表
+        when {
+            loading -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+            entries.isEmpty() -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "无法读取该目录（可能未授予全盘存储权限）",
+                            color = MaterialTheme.colorScheme.outline,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(onClick = { requestAllFilesPermission(context) }) {
+                            Text("去授权")
+                        }
+                    }
+                }
+            }
+            else -> {
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    items(entries, key = { it.absolutePath }) { file ->
+                        FileRow(
+                            file = file,
+                            isSelected = file.absolutePath in selected,
+                            onClick = {
+                                if (selected.isNotEmpty()) {
+                                    val path = file.absolutePath
+                                    selected = if (path in selected) selected - path else selected + path
+                                } else {
+                                    dispatch(file)
+                                }
+                            },
+                            onLongClick = {
+                                // 长按压缩包（zip/cbz/epub）以漫画模式打开；其余条目进入多选
+                                val ext = file.extension.lowercase()
+                                if (!file.isDirectory && ext in setOf("zip", "cbz", "epub")) {
+                                    onOpenComic(file)
+                                } else {
+                                    val path = file.absolutePath
+                                    selected = if (path in selected) selected - path else selected + path
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+        } // 目录浏览分支
+        } // browseMode when
+    }
+
+    // busy 遮罩
+    if (busy) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.25f)),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator()
+        }
+    }
+
+    // 新建文件夹 / 重命名弹窗
+    inputAction?.let { action ->
+        var text by remember(action) { mutableStateOf(action.initial) }
+        AlertDialog(
+            onDismissRequest = { inputAction = null },
+            title = { Text(action.title) },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = text.isNotBlank(),
+                    onClick = {
+                        inputAction = null
+                        action.onConfirm(text)
+                    }
+                ) { Text("确定") }
+            },
+            dismissButton = {
+                TextButton(onClick = { inputAction = null }) { Text("取消") }
+            }
+        )
+    }
+
+    // 删除确认
+    confirmDelete?.let { files ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("删除 ${files.size} 项") },
+            text = { Text("删除后无法恢复，确定要删除所选文件/文件夹吗？") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = null
+                    busy = true
+                    scope.launch {
+                        withContext(Dispatchers.IO) { files.forEach { it.deleteRecursively() } }
+                        busy = false
+                        selected = emptySet()
+                        refreshTick++
+                        toast("已删除")
+                    }
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = null }) { Text("取消") }
+            }
+        )
+    }
+
+    // 压缩包免解压浏览
+    archiveBrowse?.let { zip ->
+        ArchiveBrowserOverlay(
+            archive = zip,
+            onDismiss = { archiveBrowse = null },
+            onExtracted = {
+                archiveBrowse = null
+                refreshTick++
+            }
+        )
+    }
+
+    // 图片全屏预览（同级图片左右滑动切换）
+    imagePreview?.let { (images, startIndex) ->
+        ImagePreviewOverlay(images = images, startIndex = startIndex, onDismiss = { imagePreview = null })
+    }
+
+    // PDF 查看器
+    pdfView?.let { file ->
+        PdfViewerOverlay(file = file, onDismiss = { pdfView = null })
+    }
+
+    // 音视频播放
+    videoPlay?.let { file ->
+        CalmVideoPlayerScreen(
+            videoUrl = Uri.fromFile(file).toString(),
+            videoTitle = file.name,
+            onBack = { videoPlay = null }
+        )
+    }
+}
+
+// ================= 单个文件行 =================
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FileRow(
+    file: File,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    val (icon, tint) = iconFor(file)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = file.name,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = if (file.isDirectory) {
+                    "文件夹"
+                } else {
+                    "${formatBytes(file.length())} · ${formatDate(file.lastModified())}"
+                },
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.outline
+            )
+        }
+        if (isSelected) {
+            Icon(
+                Icons.Default.CheckCircle,
+                contentDescription = "已选中",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+// ================= 压缩包免解压浏览（图片支持左右滑动切换） =================
+@Composable
+internal fun ArchiveBrowserOverlay(
+    archive: File,
+    onDismiss: () -> Unit,
+    onExtracted: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val entries = remember(archive) {
+        ArchiveHelper.listEntries(archive).filter { !it.isDirectory }.sortedBy { it.path }
+    }
+    val imageEntries = remember(archive) {
+        entries.filter { it.path.substringAfterLast('.', "").lowercase() in ArchiveHelper.imageExtensions }
+    }
+    var previewIndex by remember { mutableStateOf(-1) }   // 图片滑动预览（条目索引）
+    var previewText by remember { mutableStateOf<String?>(null) }
+    var extracting by remember { mutableStateOf(false) }
+
+    fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface)
+                .statusBarsPadding()
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp)
+            ) {
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "关闭")
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = archive.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "免解压预览 · ${entries.size} 个文件",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                }
+                TextButton(
+                    enabled = !extracting,
+                    onClick = {
+                        extracting = true
+                        scope.launch {
+                            val dest = File(archive.parentFile, archive.nameWithoutExtension)
+                            val ok = withContext(Dispatchers.IO) { ArchiveHelper.extractAll(archive, dest) }
+                            extracting = false
+                            if (ok) {
+                                toast("已解压到 ${dest.name}")
+                                onExtracted()
+                            } else toast("解压失败")
+                        }
+                    }
+                ) { Text(if (extracting) "解压中…" else "解压到当前目录") }
+            }
+
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                items(entries, key = { it.path }) { entry ->
+                    val ext = entry.path.substringAfterLast('.', "").lowercase()
+                    val imgIdx = imageEntries.indexOfFirst { it.path == entry.path }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                when {
+                                    imgIdx >= 0 -> previewIndex = imgIdx
+                                    ext in ArchiveHelper.textExtensions -> {
+                                        scope.launch {
+                                            previewText = withContext(Dispatchers.IO) {
+                                                ArchiveHelper.readTextEntry(archive, entry.path)
+                                            } ?: "（读取失败）"
+                                        }
+                                    }
+                                    else -> toast("点击「解压到当前目录」后可用系统方式打开")
+                                }
+                            }
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        Icon(
+                            when {
+                                imgIdx >= 0 -> Icons.Default.Image
+                                ext in ArchiveHelper.textExtensions -> Icons.Default.Description
+                                else -> Icons.Default.Description
+                            },
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = entry.path.substringAfterLast('/'),
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = entry.path.substringBeforeLast('/'),
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.outline,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = formatBytes(entry.size),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
+                }
+            }
+        }
+
+        // 图片滑动预览（左右切换压缩包内图片，按需提取缓存）
+        if (previewIndex >= 0 && imageEntries.isNotEmpty()) {
+            ArchiveImagePager(
+                archive = archive,
+                entries = imageEntries,
+                startIndex = previewIndex,
+                onDismiss = { previewIndex = -1 }
+            )
+        }
+
+        // 压缩包内文本预览
+        previewText?.let { text ->
+            AlertDialog(
+                onDismissRequest = { previewText = null },
+                title = { Text("文本预览") },
+                text = {
+                    SelectionContainer {
+                        Text(
+                            text = text,
+                            fontSize = 12.sp,
+                            modifier = Modifier.heightIn(max = 360.dp)
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { previewText = null }) { Text("关闭") }
+                }
+            )
+        }
+    }
+}
+
+/** 压缩包图片滑动预览：HorizontalPager 按需提取 + 左右切换 + 页码 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ArchiveImagePager(
+    archive: File,
+    entries: List<ArchiveEntry>,
+    startIndex: Int,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(
+        initialPage = startIndex.coerceIn(0, maxOf(entries.size - 1, 0))
+    ) { entries.size }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            androidx.compose.foundation.pager.HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize()
+            ) { index ->
+                val entry = entries.getOrNull(index) ?: return@HorizontalPager
+                var model by remember(entry.path) { mutableStateOf<File?>(null) }
+                LaunchedEffect(entry.path) {
+                    model = withContext(Dispatchers.IO) {
+                        val dir = File(
+                            context.cacheDir,
+                            "archive_preview/" + archive.name.replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_") +
+                                "_" + archive.length() % 1000000
+                        )
+                        val dest = File(dir, entry.path.replace('/', '_'))
+                        if (!dest.exists() || dest.length() == 0L) {
+                            ArchiveHelper.extractEntry(archive, entry.path, dest)
+                        }
+                        dest.takeIf { it.exists() && it.length() > 0 }
+                    }
+                }
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    val f = model
+                    if (f != null) {
+                        AsyncImage(
+                            model = f,
+                            contentDescription = entry.path,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(28.dp))
+                    }
+                }
+            }
+
+            // 顶部关闭 + 页码
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 4.dp)
+            ) {
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "关闭", tint = Color.White)
+                }
+                Text(
+                    text = "${pagerState.currentPage + 1}/${entries.size}",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
+            }
+        }
+    }
+}
+
+// ================= 图片全屏预览（左右滑动切换） =================
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ImagePreviewOverlay(images: List<File>, startIndex: Int, onDismiss: () -> Unit) {
+    if (images.isEmpty()) {
+        onDismiss()
+        return
+    }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(
+        initialPage = startIndex.coerceIn(0, images.size - 1)
+    ) { images.size }
+    val current = images.getOrNull(pagerState.currentPage) ?: images.first()
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .clickableNoRipple { onDismiss() }
+        ) {
+            androidx.compose.foundation.pager.HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize()
+            ) { index ->
+                AsyncImage(
+                    model = images[index],
+                    contentDescription = images[index].name,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(12.dp)
+                    .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+            ) {
+                Text(
+                    text = "${pagerState.currentPage + 1}/${images.size} · ${current.name}",
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(horizontal = 12.dp)
+                )
+                IconButton(onClick = {
+                    scope.launch {
+                        val ok = saveImageFileToGallery(context, current)
+                        Toast.makeText(
+                            context,
+                            if (ok) "已保存到相册 Pictures/Calm" else "保存失败",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }) {
+                    Icon(Icons.Default.Save, contentDescription = "保存到相册", tint = Color.White, modifier = Modifier.size(20.dp))
+                }
+                IconButton(onClick = { shareImageFile(context, current) }) {
+                    Icon(Icons.Default.Share, contentDescription = "分享", tint = Color.White, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+    }
+}
+
+/** 保存本地图片到相册 Pictures/Calm（Android 10+ MediaStore 免权限） */
+private suspend fun saveImageFileToGallery(context: android.content.Context, file: File): Boolean =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val mime = when (file.extension.lowercase()) {
+                "png" -> "image/png"
+                "webp" -> "image/webp"
+                "gif" -> "image/gif"
+                else -> "image/jpeg"
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, file.name)
+                    put(android.provider.MediaStore.Images.Media.MIME_TYPE, mime)
+                    put(
+                        android.provider.MediaStore.Images.Media.RELATIVE_PATH,
+                        Environment.DIRECTORY_PICTURES + "/Calm"
+                    )
+                }
+                val uri = context.contentResolver.insert(
+                    android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values
+                ) ?: return@withContext false
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    file.inputStream().use { it.copyTo(out) }
+                } ?: return@withContext false
+            } else {
+                val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "Calm")
+                dir.mkdirs()
+                file.copyTo(File(dir, file.name), overwrite = true)
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+/** 通过 FileProvider 分享本地图片 */
+private fun shareImageFile(context: android.content.Context, file: File) {
+    runCatching {
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "com.example.calm.fileprovider", file)
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "image/*"
+            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(android.content.Intent.createChooser(send, "分享图片"))
+    }
+}
+
+// ================= 工具函数 =================
+
+/** 分类条目定义 */
+private data class FileCategory(
+    val key: String,
+    val label: String,
+    val icon: ImageVector,
+    val dirs: List<File> = emptyList(),
+    val exts: Set<String>? = null
+)
+
+/** 分类首页定义（全部文件 + 常规聚合分类） */
+private fun fileCategories(): List<FileCategory> {
+    val dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+    val movies = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
+    val dcim = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM)
+    val music = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
+    val docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+    val pictures = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+    val alarms = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_ALARMS)
+    return listOf(
+        FileCategory("all", "全部文件", Icons.Default.Folder),
+        FileCategory("download", "下载", Icons.Default.Download, dirs = listOf(dl)),
+        FileCategory("video", "视频", Icons.Default.Movie, dirs = listOf(movies, File(dcim, "Camera")), exts = ArchiveHelper.videoExtensions),
+        FileCategory("audio", "音频", Icons.Default.Headphones, dirs = listOf(music, alarms), exts = ArchiveHelper.audioExtensions),
+        FileCategory("doc", "文档", Icons.Default.Description, dirs = listOf(docs), exts = setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "epub")),
+        FileCategory("image", "图片", Icons.Default.Image, dirs = listOf(pictures, dcim), exts = ArchiveHelper.imageExtensions),
+        FileCategory("archive", "压缩包", Icons.Default.FolderZip, dirs = listOf(dl, docs), exts = setOf("zip", "rar", "7z", "gz", "tar", "cbz")),
+        FileCategory("apk", "安装包", Icons.Default.Android, dirs = listOf(dl), exts = setOf("apk"))
+    )
+}
+
+/** 聚合扫描：目录型收集目录内文件；扩展名型递归搜索（限深防全盘扫描过慢） */
+private fun scanCategory(root: File, cat: FileCategory): List<File> {
+    val result = LinkedHashSet<File>()
+    if (cat.exts == null) {
+        cat.dirs.forEach { collectFiles(it, result, 1) }
+        if (cat.key == "download") root.listFiles()?.filter { it.isFile }?.forEach { result.add(it) }
+        return result.sortedByDescending { it.lastModified() }
+    }
+    root.listFiles()?.filter { it.isDirectory }?.forEach { scanForExts(it, cat.exts!!, result, 1) }
+    cat.dirs.forEach { scanForExts(it, cat.exts!!, result, 1) }
+    return result.sortedByDescending { it.lastModified() }
+}
+
+private fun collectFiles(dir: File, out: MutableSet<File>, depth: Int) {
+    if (depth < 0) return
+    dir.listFiles()?.forEach { f ->
+        if (f.isFile) out.add(f) else if (f.isDirectory) collectFiles(f, out, depth - 1)
+    }
+}
+
+private fun scanForExts(dir: File, exts: Set<String>, out: MutableSet<File>, depth: Int) {
+    if (depth < 0) return
+    dir.listFiles()?.forEach { f ->
+        if (f.isFile && f.extension.lowercase() in exts) out.add(f)
+        else if (f.isDirectory && !f.name.startsWith(".")) scanForExts(f, exts, out, depth - 1)
+    }
+}
+
+/** 分类首页行 */
+@Composable
+private fun CategoryRow(icon: ImageVector, label: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickableNoRipple(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+        Spacer(Modifier.width(14.dp))
+        Column {
+            Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
+        }
+    }
+}
+
+/** 无水波纹点击（面包屑/图片预览用） */
+private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =
+    this.clickable(onClick = onClick)
+
+/** 自然排序：数字段按数值比较（1, 2, 10 而非 1, 10, 2） */
+private fun String.naturalCompare(other: String): Int {
+    var i = 0
+    var j = 0
+    while (true) {
+        if (i >= length && j >= other.length) return 0
+        if (i >= length) return -1
+        if (j >= other.length) return 1
+        val ca = this[i]
+        val cb = other[j]
+        if (ca.isDigit() && cb.isDigit()) {
+            var i2 = i
+            while (i2 < length && this[i2].isDigit()) i2++
+            var j2 = j
+            while (j2 < other.length && other[j2].isDigit()) j2++
+            val na = substring(i, i2).toLongOrNull() ?: 0L
+            val nb = other.substring(j, j2).toLongOrNull() ?: 0L
+            if (na != nb) return if (na < nb) -1 else 1
+            i = i2
+            j = j2
+        } else {
+            val d = ca.compareTo(cb)
+            if (d != 0) return d
+            i++
+            j++
+        }
+    }
+}
+
+/** 按类型返回图标与配色 */
+private fun iconFor(file: File): Pair<ImageVector, Color> {
+    return if (file.isDirectory) {
+        Icons.Default.Folder to Color(0xFFFFB300)
+    } else {
+        val ext = file.extension.lowercase()
+        when {
+            ext in ArchiveHelper.imageExtensions -> Icons.Default.Image to Color(0xFF43A047)
+            ext in ArchiveHelper.videoExtensions -> Icons.Default.Movie to Color(0xFF8E24AA)
+            ext in ArchiveHelper.audioExtensions -> Icons.Default.Headphones to Color(0xFF1E88E5)
+            ArchiveHelper.isArchive(file) -> Icons.Default.FolderZip to Color(0xFFF4511E)
+            ext in ArchiveHelper.novelExtensions -> Icons.Default.MenuBook to Color(0xFF6D4C41)
+            else -> Icons.Default.Description to Color(0xFF78909C)
+        }
+    }
+}
+
+/** 目标目录内生成不重名子项 */
+private fun uniqueChild(dir: File, name: String): File {
+    var candidate = File(dir, name)
+    if (!candidate.exists()) return candidate
+    val dot = name.lastIndexOf('.')
+    val base = if (dot > 0) name.substring(0, dot) else name
+    val ext = if (dot > 0) name.substring(dot) else ""
+    var i = 1
+    while (candidate.exists()) {
+        candidate = File(dir, "$base($i)$ext")
+        i++
+    }
+    return candidate
+}
+
+/** 复制/移动单个文件到目标目录（重名自动加序号） */
+private fun pasteFile(source: File, targetDir: File, mode: PasteMode): Boolean = runCatching {
+    val dest = uniqueChild(targetDir, source.name)
+    if (mode == PasteMode.COPY) {
+        if (source.isDirectory) source.copyRecursively(dest, overwrite = false)
+        else source.copyTo(dest, overwrite = false)
+    } else {
+        if (!source.renameTo(dest)) {
+            if (source.isDirectory) {
+                source.copyRecursively(dest, overwrite = false)
+                source.deleteRecursively()
+            } else {
+                source.copyTo(dest, overwrite = false)
+                source.delete()
+            }
+        }
+    }
+    true
+}.getOrDefault(false)
+
+private fun formatDate(ts: Long): String =
+    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(ts))
+
+private fun formatBytes(bytes: Long): String {
+    if (bytes <= 0) return "0 B"
+    val units = arrayOf("B", "KB", "MB", "GB", "TB")
+    var value = bytes.toDouble()
+    var index = 0
+    while (value >= 1024 && index < units.lastIndex) {
+        value /= 1024
+        index++
+    }
+    return if (index == 0) "$bytes B" else String.format("%.1f %s", value, units[index])
+}

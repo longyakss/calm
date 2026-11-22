@@ -1,0 +1,798 @@
+package com.example.calm.media
+
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Context
+import android.media.AudioManager
+import android.content.pm.ActivityInfo
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.activity.compose.BackHandler
+import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * 清晰度轨道数据模型
+ */
+data class VideoQualityOption(
+    val label: String,          // 例如 "1080P", "720P", "自动"
+    val groupIndex: Int,
+    val trackIndex: Int,
+    val isAuto: Boolean = false
+)
+
+/**
+ * Calm 独立全能视频播放器界面
+ * 支持：m3u8 多清晰度切换、手势长按 2x 倍速、常规倍速菜单、横竖屏切换、后台/熄屏纯音频听音
+ */
+@OptIn(UnstableApi::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CalmVideoPlayerScreen(
+    videoUrl: String,
+    videoTitle: String = "在线视频播放",
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val activity = context as? Activity
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // MediaController 与 Player 状态
+    var mediaController by remember { mutableStateOf<MediaController?>(null) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var currentPosition by remember { mutableLongStateOf(0L) }
+    var duration by remember { mutableLongStateOf(0L) }
+    var bufferedPosition by remember { mutableLongStateOf(0L) }
+    var isBuffering by remember { mutableStateOf(true) }
+
+    // 交互控制栏与菜单状态
+    var showControls by remember { mutableStateOf(true) }
+    var isLandscape by remember { mutableStateOf(false) }
+    var currentSpeed by remember { mutableFloatStateOf(1.0f) }
+    var isLongPressSpeeding by remember { mutableStateOf(false) }
+
+    // 手势调节：左半屏上下滑=亮度，右半屏=音量；双击左右=快退/快进
+    var dragSide by remember { mutableStateOf(0) }                 // -1 亮度 1 音量 0 无
+    var brightnessLevel by remember { mutableFloatStateOf(1f) }    // 0.05~1
+    var hudBrightness by remember { mutableStateOf<Float?>(null) } // ≥0 显示
+    var hudVolume by remember { mutableFloatStateOf(-1f) }         // ≥0 显示
+    var seekHintText by remember { mutableStateOf<String?>(null) }
+    val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val scope = rememberCoroutineScope()
+    var audioOnlyBgMode by remember { mutableStateOf(CalmPlaybackService.isBackgroundAudioMode) }
+
+    // 弹窗状态
+    var showSpeedSheet by remember { mutableStateOf(false) }
+    var showQualitySheet by remember { mutableStateOf(false) }
+
+    // 清晰度列表与当前选中项
+    var qualityOptions by remember { mutableStateOf<List<VideoQualityOption>>(emptyList()) }
+    var selectedQualityLabel by remember { mutableStateOf("自动") }
+
+    // 1. 绑定 CalmPlaybackService
+    DisposableEffect(context) {
+        val sessionToken = SessionToken(
+            context,
+            ComponentName(context, CalmPlaybackService::class.java)
+        )
+        val controllerFuture: ListenableFuture<MediaController> =
+            MediaController.Builder(context, sessionToken).buildAsync()
+
+        controllerFuture.addListener({
+            val controller = controllerFuture.get()
+            mediaController = controller
+
+            // 加载媒体资源（如果当前未播放此链接）
+            val currentUri = controller.currentMediaItem?.localConfiguration?.uri?.toString()
+            if (currentUri != videoUrl) {
+                val mediaItem = MediaItem.Builder()
+                    .setUri(videoUrl)
+                    .setMediaMetadata(
+                        MediaMetadata.Builder()
+                            .setTitle(videoTitle)
+                            .build()
+                    )
+                    .build()
+                controller.setMediaItem(mediaItem)
+                controller.prepare()
+                controller.playWhenReady = true
+            } else {
+                isPlaying = controller.isPlaying
+                duration = controller.duration.coerceAtLeast(0L)
+            }
+
+            // 监听播放器状态与轨道变化（解析 m3u8 清晰度）
+            controller.addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(playing: Boolean) {
+                    isPlaying = playing
+                }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    isBuffering = playbackState == Player.STATE_BUFFERING
+                    if (playbackState == Player.STATE_READY) {
+                        duration = controller.duration.coerceAtLeast(0L)
+                    }
+                }
+
+                override fun onTracksChanged(tracks: Tracks) {
+                    qualityOptions = parseVideoQualities(tracks)
+                }
+            })
+        }, ContextCompat.getMainExecutor(context))
+
+        onDispose {
+            MediaController.releaseFuture(controllerFuture)
+        }
+    }
+
+    // 2. 生命周期监听：退到后台/熄屏时，决定暂停还是继续纯音频播放
+    DisposableEffect(lifecycleOwner, mediaController, audioOnlyBgMode) {
+        val observer = LifecycleEventObserver { _, event ->
+            val player = mediaController ?: return@LifecycleEventObserver
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    if (audioOnlyBgMode) {
+                        // 开启后台听音：关闭视频轨道解码省流省电，继续放音频
+                        val params = player.trackSelectionParameters.buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
+                            .build()
+                        player.trackSelectionParameters = params
+                    } else {
+                        // 未开启后台听音：退后台自动暂停
+                        player.pause()
+                    }
+                }
+                Lifecycle.Event.ON_START -> {
+                    // 回到前台：恢复视频轨道渲染
+                    val params = player.trackSelectionParameters.buildUpon()
+                        .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+                        .build()
+                    player.trackSelectionParameters = params
+                }
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // 3. 定时刷新播放进度条与自动隐藏控制栏
+    LaunchedEffect(mediaController, isPlaying) {
+        while (true) {
+            mediaController?.let {
+                currentPosition = it.currentPosition.coerceAtLeast(0L)
+                bufferedPosition = it.bufferedPosition.coerceAtLeast(0L)
+                if (it.duration > 0) duration = it.duration
+            }
+            delay(500L)
+        }
+    }
+
+    LaunchedEffect(showControls, isPlaying) {
+        if (showControls && isPlaying) {
+            delay(4500L)
+            showControls = false
+        }
+    }
+
+    // 4. 全屏沉浸式系统栏与屏幕方向控制
+    fun toggleOrientation() {
+        activity?.let { act ->
+            val targetLandscape = !isLandscape
+            isLandscape = targetLandscape
+            act.requestedOrientation = if (targetLandscape) {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+            val insetsController = WindowCompat.getInsetsController(act.window, act.window.decorView)
+            if (targetLandscape) {
+                insetsController.hide(WindowInsetsCompat.Type.systemBars())
+                insetsController.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } else {
+                insetsController.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
+    // 返回键处理：横屏先退回竖屏，非后台听音模式下退出时释放播放
+    fun handleExit() {
+        if (isLandscape) {
+            toggleOrientation()
+            return
+        }
+        if (!audioOnlyBgMode) {
+            mediaController?.stop()
+        }
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        onBack()
+    }
+
+    BackHandler { handleExit() }
+
+    // ================= 主界面布局 =================
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { showControls = !showControls },
+                    onDoubleTap = { offset ->
+                        // 双击左右两侧：快退/快进 10 秒；双击中间：播放/暂停
+                        mediaController?.let { mc ->
+                            val w = size.width.toFloat()
+                            when {
+                                offset.x < w / 3 -> {
+                                    mc.seekTo((mc.currentPosition - 10_000L).coerceAtLeast(0L))
+                                    seekHintText = "⏪ 快退 10 秒"
+                                }
+                                offset.x > w * 2 / 3 -> {
+                                    mc.seekTo(mc.currentPosition + 10_000L)
+                                    seekHintText = "⏩ 快进 10 秒"
+                                }
+                                else -> if (mc.isPlaying) mc.pause() else mc.play()
+                            }
+                        }
+                    },
+                    onLongPress = {
+                        // 长按触发 2.0x 临时倍速
+                        mediaController?.let {
+                            isLongPressSpeeding = true
+                            it.setPlaybackSpeed(2.0f)
+                        }
+                    },
+                    onPress = {
+                        tryAwaitRelease()
+                        if (isLongPressSpeeding) {
+                            isLongPressSpeeding = false
+                            mediaController?.setPlaybackSpeed(currentSpeed)
+                        }
+                    }
+                )
+            }
+            .pointerInput(Unit) {
+                // 左半屏上下滑=亮度，右半屏=音量
+                detectVerticalDragGestures(
+                    onDragStart = { startOffset ->
+                        dragSide = if (startOffset.x < size.width / 2f) -1 else 1
+                    },
+                    onVerticalDrag = { change, dragAmount ->
+                        when (dragSide) {
+                            -1 -> {
+                                brightnessLevel = (brightnessLevel + dragAmount / size.height * 1.5f)
+                                    .coerceIn(0.05f, 1f)
+                                activity?.window?.let { w ->
+                                    val attrs = w.attributes
+                                    attrs.screenBrightness = brightnessLevel
+                                    w.attributes = attrs
+                                }
+                                hudBrightness = brightnessLevel
+                            }
+                            1 -> {
+                                val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                                val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                                val step = (dragAmount / size.height * max * 1.5f).toInt()
+                                val nv = (cur + step).coerceIn(0, max)
+                                if (nv != cur) audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nv, 0)
+                                hudVolume = nv.toFloat() / max
+                            }
+                        }
+                    },
+                    onDragEnd = {
+                        dragSide = 0
+                        scope.launch {
+                            kotlinx.coroutines.delay(700)
+                            hudBrightness = null
+                            hudVolume = -1f
+                        }
+                    }
+                )
+            }
+    ) {
+        // 1. Media3 视频画面容器
+        mediaController?.let { controller ->
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        useController = false // 禁用原生控制栏，使用 Calm 定制 Compose UI
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        layoutParams = FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        player = controller
+                    }
+                },
+                update = { view ->
+                    if (view.player != controller) {
+                        view.player = controller
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // 2. 缓冲转圈指示器
+        if (isBuffering) {
+            CircularProgressIndicator(
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
+
+        // 手势 HUD：亮度（左）/ 音量（右）/ 快进快退提示（中央）
+        hudBrightness?.let { b ->
+            Surface(
+                color = Color.Black.copy(alpha = 0.7f),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 32.dp)
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Text("☀", color = Color.White, fontSize = 16.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text("${(b * 100).toInt()}%", color = Color.White, fontSize = 12.sp)
+                }
+            }
+        }
+        if (hudVolume >= 0f) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.7f),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 32.dp)
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Text("🔊", color = Color.White, fontSize = 16.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text("${(hudVolume * 100).toInt()}%", color = Color.White, fontSize = 12.sp)
+                }
+            }
+        }
+        seekHintText?.let { hint ->
+            LaunchedEffect(hint) {
+                kotlinx.coroutines.delay(700)
+                seekHintText = null
+            }
+            Surface(
+                color = Color.Black.copy(alpha = 0.7f),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.align(Alignment.Center)
+            ) {
+                Text(
+                    text = hint,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+        }
+
+        // 3. 长按 2.0x 倍速提示胶囊
+        if (isLongPressSpeeding) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.75f),
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 48.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    Icon(
+                        Icons.Default.FastForward,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "2.0x 快进播放中",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        // 4. 顶部与底部交互控制浮层
+        AnimatedVisibility(
+            visible = showControls,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                // 顶部栏：返回按钮 + 标题 + 后台听音开关
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Black.copy(alpha = 0.8f), Color.Transparent)
+                            )
+                        )
+                        .statusBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    IconButton(onClick = { handleExit() }) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "返回",
+                            tint = Color.White
+                        )
+                    }
+                    Text(
+                        text = videoTitle,
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    // 后台/熄屏纯音频播放切换按钮
+                    FilterChip(
+                        selected = audioOnlyBgMode,
+                        onClick = {
+                            audioOnlyBgMode = !audioOnlyBgMode
+                            CalmPlaybackService.isBackgroundAudioMode = audioOnlyBgMode
+                        },
+                        label = {
+                            Text(
+                                text = if (audioOnlyBgMode) "后台听音:开" else "后台听音",
+                                fontSize = 12.sp
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Headphones,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = Color.White.copy(alpha = 0.15f),
+                            labelColor = Color.White,
+                            iconColor = Color.White,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    )
+                }
+
+                // 底部控制栏：进度条 + 播放/暂停 + 快退快进 + 倍速 + 清晰度 + 全屏
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))
+                            )
+                        )
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    // 进度时间与滑块（行内任意位置左右滑动也可调进度，带预览提示）
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pointerInput(Unit) {
+                                detectHorizontalDragGestures(
+                                    onDragEnd = {
+                                        scope.launch {
+                                            kotlinx.coroutines.delay(800)
+                                            seekHintText = null
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        seekHintText = null
+                                    }
+                                ) { change, dragAmount ->
+                                    change.consume()
+                                    if (duration > 0) {
+                                        val usable = (size.width - 60.dp.toPx()).coerceAtLeast(1f)
+                                        val deltaMs = (dragAmount / usable * duration).toLong()
+                                        val target = (currentPosition + deltaMs).coerceIn(0L, duration)
+                                        currentPosition = target
+                                        mediaController?.seekTo(target)
+                                        seekHintText =
+                                            "${formatDurationMs(target)} / ${formatDurationMs(duration)}"
+                                    }
+                                }
+                            }
+                    ) {
+                        Text(
+                            text = formatDurationMs(currentPosition),
+                            color = Color.White,
+                            fontSize = 12.sp
+                        )
+                        Slider(
+                            value = if (duration > 0) (currentPosition.toFloat() / duration).coerceIn(0f, 1f) else 0f,
+                            onValueChange = { fraction ->
+                                val targetMs = (fraction * duration).toLong()
+                                currentPosition = targetMs
+                                mediaController?.seekTo(targetMs)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 8.dp)
+                        )
+                        Text(
+                            text = formatDurationMs(duration),
+                            color = Color.White.copy(alpha = 0.8f),
+                            fontSize = 12.sp
+                        )
+                    }
+
+                    // 底部功能按键行
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            // 播放/暂停
+                            IconButton(onClick = {
+                                mediaController?.let { if (it.isPlaying) it.pause() else it.play() }
+                            }) {
+                                Icon(
+                                    imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    contentDescription = "播放或暂停",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                            // 快退 10 秒
+                            IconButton(onClick = {
+                                mediaController?.let { it.seekTo((it.currentPosition - 10_000L).coerceAtLeast(0L)) }
+                            }) {
+                                Icon(Icons.Default.Replay10, contentDescription = "快退10秒", tint = Color.White)
+                            }
+                            // 快进 10 秒
+                            IconButton(onClick = {
+                                mediaController?.let { it.seekTo(it.currentPosition + 10_000L) }
+                            }) {
+                                Icon(Icons.Default.Forward10, contentDescription = "快进10秒", tint = Color.White)
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            // 倍速按钮
+                            TextButton(onClick = { showSpeedSheet = true }) {
+                                Text(
+                                    text = if (currentSpeed == 1.0f) "倍速" else "${currentSpeed}x",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                            }
+                            // 清晰度按钮（仅当解析出 m3u8 多轨道时显示）
+                            if (qualityOptions.size > 1) {
+                                TextButton(onClick = { showQualitySheet = true }) {
+                                    Text(
+                                        text = selectedQualityLabel,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp
+                                    )
+                                }
+                            }
+                            // 横竖屏全屏切换
+                            IconButton(onClick = { toggleOrientation() }) {
+                                Icon(
+                                    imageVector = if (isLandscape) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                                    contentDescription = "全屏切换",
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ================= 弹窗 1：倍速选择底部面板 =================
+    if (showSpeedSheet) {
+        val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f, 2.5f, 3.0f)
+        ModalBottomSheet(onDismissRequest = { showSpeedSheet = false }) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "选择播放倍速（长按屏幕可临时 2.0x）",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
+                speeds.forEach { speed ->
+                    ListItem(
+                        headlineContent = { Text("${speed}x ${if (speed == 1.0f) "(正常)" else ""}") },
+                        trailingContent = {
+                            if (currentSpeed == speed) {
+                                Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            }
+                        },
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                currentSpeed = speed
+                                mediaController?.setPlaybackSpeed(speed)
+                                showSpeedSheet = false
+                            }
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
+    // ================= 弹窗 2：m3u8 清晰度切换面板 =================
+    if (showQualitySheet) {
+        ModalBottomSheet(onDismissRequest = { showQualitySheet = false }) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "切换视频清晰度",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
+                LazyColumn {
+                    items(qualityOptions) { option ->
+                        ListItem(
+                            headlineContent = { Text(option.label) },
+                            trailingContent = {
+                                if (selectedQualityLabel == option.label) {
+                                    Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                }
+                            },
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    selectedQualityLabel = option.label
+                                    applyVideoQuality(mediaController, option)
+                                    showQualitySheet = false
+                                }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+}
+
+/**
+ * 解析当前媒体中的 m3u8 / DASH 多分辨率视频轨道
+ */
+@OptIn(UnstableApi::class)
+private fun parseVideoQualities(tracks: Tracks): List<VideoQualityOption> {
+    val result = mutableListOf(
+        VideoQualityOption(label = "自动", groupIndex = -1, trackIndex = -1, isAuto = true)
+    )
+    tracks.groups.forEachIndexed { groupIdx, group ->
+        if (group.type == C.TRACK_TYPE_VIDEO) {
+            for (trackIdx in 0 until group.length) {
+                if (group.isTrackSupported(trackIdx)) {
+                    val format = group.getTrackFormat(trackIdx)
+                    val height = format.height
+                    val bitrateKbps = if (format.bitrate > 0) "${format.bitrate / 1000}kbps" else ""
+                    val label = when {
+                        height >= 2160 -> "4K (${height}P)"
+                        height > 0 -> "${height}P $bitrateKbps".trim()
+                        bitrateKbps.isNotEmpty() -> bitrateKbps
+                        else -> "清晰度 ${trackIdx + 1}"
+                    }
+                    if (result.none { it.label == label }) {
+                        result.add(VideoQualityOption(label, groupIdx, trackIdx, isAuto = false))
+                    }
+                }
+            }
+        }
+    }
+    return result.sortedByDescending {
+        if (it.isAuto) Int.MAX_VALUE else it.label.filter { ch -> ch.isDigit() }.toIntOrNull() ?: 0
+    }
+}
+
+/**
+ * 应用选中的视频清晰度轨道
+ */
+@OptIn(UnstableApi::class)
+private fun applyVideoQuality(controller: MediaController?, option: VideoQualityOption) {
+    val player = controller ?: return
+    val paramsBuilder = player.trackSelectionParameters.buildUpon()
+    if (option.isAuto) {
+        paramsBuilder.clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+    } else {
+        val tracks = player.currentTracks
+        val targetGroup = tracks.groups.getOrNull(option.groupIndex)?.mediaTrackGroup
+        if (targetGroup != null) {
+            paramsBuilder.setOverrideForType(
+                TrackSelectionOverride(targetGroup, option.trackIndex)
+            )
+        }
+    }
+    player.trackSelectionParameters = paramsBuilder.build()
+}
+
+/**
+ * 毫秒格式化为 HH:mm:ss 或 mm:ss
+ */
+private fun formatDurationMs(ms: Long): String {
+    if (ms <= 0L) return "00:00"
+    val totalSeconds = ms / 1000
+    val seconds = totalSeconds % 60
+    val minutes = (totalSeconds / 60) % 60
+    val hours = totalSeconds / 3600
+    return if (hours > 0) {
+        String.format("%02d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format("%02d:%02d", minutes, seconds)
+    }
+}

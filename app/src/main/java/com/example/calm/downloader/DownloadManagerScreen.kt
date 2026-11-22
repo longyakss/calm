@@ -1,0 +1,639 @@
+package com.example.calm.downloader
+
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.VerticalAlignTop
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.calm.files.FileManagerScreen
+import com.example.calm.reader.BookshelfScreen
+import com.example.calm.media.CalmVideoPlayerScreen
+import kotlinx.coroutines.delay
+import java.io.File
+
+/**
+ * 下载管理界面
+ * - 顶部「+」新建下载链接弹窗
+ * - 进行中 / 已完成 双标签页
+ * - 进度条、网速与已下载大小、暂停/继续/删除
+ * - 点击已完成视频直接调用 CalmVideoPlayerScreen 播放
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DownloadCenterScreen(
+    onClose: () -> Unit,
+    onOpenNovel: (java.io.File, Int) -> Unit = { _, _ -> },
+    onOpenComic: (java.io.File, Int) -> Unit = { _, _ -> }
+) {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        DownloadManager.init(context) // 幂等；任务由 WorkManager 自动恢复
+    }
+
+    var showNewDialog by remember { mutableStateOf(false) }
+    var mainTab by remember { mutableIntStateOf(0) } // 0 下载中 1 已完成 2 文件管理 3 书架 // 0 下载中 1 已完成 2 文件管理 3 书架
+    var playingVideo by remember { mutableStateOf<DownloadEntity?>(null) }
+    var showImagePreview by remember { mutableStateOf<java.io.File?>(null) }
+    var showArchivePreview by remember { mutableStateOf<java.io.File?>(null) }
+    var showKeepAlive by remember { mutableStateOf(false) }
+
+    val tasks by DownloadManager.observeAll()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    // 每秒重组：用 worker 内存直供的实时进度/状态覆盖 Room 值（下载中检测不到状态/完成延迟的修复）
+    val liveTasks = tasks.map { t ->
+        val live = CalmDownloadWorker.liveProgress[t.id]
+        val liveStatus = CalmDownloadWorker.liveStatus[t.id]
+        if (live == null && liveStatus == null) t
+        else t.copy(
+            downloadedBytes = live?.first ?: t.downloadedBytes,
+            totalSize = live?.second?.takeIf { it > 0 } ?: t.totalSize,
+            status = liveStatus ?: t.status
+        )
+    }
+
+    // 每秒刷新一次网速显示
+    var speedTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            speedTick++
+        }
+    }
+
+    // 批量多选
+    var selected by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var showBatchDelete by remember { mutableStateOf(false) }
+    var batchDeleteFiles by remember { mutableStateOf(true) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+    ) {
+        // 顶部栏
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 4.dp)
+        ) {
+            IconButton(onClick = onClose) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+            }
+            Text(
+                text = "下载中心",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            if (mainTab <= 1) {
+                IconButton(onClick = { showNewDialog = true }) {
+                    Icon(Icons.Default.Add, contentDescription = "新建下载")
+                }
+            }
+            IconButton(onClick = { showKeepAlive = true }) {
+                Icon(Icons.Default.Shield, contentDescription = "后台保活设置", Modifier.size(20.dp))
+            }
+        }
+
+        // 主标签页：下载中 / 已完成 / 文件管理 / 书架
+        TabRow(selectedTabIndex = mainTab) {
+            Tab(selected = mainTab == 0, onClick = { mainTab = 0 }, text = { Text("下载中") })
+            Tab(selected = mainTab == 1, onClick = { mainTab = 1 }, text = { Text("已完成") })
+            Tab(selected = mainTab == 2, onClick = { mainTab = 2 }, text = { Text("文件管理") })
+            Tab(selected = mainTab == 3, onClick = { mainTab = 3 }, text = { Text("书架") })
+        }
+
+        val activeTasks = liveTasks.filter { it.status != DownloadEntity.STATUS_COMPLETED }
+        val doneTasks = liveTasks.filter { it.status == DownloadEntity.STATUS_COMPLETED }
+
+        when (mainTab) {
+            2 -> FileManagerScreen(
+                onClose = {},
+                onOpenNovel = { f -> onOpenNovel(f, 0) },
+                onOpenComic = { f -> onOpenComic(f, 0) },
+                embedded = true
+            )
+            3 -> BookshelfScreen(
+                onClose = {},
+                onOpenComic = { book -> onOpenComic(java.io.File(book.path), book.lastPosition) },
+                onOpenNovel = { book -> onOpenNovel(java.io.File(book.path), book.lastChapter) },
+                embedded = true
+            )
+            else -> {
+        // 批量多选操作栏
+        if (selected.isNotEmpty()) {
+            Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "已选 ${selected.size}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        val list = if (mainTab == 0) activeTasks else doneTasks
+                        selected = list.map { it.id }.toSet()
+                    }) { Text("全选", fontSize = 12.sp) }
+                    TextButton(onClick = {
+                        val list = if (mainTab == 0) activeTasks else doneTasks
+                        selected = list.map { it.id }.filterNot { it in selected }.toSet()
+                    }) { Text("反选", fontSize = 12.sp) }
+                    TextButton(onClick = {
+                        selected.forEach { DownloadManager.resumeDownload(it) }
+                        selected = emptySet()
+                    }) { Text("开始", fontSize = 12.sp) }
+                    TextButton(onClick = {
+                        selected.forEach { DownloadManager.pauseDownload(it) }
+                        selected = emptySet()
+                    }) { Text("暂停", fontSize = 12.sp) }
+                    TextButton(onClick = { showBatchDelete = true }) {
+                        Text("删除", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                    }
+                    TextButton(onClick = {
+                        DownloadManager.prioritize(selected.toList())
+                        selected = emptySet()
+                    }) {
+                        Icon(Icons.Default.VerticalAlignTop, contentDescription = null, Modifier.size(16.dp))
+                        Text("置顶", fontSize = 12.sp)
+                    }
+                    IconButton(onClick = { selected = emptySet() }) {
+                        Icon(Icons.Default.Close, contentDescription = "取消多选", Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
+
+        if ((mainTab == 0 && activeTasks.isEmpty()) || (mainTab == 1 && doneTasks.isEmpty())) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(32.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (mainTab == 0) "暂无进行中的下载任务" else "暂无已完成的下载",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.outline
+                )
+            }
+        } else {
+            val list = if (mainTab == 0) activeTasks else doneTasks
+            // 按文件类型分组（视频/音频/图片/文档/压缩包/安装包/其他）
+            val grouped = remember(list) { groupByType(list) }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                downloadTypeOrder.forEach { type ->
+                    val group = grouped[type.label] ?: return@forEach
+                    item(key = "header_" + type.label) {
+                        Text(
+                            text = type.label + " · " + group.size,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                    items(group, key = { it.id }) { task ->
+                        // 读取 speedTick 触发每秒重组，刷新网速显示
+                        val speed = remember(speedTick) { CalmDownloadWorker.speedMap[task.id] ?: 0L }
+                        DownloadItemRow(
+                            task = task,
+                            speedBytesPerSec = speed,
+                            isSelected = task.id in selected,
+                            multiSelectMode = selected.isNotEmpty(),
+                        onClick = {
+                            if (selected.isNotEmpty()) {
+                                selected = if (task.id in selected) selected - task.id else selected + task.id
+                            } else if (task.status == DownloadEntity.STATUS_COMPLETED) {
+                                // 单击打开：全部类型 Calm 内部处理，仅安装包调系统安装器
+                                val ext = task.fileName.substringAfterLast('.', "").lowercase()
+                                when {
+                                    isPlayable(task) -> playingVideo = task
+                                    ext in com.example.calm.files.ArchiveHelper.imageExtensions ->
+                                        showImagePreview = java.io.File(task.localPath)
+                                    ext == "pdf" -> onOpenComic(java.io.File(task.localPath), 0)
+                                    ext in setOf("txt", "epub", "umd", "jar", "mobi", "azw3", "md") ->
+                                        onOpenNovel(java.io.File(task.localPath), 0)
+                                    ext in setOf("zip", "cbz") -> showArchivePreview = java.io.File(task.localPath)
+                                    ext == "apk" -> openFileWithSystem(context, java.io.File(task.localPath), task.fileName)
+                                    else -> openFileWithSystem(context, java.io.File(task.localPath), task.fileName)
+                                }
+                            }
+                        },
+                            onLongClick = {
+                                selected = if (task.id in selected) selected - task.id else selected + task.id
+                            },
+                            onPause = { DownloadManager.pauseDownload(task.id) },
+                            onResume = { DownloadManager.resumeDownload(task.id) },
+                            onDelete = { DownloadManager.deleteDownload(task.id, true) }
+                        )
+                    }
+                }
+            }
+        }
+            }
+        }
+    }
+
+    // 新建下载弹窗（aria2 化：支持 .metalink 与多镜像多行输入）
+    if (showNewDialog) {
+        var urlInput by remember { mutableStateOf("") }
+        var nameInput by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showNewDialog = false },
+            title = { Text("新建下载") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = urlInput,
+                        onValueChange = { urlInput = it },
+                        label = { Text("下载链接（直链/.m3u8/.metalink）") },
+                        placeholder = { Text("第一行为主链接\n其余行=备用镜像（多镜像同时下载）") },
+                        minLines = 2,
+                        maxLines = 5,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = nameInput,
+                        onValueChange = { nameInput = it },
+                        label = { Text("文件名（留空自动识别）") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = urlInput.lines().any { it.trim().startsWith("http") },
+                    onClick = {
+                        val lines = urlInput.lines().map { it.trim() }.filter { it.startsWith("http") }
+                        val primary = lines.first()
+                        DownloadManager.enqueueDownload(
+                            primary,
+                            nameInput.trim().ifBlank { null },
+                            mirrors = lines.drop(1)
+                        )
+                        showNewDialog = false
+                    }
+                ) { Text("开始下载") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNewDialog = false }) { Text("取消") }
+            }
+        )
+    }
+
+    // 播放已完成视频
+    playingVideo?.let { task ->
+        CalmVideoPlayerScreen(
+            videoUrl = Uri.fromFile(File(task.localPath)).toString(),
+            videoTitle = task.fileName,
+            onBack = { playingVideo = null }
+        )
+    }
+
+    // 后台保活状态面板
+    if (showKeepAlive) {
+        KeepAliveStatusSheet(onDismiss = { showKeepAlive = false })
+    }
+
+    // 批量删除确认
+    if (showBatchDelete) {
+        BatchDeleteDialog(
+            count = selected.size,
+            deleteFiles = batchDeleteFiles,
+            onDeleteFilesChange = { batchDeleteFiles = it },
+            onConfirm = {
+                selected.forEach { DownloadManager.deleteDownload(it, batchDeleteFiles) }
+                selected = emptySet()
+                showBatchDelete = false
+            },
+            onDismiss = { showBatchDelete = false }
+        )
+    }
+
+    // 图片预览（Calm 内部）
+    showImagePreview?.let { file ->
+        com.example.calm.files.ImagePreviewOverlay(
+            images = listOf(file),
+            startIndex = 0,
+            onDismiss = { showImagePreview = null }
+        )
+    }
+
+    // 压缩包免解压预览（Calm 内部）
+    showArchivePreview?.let { archive ->
+        com.example.calm.files.ArchiveBrowserOverlay(
+            archive = archive,
+            onDismiss = { showArchivePreview = null },
+            onExtracted = {}
+        )
+    }
+}
+
+// ================= 批量删除确认（勾选是否删除本地文件） =================
+@Composable
+private fun BatchDeleteDialog(
+    count: Int,
+    deleteFiles: Boolean,
+    onDeleteFilesChange: (Boolean) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("删除 $count 个任务") },
+        text = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = deleteFiles, onCheckedChange = onDeleteFilesChange)
+                Text("同时删除已下载的本地文件", fontSize = 13.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("删除", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
+}
+
+// ================= 单个任务行 =================
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DownloadItemRow(
+    task: DownloadEntity,
+    speedBytesPerSec: Long,
+    isSelected: Boolean,
+    multiSelectMode: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = task.fileName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (task.isM3u8) {
+                    Text(
+                        text = "m3u8",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                }
+                // aria2 化角标：多镜像 / 多连接分段
+                if (task.mirrorCount() > 1) {
+                    Text(
+                        text = "${task.mirrorCount()}镜像",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                }
+                if (task.segmentState.isNotBlank()) {
+                    Text(
+                        text = "多连接",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                }
+                if (task.priority >= 1) {
+                    Text(
+                        text = "置顶",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                }
+                if (multiSelectMode && isSelected) {
+                    Icon(
+                        Icons.Default.Check,
+                        contentDescription = "已选中",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 6.dp).size(18.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            when (task.status) {
+                DownloadEntity.STATUS_COMPLETED -> {
+                    Text(
+                        text = "已完成 · ${formatBytes(task.totalSize)}",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                DownloadEntity.STATUS_FAILED -> {
+                    Text(
+                        text = "下载失败",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                else -> {
+                    // 进度条（m3u8 进行中按切片数计进度）+ 百分比
+                    val fraction = if (task.totalSize > 0) {
+                        (task.downloadedBytes.toFloat() / task.totalSize).coerceIn(0f, 1f)
+                    } else 0f
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp),
+                        strokeCap = androidx.compose.ui.graphics.StrokeCap.Round
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    val percent = (fraction * 100).toInt()
+                    val detail = if (task.isM3u8) {
+                        "切片 ${task.downloadedBytes}/${task.totalSize} · ${percent}% · ${statusText(task.status)}"
+                    } else {
+                        val speed = if (task.status == DownloadEntity.STATUS_DOWNLOADING && speedBytesPerSec > 0) {
+                            " · ${formatBytes(speedBytesPerSec)}/s"
+                        } else ""
+                        "${formatBytes(task.downloadedBytes)}/" +
+                            (if (task.totalSize > 0) formatBytes(task.totalSize) else "未知大小") +
+                            " · ${percent}% · ${statusText(task.status)}$speed"
+                    }
+                    Text(text = detail, fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
+                }
+            }
+
+            Spacer(Modifier.height(4.dp))
+
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                // 暂停（等待/下载中）
+                if (task.status == DownloadEntity.STATUS_WAITING ||
+                    task.status == DownloadEntity.STATUS_DOWNLOADING
+                ) {
+                    IconButton(onClick = onPause) {
+                        Icon(Icons.Default.Pause, contentDescription = "暂停", Modifier.size(20.dp))
+                    }
+                }
+                // 继续（暂停/失败）
+                if (task.status == DownloadEntity.STATUS_PAUSED ||
+                    task.status == DownloadEntity.STATUS_FAILED
+                ) {
+                    IconButton(onClick = onResume) {
+                        Icon(Icons.Default.Refresh, contentDescription = "继续", Modifier.size(20.dp))
+                    }
+                }
+                // 播放（已完成视频）
+                if (task.status == DownloadEntity.STATUS_COMPLETED && isPlayable(task)) {
+                    IconButton(onClick = onClick) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = "播放", Modifier.size(20.dp))
+                    }
+                }
+                // 删除
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = "删除",
+                        Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun statusText(status: Int): String = when (status) {
+    DownloadEntity.STATUS_WAITING -> "等待中"
+    DownloadEntity.STATUS_DOWNLOADING -> "下载中"
+    DownloadEntity.STATUS_PAUSED -> "已暂停"
+    DownloadEntity.STATUS_FAILED -> "失败"
+    DownloadEntity.STATUS_COMPLETED -> "已完成"
+    else -> "未知"
+}
+
+private fun isPlayable(task: DownloadEntity): Boolean =
+    task.isM3u8 || task.fileName.substringAfterLast('.').lowercase() in
+        setOf("mp4", "ts", "mkv", "mov", "webm", "flv", "avi", "m4v")
+
+/** 已完成文件用系统应用打开（FileProvider 安全 URI），无应用时提示 */
+private fun openFileWithSystem(context: android.content.Context, file: java.io.File, name: String) {
+    runCatching {
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "com.example.calm.fileprovider", file)
+        val ext = name.substringAfterLast('.', "").lowercase()
+        val mime = when (ext) {
+            "pdf" -> "application/pdf"
+            "txt" -> "text/plain"
+            "png" -> "image/png"
+            "jpg", "jpeg" -> "image/jpeg"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            "apk" -> "application/vnd.android.package-archive"
+            "zip" -> "application/zip"
+            in setOf("doc", "docx") -> "application/msword"
+            in setOf("xls", "xlsx") -> "application/vnd.ms-excel"
+            else -> "*/*"
+        }
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mime)
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(intent)
+    }.onFailure {
+        Toast.makeText(context, "没有可以打开此文件的应用", Toast.LENGTH_SHORT).show()
+    }
+}
+
+// ================= 文件类型分组 =================
+
+private data class DownloadType(val label: String, val exts: Set<String>)
+
+private val downloadTypeOrder = listOf(
+    DownloadType("视频", setOf("mp4", "mkv", "webm", "avi", "mov", "flv", "ts", "m4v", "m3u8")),
+    DownloadType("音频", setOf("mp3", "m4a", "aac", "wav", "ogg", "flac")),
+    DownloadType("图片", setOf("png", "jpg", "jpeg", "webp", "gif", "bmp")),
+    DownloadType("文档", setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "epub")),
+    DownloadType("压缩包", setOf("zip", "rar", "7z", "gz", "tar", "cbz")),
+    DownloadType("安装包", setOf("apk"))
+)
+
+/** 按扩展名归类下载任务（组顺序固定，未匹配归入「其他」） */
+private fun groupByType(tasks: List<DownloadEntity>): Map<String, List<DownloadEntity>> {
+    val groups = linkedMapOf<String, MutableList<DownloadEntity>>()
+    val others = mutableListOf<DownloadEntity>()
+    tasks.forEach { task ->
+        val ext = task.fileName.substringAfterLast('.', "").lowercase()
+        val type = downloadTypeOrder.firstOrNull { ext in it.exts }
+        if (type != null) {
+            groups.getOrPut(type.label) { mutableListOf() }.add(task)
+        } else {
+            others.add(task)
+        }
+    }
+    val ordered = linkedMapOf<String, List<DownloadEntity>>()
+    downloadTypeOrder.forEach { type ->
+        groups[type.label]?.let { ordered[type.label] = it.sortedByDescending { t -> t.priority } }
+    }
+    if (others.isNotEmpty()) ordered["其他"] = others
+    return ordered
+}
+
+private fun formatBytes(bytes: Long): String {
+    if (bytes <= 0) return "0 B"
+    val units = arrayOf("B", "KB", "MB", "GB", "TB")
+    var value = bytes.toDouble()
+    var index = 0
+    while (value >= 1024 && index < units.lastIndex) {
+        value /= 1024
+        index++
+    }
+    return if (index == 0) "$bytes B" else String.format("%.1f %s", value, units[index])
+}

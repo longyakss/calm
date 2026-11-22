@@ -1,0 +1,103 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+}
+
+android {
+    namespace = "com.example.calm"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.example.calm"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0"
+    }
+
+    buildFeatures {
+        compose = true
+    }
+}
+kotlin {
+    jvmToolchain(17)
+}
+dependencies {
+    // 1. AndroidX 核心与生命周期
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
+    implementation("androidx.activity:activity-compose:1.9.1")
+
+    // 2. Jetpack Compose UI 与 Material3 (解决 MainActivity 报错的核心)
+    val composeBom = platform("androidx.compose:compose-bom:2024.08.00")
+    implementation(composeBom)
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended") // 底部导航栏与播放器图标库
+    implementation("androidx.navigation:navigation-compose:2.7.7") // 页面路由跳转
+
+    // 3. 网络请求 OkHttp (支撑 NetworkClient 抗弱网与下载器)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
+
+    // 4. Media3 视频与音频播放引擎 (支撑阶段二播放器与 m3u8)
+    val media3Version = "1.4.1"
+    implementation("androidx.media3:media3-exoplayer:$media3Version")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3Version") // m3u8 流媒体支持
+    implementation("androidx.media3:media3-ui:$media3Version")
+    implementation("androidx.media3:media3-session:$media3Version") // 后台/熄屏播放控制
+    implementation("androidx.media3:media3-datasource-okhttp:$media3Version") // 复用 OkHttp 抗弱网数据源
+
+    // 5. 后台任务 WorkManager (支撑阶段三断网重连与后台下载)
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+
+    // 6. 本地数据库 Room (保存下载记录、书架、阅读器独立配置)
+    val roomVersion = "2.6.1"
+    implementation("androidx.room:room-runtime:$roomVersion")
+    implementation("androidx.room:room-ktx:$roomVersion")
+    // 注意：如果 app/build.gradle.kts 顶部 plugins 里配置了 ksp，请取消下面这行的注释；如果没配 ksp，保持注释即可，不影响当前运行
+    ksp("androidx.room:room-compiler:$roomVersion")
+
+    // 7. DataStore (轻量级键值对存储，保存夜间护眼遮罩与主题色)
+    implementation("androidx.datastore:datastore-preferences:1.1.1")
+
+    // 8. 图片异步加载 Coil (网页抓图、书封预览)
+    implementation("io.coil-kt:coil-compose:2.7.0")
+
+    // 9. 压缩包解压 Zip4j (文件管理解压与批量抓图打包)
+    implementation("net.lingala.zip4j:zip4j:2.11.5")
+
+    // 10. Google ML Kit 离线双语翻译 + 语言检测 (支撑阶段六网页翻译)
+    implementation("com.google.mlkit:translate:17.0.3")
+    implementation("com.google.mlkit:language-id:17.0.1")
+
+    // 11. 指纹/生物识别验证 (支撑密码管理器)
+    implementation("androidx.biometric:biometric:1.1.0")
+
+    // 12. 二维码生成 ZXing 核心库 (支撑生成当前页二维码)
+    implementation("com.google.zxing:core:3.5.3")
+
+    // 13. CameraX 相机预览 (支撑扫一扫二维码识别)
+    val cameraxVersion = "1.4.1"
+    implementation("androidx.camera:camera-core:$cameraxVersion")
+    implementation("androidx.camera:camera-camera2:$cameraxVersion")
+    implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
+    implementation("androidx.camera:camera-view:$cameraxVersion")
+
+    // 14. WebView 增强 (GitHub 直连加速 ProxyController 接管)
+    implementation("androidx.webkit:webkit:1.12.1")
+
+    // 15. MP4 合并 (YouTube 音视频双流下载后合成完整 mp4)
+    implementation("com.googlecode.mp4parser:isoparser:1.1.22")
+
+
+    // 调试工具
+    debugImplementation("androidx.compose.ui:ui-tooling")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+}

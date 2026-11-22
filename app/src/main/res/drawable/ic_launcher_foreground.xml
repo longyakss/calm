@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Calm 月牙：白色，安全区内 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,26 a28,28 0 1,0 0,56 a34,34 0 1,1 0,-56 z" />
+    <!-- 月牙旁的星点 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M70,36 a3.2,3.2 0 1,0 0.01,0 z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M77,44 a2,2 0 1,0 0.01,0 z" />
+</vector>

@@ -1,0 +1,600 @@
+package com.example.calm.reader
+
+import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.calm.reader.novel.BookChapter
+import com.example.calm.reader.novel.BookParser
+import com.example.calm.reader.novel.TxtBookIndex
+import com.example.calm.reader.tts.CalmTtsManager
+import com.example.calm.reader.tts.TtsSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+
+/** 自定义网络 TTS API 配置（DataStore 持久化） */
+data class TtsNetworkConfig(
+    val method: String = "GET",
+    val urlTemplate: String = "",
+    val headers: Map<String, String> = emptyMap(),
+    val bodyTemplate: String = "",
+    val rate: Float = 1.0f
+)
+
+private val Context.ttsConfigStore by preferencesDataStore(name = "calm_tts_source")
+private val KEY_TTS_NETWORK = stringPreferencesKey("network_json")
+
+/** TTS 网络源配置存取 */
+object TtsSourceStore {
+    fun networkFlow(context: Context) =
+        context.applicationContext.ttsConfigStore.data.map { prefs -> decode(prefs[KEY_TTS_NETWORK]) }
+
+    suspend fun loadNetwork(context: Context): TtsNetworkConfig? =
+        networkFlow(context).first()
+
+    suspend fun saveNetwork(context: Context, config: TtsNetworkConfig) {
+        context.applicationContext.ttsConfigStore.edit { prefs ->
+            prefs[KEY_TTS_NETWORK] = JSONObject()
+                .put("method", config.method)
+                .put("url", config.urlTemplate)
+                .put("body", config.bodyTemplate)
+                .put("rate", config.rate.toDouble())
+                .put("headers", JSONObject(config.headers))
+                .toString()
+        }
+    }
+
+    private fun decode(json: String?): TtsNetworkConfig? = runCatching {
+        val o = JSONObject(json ?: return null)
+        val headers = mutableMapOf<String, String>()
+        val h = o.optJSONObject("headers") ?: JSONObject()
+        h.keys().forEach { k -> headers[k] = h.optString(k) }
+        TtsNetworkConfig(
+            method = o.optString("method", "GET"),
+            urlTemplate = o.optString("url"),
+            headers = headers,
+            bodyTemplate = o.optString("body"),
+            rate = o.optDouble("rate", 1.0).toFloat()
+        )
+    }.getOrNull()
+}
+
+/**
+ * 小说阅读器
+ * - TXT/EPUB/UMD/JAR 解析（TXT 走字节偏移流式索引，大文件不 OOM）
+ * - UnifiedTextReaderView 渲染 + ReaderStyleSheet 独立排版
+ * - 三源 TTS 听书：当前段高亮 + 自动滚动跟随，章末自动连播下一章
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun NovelReaderScreen(
+    book: File,
+    initialChapter: Int = 0,
+    onExit: () -> Unit,
+    onProgressChanged: (Int) -> Unit = {}
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val tts = remember { CalmTtsManager.getInstance(context) }
+
+    // 返回手势退出，并停止朗读
+    BackHandler {
+        tts.stop()
+        onExit()
+    }
+    // 界面销毁（切书/退出）时停止朗读
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { tts.stop() }
+    }
+
+    // 解析状态
+    var fullChapters by remember { mutableStateOf<List<BookChapter>?>(null) }
+    var txtIndex by remember { mutableStateOf<TxtBookIndex?>(null) }
+    var chapterCount by remember { mutableIntStateOf(0) }
+    var parseError by remember { mutableStateOf<String?>(null) }
+    var parsed by remember { mutableStateOf(false) }
+
+    // 阅读状态
+    var currentChapter by remember { mutableIntStateOf(initialChapter) }
+    var chapterParagraphs by remember { mutableStateOf<List<String>>(emptyList()) }
+    var loadingChapter by remember { mutableStateOf(false) }
+
+    // 面板状态
+    var style by remember { mutableStateOf(ReaderStyle()) }
+    var showToc by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var showTtsPanel by remember { mutableStateOf(false) }
+    var listening by remember { mutableStateOf(false) }
+    var currentHighlight by remember { mutableIntStateOf(-1) }
+    var lastAutoAdvanced by remember { mutableIntStateOf(-1) }
+
+    fun chapterTitle(index: Int): String = fullChapters?.getOrNull(index)?.title
+        ?: txtIndex?.chapters?.getOrNull(index)?.title
+        ?: "第${index + 1}章"
+
+    // 1. 解析书（IO）
+    LaunchedEffect(book) {
+        try {
+            val result = withContext(Dispatchers.IO) { BookParser.parse(book) }
+            fullChapters = result.chapters
+            chapterCount = result.chapters.size
+        } catch (e: Exception) {
+            if (e.message?.contains("加密") == true) {
+                // 加密变体（UMD/JAR 内嵌加密章节）：明确报错，不做 TXT 回退（会显示乱码）
+                parseError = e.message ?: "该文件为加密格式，暂不支持"
+            } else runCatching {
+                // EPUB/UMD/JAR 失败时回退 TXT 流式解析（JAR/UMD 电子书常见混合格式）
+                val idx = withContext(Dispatchers.IO) { BookParser.buildTxtIndex(book) }
+                txtIndex = idx
+                chapterCount = idx.chapters.size
+            }.onFailure { parseError = e.message ?: "解析失败" }
+        }
+        if (currentChapter >= chapterCount) currentChapter = 0
+        parsed = true
+    }
+
+    fun startTtsForChapter() {
+        if (chapterParagraphs.isNotEmpty()) {
+            tts.speak(chapterParagraphs, 0)
+            currentHighlight = 0
+        }
+    }
+
+    // 2. 章节内容加载
+    suspend fun loadChapter() {
+        loadingChapter = true
+        val text = withContext(Dispatchers.IO) {
+            fullChapters?.getOrNull(currentChapter)?.content
+                ?: txtIndex?.let { BookParser.loadTxtChapter(book, it, currentChapter) }
+        }
+        chapterParagraphs = text.orEmpty()
+            .lines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        loadingChapter = false
+        if (listening) startTtsForChapter()
+    }
+
+    LaunchedEffect(parsed, currentChapter, chapterCount) {
+        if (parsed && chapterCount > 0) {
+            loadChapter()
+            onProgressChanged(currentChapter)
+        }
+    }
+
+    // 3. 听书高亮跟随 + 章末自动连播
+    LaunchedEffect(tts.currentParagraph, chapterParagraphs.size) {
+        val p = tts.currentParagraph
+        if (listening && p >= 0 && p < chapterParagraphs.size) currentHighlight = p
+    }
+    LaunchedEffect(listening) {
+        if (!listening) {
+            tts.stop()
+            currentHighlight = -1
+        }
+    }
+    // 音量键翻章（听书场景免手持）
+    LaunchedEffect(Unit) {
+        com.example.calm.reader.ReaderShortcuts.pageDelta.collect { delta ->
+            if (delta > 0 && currentChapter < chapterCount - 1) currentChapter++
+            if (delta < 0 && currentChapter > 0) currentChapter--
+        }
+    }
+    LaunchedEffect(listening, tts.hasTask, tts.isPlaying, tts.isPaused, currentChapter) {
+        if (listening && parsed && !loadingChapter && chapterParagraphs.isNotEmpty() &&
+            !tts.hasTask && !tts.isPlaying && !tts.isPaused
+        ) {
+            if (currentChapter < chapterCount - 1 && lastAutoAdvanced != currentChapter) {
+                lastAutoAdvanced = currentChapter // 防同帧双触发跳两章
+                currentChapter++ // 触发加载并自动继续朗读
+            } else if (currentChapter >= chapterCount - 1) {
+                listening = false
+                currentHighlight = -1
+            }
+        }
+    }
+
+    // 初始化排版配置
+    LaunchedEffect(Unit) { style = ReaderSettings.load(context, ReaderScene.NOVEL) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(style.skin.background))
+    ) {
+        // 正文渲染
+        when {
+            parseError != null -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("解析失败：$parseError", color = Color(style.skin.textColor))
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(onClick = onExit) { Text("返回") }
+                    }
+                }
+            }
+            loadingChapter || !parsed -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Color(style.skin.textColor))
+                }
+            }
+            else -> {
+                UnifiedTextReaderView(
+                    paragraphs = chapterParagraphs,
+                    style = style,
+                    currentHighlight = if (listening) currentHighlight else -1,
+                    autoScrollOnHighlight = listening,
+                    resetScrollKey = currentChapter
+                )
+            }
+        }
+
+        // 顶部浮动栏
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(style.skin.background).copy(alpha = 0.92f))
+                .statusBarsPadding()
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+        ) {
+            IconButton(onClick = onExit) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "退出", tint = Color(style.skin.textColor))
+            }
+            Text(
+                text = chapterTitle(currentChapter),
+                color = Color(style.skin.textColor),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = { showToc = true }) {
+                Icon(Icons.AutoMirrored.Filled.List, contentDescription = "目录", tint = Color(style.skin.textColor))
+            }
+            IconButton(onClick = { showSettings = true }) {
+                Icon(Icons.Default.Settings, contentDescription = "排版", tint = Color(style.skin.textColor))
+            }
+        }
+
+        // 底部浮动操作栏
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(Color(style.skin.background).copy(alpha = 0.92f))
+                .navigationBarsPadding()
+                .padding(vertical = 4.dp)
+        ) {
+            TextButton(
+                enabled = currentChapter > 0,
+                onClick = { currentChapter-- }
+            ) {
+                Text("上一章", color = if (currentChapter > 0) Color(style.skin.textColor) else Color.Gray, fontSize = 13.sp)
+            }
+            // 听书开关
+            IconButton(onClick = { listening = !listening }) {
+                Icon(
+                    if (listening) Icons.Default.Pause else Icons.Default.Headphones,
+                    contentDescription = if (listening) "暂停听书" else "开始听书",
+                    tint = if (listening) MaterialTheme.colorScheme.primary else Color(style.skin.textColor)
+                )
+            }
+            Text(
+                text = "${currentChapter + 1}/$chapterCount",
+                color = Color(style.skin.textColor),
+                fontSize = 12.sp
+            )
+            TextButton(
+                enabled = currentChapter < chapterCount - 1,
+                onClick = { currentChapter++ }
+            ) {
+                Text(
+                    "下一章",
+                    color = if (currentChapter < chapterCount - 1) Color(style.skin.textColor) else Color.Gray,
+                    fontSize = 13.sp
+                )
+            }
+            IconButton(onClick = { showTtsPanel = true }) {
+                Icon(Icons.Default.MoreVert, contentDescription = "听书设置", tint = Color(style.skin.textColor))
+            }
+        }
+
+        // 目录弹层
+        if (showToc) {
+            ModalBottomSheet(onDismissRequest = { showToc = false }) {
+                Column(modifier = Modifier.heightIn(max = 560.dp)) {
+                    Text(
+                        text = "目录（$chapterCount 章）",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                    LazyColumn {
+                        items(chapterCount) { index ->
+                            Text(
+                                text = chapterTitle(index),
+                                fontSize = 14.sp,
+                                color = if (index == currentChapter) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                fontWeight = if (index == currentChapter) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        currentChapter = index
+                                        showToc = false
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 排版设置
+        if (showSettings) {
+            ReaderStyleSheet(
+                context = context,
+                scene = ReaderScene.NOVEL,
+                style = style,
+                onStyleChange = { style = it },
+                onDismiss = { showSettings = false }
+            )
+        }
+
+        // 听书设置
+        if (showTtsPanel) {
+            TtsSourcePanel(
+                tts = tts,
+                onDismiss = { showTtsPanel = false }
+            )
+        }
+    }
+}
+
+// ================= TTS 源面板 =================
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun TtsSourcePanel(tts: CalmTtsManager, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val engines = remember { tts.availableEngines(context) }
+    var networkConfig by remember { mutableStateOf<TtsNetworkConfig?>(null) }
+    var showNetworkEditor by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { networkConfig = TtsSourceStore.loadNetwork(context) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 560.dp)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp)
+        ) {
+            Text("听书朗读源", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+
+            // 系统默认
+            SourceRow(
+                title = "系统默认 TTS",
+                subtitle = "Android 原生语音",
+                selected = tts.source is TtsSource.System && (tts.source as TtsSource.System).enginePackage == null,
+                onClick = { tts.applySource(TtsSource.System(rate = (tts.source as? TtsSource.System)?.rate ?: 1.0f)) }
+            )
+
+            // 本机第三方引擎
+            Text(
+                text = "本机第三方引擎（${engines.size}）",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+            )
+            Column(modifier = Modifier.heightIn(max = 160.dp)) {
+                engines.forEach { engine ->
+                    val pkg = engine.name
+                    val selected = tts.source is TtsSource.System && (tts.source as TtsSource.System).enginePackage == pkg
+                    SourceRow(
+                        title = engine.label.ifBlank { pkg },
+                        subtitle = pkg,
+                        selected = selected,
+                        onClick = { tts.applySource(TtsSource.System(enginePackage = pkg, rate = (tts.source as? TtsSource.System)?.rate ?: 1.0f)) }
+                    )
+                }
+            }
+
+            // 网络源
+            Text(
+                text = "自定义网络 TTS API",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val netSelected = tts.source is TtsSource.Network
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable {
+                            networkConfig?.let { cfg ->
+                                tts.applySource(
+                                    TtsSource.Network(
+                                        method = cfg.method,
+                                        urlTemplate = cfg.urlTemplate,
+                                        headers = cfg.headers,
+                                        bodyTemplate = cfg.bodyTemplate,
+                                        rate = cfg.rate
+                                    )
+                                )
+                            }
+                        }
+                ) {
+                    Text(
+                        if (netSelected) "网络源（使用中）" else "网络源",
+                        fontSize = 14.sp,
+                        color = if (networkConfig == null) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        networkConfig?.urlTemplate?.take(48) ?: "未配置接口",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.outline,
+                        maxLines = 1
+                    )
+                }
+                TextButton(onClick = { showNetworkEditor = true }) { Text("配置", fontSize = 12.sp) }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // 语速
+            val currentRate = when (val s = tts.source) {
+                is TtsSource.System -> s.rate
+                is TtsSource.Network -> s.rate
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("语速", fontSize = 12.sp, modifier = Modifier.width(40.dp))
+                Slider(
+                    value = currentRate,
+                    onValueChange = { v ->
+                        when (val s = tts.source) {
+                            is TtsSource.System -> tts.applySource(s.copy(rate = v))
+                            is TtsSource.Network -> tts.applySource(s.copy(rate = v))
+                        }
+                    },
+                    valueRange = 0.5f..3.0f,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(String.format("%.1fx", currentRate), fontSize = 12.sp, modifier = Modifier.width(44.dp))
+            }
+
+            // 定时关闭
+            Text("定时关闭", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(15, 30, 60).forEach { minutes ->
+                    val remainMin = tts.sleepUntil?.let { end ->
+                        ((end - System.currentTimeMillis()) / 60000L).toInt() + 1
+                    }
+                    val label = remainMin?.takeIf { it > 0 && tts.sleepUntil != null && remainMin <= minutes }?.let { "$it 分钟后" } ?: "$minutes 分钟"
+                    OutlinedButton(onClick = { tts.setSleepTimer(minutes) }) {
+                        Text(label, fontSize = 12.sp)
+                    }
+                }
+                TextButton(onClick = { tts.setSleepTimer(0) }) {
+                    Text("取消", fontSize = 12.sp)
+                }
+            }
+        }
+
+        // 网络源配置编辑器
+        if (showNetworkEditor) {
+            var cfg = networkConfig ?: TtsNetworkConfig()
+            var method by remember { mutableStateOf(cfg.method) }
+            var url by remember { mutableStateOf(cfg.urlTemplate) }
+            var headers by remember {
+                mutableStateOf(cfg.headers.entries.joinToString("\n") { "${it.key}: ${it.value}" })
+            }
+            var body by remember { mutableStateOf(cfg.bodyTemplate) }
+            AlertDialog(
+                onDismissRequest = { showNetworkEditor = false },
+                title = { Text("网络 TTS 配置") },
+                text = {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        Text("{{text}} 正文占位符；{{rate}} 语速占位符", fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
+                        Spacer(Modifier.height(8.dp))
+                        Row {
+                            FilterChip(selected = method == "GET", onClick = { method = "GET" }, label = { Text("GET") })
+                            Spacer(Modifier.width(8.dp))
+                            FilterChip(selected = method == "POST", onClick = { method = "POST" }, label = { Text("POST") })
+                        }
+                        OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("接口 URL 模板") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedTextField(value = headers, onValueChange = { headers = it }, label = { Text("请求头（每行 Key: Value）") }, modifier = Modifier.fillMaxWidth().heightIn(max = 90.dp))
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("POST Body 模板") }, modifier = Modifier.fillMaxWidth().heightIn(max = 90.dp))
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val headersMap = headers.lines()
+                            .mapNotNull { line ->
+                                val i = line.indexOf(':')
+                                if (i > 0) line.substring(0, i).trim() to line.substring(i + 1).trim() else null
+                            }
+                            .toMap()
+                        val newCfg = TtsNetworkConfig(method, url.trim(), headersMap, body, cfg.rate)
+                        scope.launch {
+                            TtsSourceStore.saveNetwork(context, newCfg)
+                            networkConfig = newCfg
+                            tts.applySource(
+                                TtsSource.Network(newCfg.method, newCfg.urlTemplate, newCfg.headers, newCfg.bodyTemplate, newCfg.rate)
+                            )
+                        }
+                        showNetworkEditor = false
+                    }) { Text("保存并使用") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showNetworkEditor = false }) { Text("取消") }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SourceRow(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp)
+    ) {
+        Icon(
+            if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+            contentDescription = null,
+            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(title, fontSize = 14.sp)
+            Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.outline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}

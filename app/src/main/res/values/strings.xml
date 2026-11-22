@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Calm</string>
+    <string name="keep_alive_accessibility_desc">保持 Calm 后台下载与听书稳定运行（不读取屏幕内容）</string>
+</resources>

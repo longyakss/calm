@@ -1,0 +1,1360 @@
+package com.example.calm
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import java.io.File
+import com.example.calm.browser.BookmarkHistoryStore
+import com.example.calm.browser.BookmarkScreen
+import com.example.calm.browser.BrowserTabManager
+import com.example.calm.browser.HistoryScreen
+import com.example.calm.browser.CalmWebViewContainer
+import com.example.calm.browser.QrCodeDialog
+import com.example.calm.browser.QrScannerScreen
+import com.example.calm.browser.ResourceSnifferSheet
+import com.example.calm.browser.UrlCleaner
+import com.example.calm.browser.SniffedResource
+import com.example.calm.browser.TabSwitcherSheet
+import com.example.calm.browser.WebDebugSheet
+import com.example.calm.core.ThemeManager
+import com.example.calm.downloader.DownloadCenterScreen
+import com.example.calm.downloader.DownloadManager
+import com.example.calm.identity.IdentityManager
+import com.example.calm.identity.IdentitySwitcherSheet
+import com.example.calm.plugins.BatchImageGrabberSheet
+import com.example.calm.plugins.RssReaderScreen
+import com.example.calm.plugins.UserscriptSheet
+import com.example.calm.plugins.WebComicModeSheet
+import com.example.calm.plugins.WebReaderModeSheet
+import com.example.calm.plugins.WebTranslateSheet
+import com.example.calm.vault.PasswordVaultScreen
+import com.example.calm.media.CalmVideoPlayerScreen
+import com.example.calm.reader.BookshelfScreen
+import com.example.calm.reader.BookshelfStore
+import com.example.calm.reader.NovelReaderScreen
+import com.example.calm.reader.ShelfBook
+import com.example.calm.reader.comic.ComicReaderScreen
+
+/** 外部「用 Calm 打开」视频/音频的转交状态（ACTION_VIEW → CalmVideoPlayerScreen） */
+object ExternalPlay {
+    var url by mutableStateOf<String?>(null)
+    var title by mutableStateOf<String?>(null)
+
+    fun resolve(intent: Intent?) {
+        if (intent == null || intent.action != Intent.ACTION_VIEW) return
+        val uri = intent.data ?: return
+        val type = intent.type ?: ""
+        if (type.startsWith("video/") || type.startsWith("audio/") ||
+            uri.toString().matches(Regex(".*\\.(mp4|mkv|avi|mov|flv|webm|m4a|mp3|flac|wav|ogg|aac)(\\?.*)?", RegexOption.IGNORE_CASE))
+        ) {
+            url = uri.toString()
+            title = runCatching { uri.lastPathSegment ?: uri.toString() }.getOrNull()
+        }
+    }
+}
+
+/** 系统级「用 Calm 打开」电子书/文档（txt/epub/umd/jar/mobi/azw3/pdf） */
+object ExternalBook {
+    var file by mutableStateOf<java.io.File?>(null)
+
+    fun resolve(intent: Intent?) {
+        if (intent == null || intent.action != Intent.ACTION_VIEW) return
+        val uri = intent.data ?: return
+        val path = uri.path ?: return
+        val ext = path.substringAfterLast('.', "").lowercase()
+        val supported = com.example.calm.reader.novel.BookParser.novelExtensions + setOf("pdf")
+        if (ext in supported && java.io.File(path).exists()) {
+            file = java.io.File(path)
+        }
+    }
+}
+
+class MainActivity : androidx.fragment.app.FragmentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // 全局单例提前初始化（幂等）：任何入口（嗅探下载/文件管理等）都安全
+        DownloadManager.init(this)
+        ThemeManager.init(this)
+        // GitHub 直连加速与操作日志中心（复刻旧版，幂等初始化）
+        com.example.calm.plugins.GithubProxyManager.init(this)
+        com.example.calm.core.LogStore.init(this)
+        com.example.calm.browser.VideoPlayPolicy.init(this)
+        com.example.calm.core.LogStore.log(this, "App", "应用启动")
+        kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+            com.example.calm.identity.IdentityManager.load(this@MainActivity)
+        }
+        ExternalPlay.resolve(intent)
+        ExternalBook.resolve(intent)
+        setContent {
+            ThemeManager.AppThemeWrapper {
+                CalmBrowserShell()
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        ExternalPlay.resolve(intent)
+        ExternalBook.resolve(intent)
+    }
+
+    /** 阅读场景（漫画/小说）音量键翻页/翻章 */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (com.example.calm.reader.ReaderShortcuts.active && event.action == android.view.KeyEvent.ACTION_DOWN) {
+            when (event.keyCode) {
+                android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                    com.example.calm.reader.ReaderShortcuts.emit(1)
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_VOLUME_UP -> {
+                    com.example.calm.reader.ReaderShortcuts.emit(-1)
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+}
+
+// 常用网站数据模型
+data class QuickSite(val name: String, val url: String, val iconChar: String)
+
+// 浏览器右上角三点菜单及工具页面枚举
+enum class SubModule(val title: String, val icon: ImageVector) {
+    NONE("浏览器", Icons.Default.Public),
+    DOWNLOADS("下载中心", Icons.Default.Download),
+    BOOKMARKS("书签", Icons.Default.Bookmarks),
+    HISTORY("历史记录", Icons.Default.History),
+    RSS("RSS 阅读器", Icons.Default.RssFeed),
+    PASSWORD_VAULT("密码管理器", Icons.Default.Key),
+    MEDIA_SNIFFER("资源嗅探", Icons.Default.Radar),
+    WEB_DEBUG("网页调试", Icons.Default.Code),
+    QR_CODE("生成二维码", Icons.Default.QrCode),
+    GITHUB_ACCEL("GitHub 辅助访问", Icons.Default.Speed),
+    APP_LOGS("操作日志", Icons.Default.FactCheck),
+    SETTINGS("设置", Icons.Default.Settings)
+}
+
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class
+)
+@Composable
+fun CalmBrowserShell() {
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+
+    // 权限状态监听
+    var hasAllFilesPermission by remember { mutableStateOf(checkStoragePermission(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasAllFilesPermission = checkStoragePermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {}
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    // 浏览器核心状态：多标签 WebView 管理器
+    var isHomePage by remember { mutableStateOf(true) }
+    var searchInput by remember { mutableStateOf("") }
+    val manager = remember { BrowserTabManager() }
+    val currentTab = manager.currentTab()
+
+    // 菜单与子模块弹窗状态
+    var showTopMenu by remember { mutableStateOf(false) }
+    var showBottomMoreSheet by remember { mutableStateOf(false) }
+    var activeSubModule by remember { mutableStateOf(SubModule.NONE) }
+    var showTabSwitcher by remember { mutableStateOf(false) }
+    var showSnifferSheet by remember { mutableStateOf(false) }
+    var showDebugSheet by remember { mutableStateOf(false) }
+    var showQrDialog by remember { mutableStateOf(false) }
+    var playingMedia by remember { mutableStateOf<SniffedResource?>(null) }
+    var openedComic by remember { mutableStateOf<Pair<File, Int>?>(null) } // 漫画文件 + 起始页
+    var openedNovel by remember { mutableStateOf<Pair<File, Int>?>(null) } // 小说文件 + 起始章
+    var clipboardLink by remember { mutableStateOf<String?>(null) }        // 剪贴板检测到的链接
+    var showScanner by remember { mutableStateOf(false) }
+    var showAddBookmark by remember { mutableStateOf(false) }
+    val linkRegex = remember { Regex("https?://[A-Za-z0-9\\-._~:/?#@!$&'()*+,;=%]+") }
+    val readerScope = rememberCoroutineScope()
+
+    // 极客插件面板
+    var showReaderMode by remember { mutableStateOf(false) }
+    var showTranslator by remember { mutableStateOf(false) }
+    var showGrabber by remember { mutableStateOf(false) }
+    var showUserscript by remember { mutableStateOf(false) }
+    var showWebComic by remember { mutableStateOf(false) }
+    var showAiChat by remember { mutableStateOf(false) }
+    var showIdentitySheet by remember { mutableStateOf(false) }
+    var showAdBlockRules by remember { mutableStateOf(false) }
+    val adBlockEnabled by com.example.calm.plugins.AdBlockManager.enabledFlow(context)
+        .collectAsStateWithLifecycle(initialValue = false)
+    val adBlockRules by com.example.calm.plugins.AdBlockManager.customRulesFlow(context)
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+
+    /** 打开漫画（自动加入书架，进度记忆） */
+    fun openComic(file: File, initialPage: Int = 0) {
+        readerScope.launch {
+            BookshelfStore.addBook(
+                context,
+                ShelfBook(
+                    path = file.absolutePath,
+                    name = file.name,
+                    type = BookshelfStore.TYPE_COMIC,
+                    lastPosition = initialPage
+                )
+            )
+        }
+        openedComic = file to initialPage
+        activeSubModule = SubModule.NONE
+    }
+
+    /** 打开小说（自动加入书架，进度记忆） */
+    fun openNovel(file: File, initialChapter: Int = 0) {
+        readerScope.launch {
+            BookshelfStore.addBook(
+                context,
+                ShelfBook(
+                    path = file.absolutePath,
+                    name = file.name,
+                    type = BookshelfStore.TYPE_NOVEL,
+                    lastChapter = initialChapter
+                )
+            )
+        }
+        openedNovel = file to initialChapter
+        activeSubModule = SubModule.NONE
+    }
+
+    // 所有标签关闭时回到主页
+    LaunchedEffect(manager.tabs.size) {
+        if (manager.tabs.isEmpty()) isHomePage = true
+    }
+
+    // 新建/切换到空白标签页时默认展示主页
+    LaunchedEffect(currentTab?.id) {
+        val t = currentTab
+        if (t != null && t.pendingUrl == null && t.webView == null && !t.url.startsWith("http")) {
+            isHomePage = true
+        }
+    }
+
+    // 无痕身份全部标签关闭后销毁其数据（Cookie 等）
+    var hadIncognitoTabs by remember { mutableStateOf(false) }
+    LaunchedEffect(manager.tabs.map { it.identityId }.toSet().joinToString(",")) {
+        val hasIncognito = manager.tabs.any { it.identityId == com.example.calm.identity.BrowserIdentity.INCOGNITO_ID }
+        if (hadIncognitoTabs && !hasIncognito) {
+            IdentityManager.clearAllCookies()
+        }
+        hadIncognitoTabs = hasIncognito
+    }
+
+    // 返回手势：关闭子模块 → 网页后退 → 回主页 → 主页时关闭当前标签页（全部关闭才退出应用）
+    BackHandler(
+        enabled = activeSubModule != SubModule.NONE ||
+            !isHomePage ||
+            currentTab?.canGoBack == true ||
+            manager.tabs.isNotEmpty()
+    ) {
+        when {
+            activeSubModule != SubModule.NONE -> activeSubModule = SubModule.NONE
+            currentTab?.canGoBack == true -> currentTab.webView?.goBack()
+            manager.tabs.isNotEmpty() -> {
+                val tab = manager.currentTab()
+                if (tab != null) manager.closeTab(tab.id) // 关一个标签页，其余保留
+            }
+            else -> isHomePage = true
+        }
+    }
+
+    // 常用网站：书签同步到主页的站点（优先显示）+ 内置默认
+    val savedQuickSites by BookmarkHistoryStore.quickSitesFlow(context)
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val quickSites = remember(savedQuickSites) {
+        val builtin = listOf(
+            QuickSite("GitHub", "https://github.com", "G"),
+            QuickSite("必应搜索", "https://bing.com", "B"),
+            QuickSite("知乎", "https://zhihu.com", "知"),
+            QuickSite("B站", "https://bilibili.com", "B"),
+            QuickSite("GreasyFork", "https://greasyfork.org", "油"),
+            QuickSite("Wikipedia", "https://wikipedia.org", "W")
+        )
+        val synced = savedQuickSites.map {
+            QuickSite(it.name.take(6), it.url, it.name.take(1).uppercase())
+        }
+        synced + builtin
+    }
+
+    // 触发网页访问动作（链接自动清洗：粘贴/输入的 http(s) 链接加载前剥离追踪参数）
+    fun openUrlOrSearch(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        val targetUrl = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            UrlCleaner.clean(trimmed)
+        } else if (trimmed.contains(".") && !trimmed.contains(" ")) {
+            UrlCleaner.clean("https://$trimmed")
+        } else {
+            "https://bing.com/search?q=${Uri.encode(trimmed)}"
+        }
+        val tab = manager.currentTab() ?: manager.newTab()
+        manager.loadInTab(tab, targetUrl, displayTitle = trimmed)
+        searchInput = targetUrl
+        isHomePage = false
+        focusManager.clearFocus()
+    }
+
+    /** 搜索栏/网址栏获得焦点时嗅探剪贴板中的链接 */
+    fun checkClipboardLink() {
+        runCatching {
+            val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val text = cm.primaryClip?.getItemAt(0)?.text?.toString() ?: return
+            val found = linkRegex.find(text)?.value ?: return
+            if (found != currentTab?.url) clipboardLink = found
+        }
+    }
+
+    /** 复制当前页链接（清洗后） */
+    fun copyCleanLink() {
+        val url = currentTab?.url ?: return
+        val cleaned = UrlCleaner.clean(url)
+        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("clean_link", cleaned))
+        Toast.makeText(context, "已复制纯净链接", Toast.LENGTH_SHORT).show()
+    }
+
+    /** 分享当前页链接（清洗后） */
+    fun shareCleanLink() {
+        val url = currentTab?.url ?: return
+        val cleaned = UrlCleaner.clean(url)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, cleaned)
+        }
+        context.startActivity(Intent.createChooser(send, "分享链接"))
+    }
+
+    Scaffold(
+        topBar = {
+            Column {
+                // 全盘存储权限提示条（未授权时显示）
+                if (!hasAllFilesPermission) {
+                    Surface(color = MaterialTheme.colorScheme.errorContainer) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "请授予全盘存储权限以管理文件、漫画与密码备份",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = { requestAllFilesPermission(context) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            ) {
+                                Text("去授权", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+
+                // 当进入网页时，顶部显示：网址/网页名 + 刷新 + 三个点菜单
+                if (!isHomePage && activeSubModule == SubModule.NONE) {
+                    var editingUrl by remember { mutableStateOf(false) }
+                    var urlDraft by remember { mutableStateOf("") }
+                    val urlFocus = remember { FocusRequester() }
+                    Surface(
+                        tonalElevation = 3.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .statusBarsPadding()
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (editingUrl) {
+                                    // 原地编辑网址：在当前页唤起键盘
+                                    OutlinedTextField(
+                                        value = urlDraft,
+                                        onValueChange = { urlDraft = it },
+                                        placeholder = { Text("输入网址", fontSize = 13.sp) },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(20.dp),
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                                        keyboardActions = KeyboardActions(onGo = {
+                                            editingUrl = false
+                                            openUrlOrSearch(urlDraft)
+                                        }),
+                                        trailingIcon = {
+                                            IconButton(onClick = { editingUrl = false }) {
+                                                Icon(Icons.Default.Close, contentDescription = "取消编辑", Modifier.size(16.dp))
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .focusRequester(urlFocus)
+                                    )
+                                    LaunchedEffect(Unit) { urlFocus.requestFocus() }
+                                } else {
+                                    // 网址/网页名胶囊栏（点击原地编辑网址，不跳主页）
+                                    Surface(
+                                        shape = RoundedCornerShape(20.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(40.dp)
+                                            .clickable {
+                                                urlDraft = currentTab?.url ?: ""
+                                                editingUrl = true
+                                            }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            // 当前身份迷你色点（点击切换身份）
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(10.dp)
+                                                    .background(
+                                                        Color(IdentityManager.identityById(IdentityManager.activeIdCached).iconColor),
+                                                        CircleShape
+                                                    )
+                                                    .clickable { showIdentitySheet = true }
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Icon(
+                                                imageVector = Icons.Default.Lock,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = currentTab?.title?.ifEmpty { currentTab.url } ?: "新标签页",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+
+                            // 刷新按钮
+                            IconButton(onClick = { currentTab?.webView?.reload() }) {
+                                Icon(Icons.Default.Refresh, contentDescription = "刷新")
+                            }
+
+                            // 书签星标：弹出「添加标签」表单（网站名/网址/选择文件夹）
+                            var urlBookmarked by remember { mutableStateOf(false) }
+                            LaunchedEffect(currentTab?.url) {
+                                urlBookmarked = currentTab?.url?.let {
+                                    com.example.calm.browser.BookmarkHistoryStore.isBookmarked(context, it)
+                                } ?: false
+                            }
+                            IconButton(onClick = {
+                                showAddBookmark = true
+                            }) {
+                                Icon(
+                                    if (urlBookmarked) Icons.Default.Star else Icons.Default.StarBorder,
+                                    contentDescription = "书签",
+                                    tint = if (urlBookmarked) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            // 右上角三个点菜单（有嗅探资源时显示角标）
+                            Box {
+                                IconButton(onClick = { showTopMenu = true }) {
+                                    BadgedBox(
+                                        badge = {
+                                            if ((currentTab?.sniffed?.size ?: 0) > 0) {
+                                                Badge { Text(currentTab!!.sniffed.size.toString()) }
+                                            }
+                                        }
+                                    ) {
+                                        Icon(Icons.Default.MoreVert, contentDescription = "更多功能")
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = showTopMenu,
+                                    onDismissRequest = { showTopMenu = false }
+                                ) {
+                                    // 复制/分享当前页链接（自动清洗）
+                                    val pageUrl = currentTab?.url ?: ""
+                                    DropdownMenuItem(
+                                        text = { Text("复制链接（纯净）") },
+                                        enabled = pageUrl.startsWith("http"),
+                                        onClick = {
+                                            showTopMenu = false
+                                            copyCleanLink()
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("分享链接（纯净）") },
+                                        enabled = pageUrl.startsWith("http"),
+                                        onClick = {
+                                            showTopMenu = false
+                                            shareCleanLink()
+                                        }
+                                    )
+                                    HorizontalDivider()
+                                    SubModule.entries
+                                        .filter { it != SubModule.NONE }
+                                        .forEach { module ->
+                                            DropdownMenuItem(
+                                                text = { Text(module.title) },
+                                                leadingIcon = {
+                                                    Icon(module.icon, contentDescription = null)
+                                                },
+                                                onClick = {
+                                                    showTopMenu = false
+                                                    when (module) {
+                                                        SubModule.MEDIA_SNIFFER -> showSnifferSheet = true
+                                                        SubModule.WEB_DEBUG -> showDebugSheet = true
+                                                        SubModule.QR_CODE -> showQrDialog = true
+                                                        SubModule.PASSWORD_VAULT -> activeSubModule = SubModule.PASSWORD_VAULT
+                                                        SubModule.RSS -> activeSubModule = SubModule.RSS
+                                                        else -> activeSubModule = module
+                                                    }
+                                                }
+                                            )
+                                        }
+
+                                    HorizontalDivider()
+                                    DropdownMenuItem(
+                                        text = { Text("阅读模式") },
+                                        leadingIcon = { Icon(Icons.Default.MenuBook, contentDescription = null) },
+                                        onClick = {
+                                            showTopMenu = false
+                                            showReaderMode = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("漫画模式") },
+                                        leadingIcon = { Icon(Icons.Default.Image, contentDescription = null) },
+                                        onClick = {
+                                            showTopMenu = false
+                                            showWebComic = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("AI 助手") },
+                                        leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
+                                        onClick = {
+                                            showTopMenu = false
+                                            showAiChat = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("双语离线翻译") },
+                                        leadingIcon = { Icon(Icons.Default.Translate, contentDescription = null) },
+                                        onClick = {
+                                            showTopMenu = false
+                                            showTranslator = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("批量抓图打包") },
+                                        leadingIcon = { Icon(Icons.Default.Image, contentDescription = null) },
+                                        onClick = {
+                                            showTopMenu = false
+                                            showGrabber = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("油猴脚本") },
+                                        leadingIcon = { Icon(Icons.Default.Code, contentDescription = null) },
+                                        onClick = {
+                                            showTopMenu = false
+                                            showUserscript = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(if (adBlockEnabled) "广告屏蔽（开，已拦 ${currentTab?.adBlockedCount ?: 0}）" else "广告屏蔽（关）") },
+                                        leadingIcon = { Icon(Icons.Default.Block, contentDescription = null) },
+                                        onClick = {
+                                            showTopMenu = false
+                                            showAdBlockRules = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("管理屏蔽规则") },
+                                        leadingIcon = { Icon(Icons.Default.Rule, contentDescription = null) },
+                                        onClick = {
+                                            showTopMenu = false
+                                            showAdBlockRules = true
+                                        }
+                                    )
+                                    HorizontalDivider()
+                                    DropdownMenuItem(
+                                        text = { Text("桌面版网页") },
+                                        trailingIcon = {
+                                            Switch(
+                                                checked = manager.desktopMode,
+                                                onCheckedChange = { manager.toggleDesktopMode() }
+                                            )
+                                        },
+                                        onClick = { manager.toggleDesktopMode() }
+                                    )
+                                }
+                            }
+                        }
+
+                            // 加载进度动画（网址栏下方细进度条）
+                            val loadProgress = currentTab?.progress ?: 100
+                            if (loadProgress < 100) {
+                                LinearProgressIndicator(
+                                    progress = { loadProgress / 100f },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        bottomBar = {
+            // 主页与网页浏览状态底部五键常驻；后退/前进按当前标签页历史栈动态可用
+            Surface(tonalElevation = 3.dp) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    IconButton(
+                        onClick = {
+                            when {
+                                activeSubModule != SubModule.NONE -> activeSubModule = SubModule.NONE
+                                currentTab?.canGoBack == true -> currentTab.webView?.goBack()
+                                else -> isHomePage = true
+                            }
+                        },
+                        enabled = activeSubModule != SubModule.NONE || (currentTab?.canGoBack == true) || !isHomePage
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                    IconButton(
+                        onClick = { currentTab?.webView?.goForward() },
+                        enabled = currentTab?.canGoForward == true
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "前进")
+                    }
+                    IconButton(onClick = { showBottomMoreSheet = true }) {
+                        Icon(Icons.Default.MoreHoriz, contentDescription = "更多")
+                    }
+                    IconButton(onClick = {
+                        activeSubModule = SubModule.NONE
+                        isHomePage = true
+                    }) {
+                        Icon(Icons.Default.Home, contentDescription = "主页")
+                    }
+                    IconButton(onClick = { showTabSwitcher = true }) {
+                        BadgedBox(
+                            badge = {
+                                if (manager.tabs.isNotEmpty()) {
+                                    Badge { Text(manager.tabs.size.toString()) }
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Default.Tab, contentDescription = "标签页")
+                        }
+                    }
+                }
+            }
+        }
+    ) { paddingValues ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+            when {
+                activeSubModule == SubModule.DOWNLOADS -> DownloadCenterScreen(
+                    onClose = { activeSubModule = SubModule.NONE },
+                    onOpenNovel = { file, chapter -> openNovel(file, chapter) },
+                    onOpenComic = { file, page -> openComic(file, page) }
+                )
+                activeSubModule == SubModule.BOOKMARKS -> BookmarkScreen(
+                    onClose = { activeSubModule = SubModule.NONE },
+                    onOpenUrl = { url ->
+                        // 单击书签：自动跳转到新标签页
+                        manager.newTab(url)
+                        activeSubModule = SubModule.NONE
+                        isHomePage = false
+                    },
+                    onOpenNewTab = { url ->
+                        manager.newTab(url)
+                        activeSubModule = SubModule.NONE
+                        isHomePage = false
+                    },
+                    onOpenBackground = { url -> manager.newTab(url, switchTo = false) }
+                )
+                activeSubModule == SubModule.HISTORY -> HistoryScreen(
+                    onClose = { activeSubModule = SubModule.NONE },
+                    onOpenUrl = { url ->
+                        // 单击历史记录：直接转入新标签页（与书签一致）
+                        manager.newTab(url)
+                        activeSubModule = SubModule.NONE
+                        isHomePage = false
+                    }
+                )
+                activeSubModule == SubModule.PASSWORD_VAULT -> PasswordVaultScreen(
+                    onClose = { activeSubModule = SubModule.NONE }
+                )
+                activeSubModule == SubModule.RSS -> RssReaderScreen(
+                    onClose = { activeSubModule = SubModule.NONE },
+                    onOpenLink = { url ->
+                        // 用当前浏览器标签打开原文
+                        val tab = manager.currentTab() ?: manager.newTab()
+                        manager.loadInTab(tab, url, displayTitle = url)
+                        activeSubModule = SubModule.NONE
+                        isHomePage = false
+                    }
+                )
+                activeSubModule == SubModule.GITHUB_ACCEL -> com.example.calm.plugins.GitHubAccelScreen(
+                    onBack = { activeSubModule = SubModule.NONE }
+                )
+                activeSubModule == SubModule.APP_LOGS -> com.example.calm.core.AppLogScreen(
+                    onBack = { activeSubModule = SubModule.NONE }
+                )
+                activeSubModule == SubModule.SETTINGS -> com.example.calm.core.SettingsScreen(
+                    onBack = { activeSubModule = SubModule.NONE },
+                    onOpenGithub = { activeSubModule = SubModule.GITHUB_ACCEL },
+                    onOpenLogs = { activeSubModule = SubModule.APP_LOGS }
+                )
+                activeSubModule != SubModule.NONE -> SubModulePlaceholder(activeSubModule)
+                isHomePage -> Box(Modifier.fillMaxSize()) {
+                    HomePageContent(
+                        searchInput = searchInput,
+                        currentUrl = currentTab?.url ?: "",
+                        onSearchInputChanged = { searchInput = it },
+                        onSearch = { openUrlOrSearch(searchInput) },
+                        onSearchFocused = { checkClipboardLink() },
+                        onScanClick = { showScanner = true },
+                        quickSites = quickSites,
+                        onQuickSiteClick = { openUrlOrSearch(it.url) }
+                    )
+                    // 剪贴板链接智能嗅探提示气泡
+                    clipboardLink?.let { raw ->
+                        val cleaned = UrlCleaner.clean(raw)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            tonalElevation = 4.dp,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .statusBarsPadding()
+                                .padding(top = 96.dp, start = 16.dp, end = 16.dp)
+                                .clickable {
+                                    clipboardLink = null
+                                    openUrlOrSearch(cleaned)
+                                }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Link,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "检测到剪贴板链接，是否打开？",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = cleaned,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.outline,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                IconButton(onClick = { clipboardLink = null }) {
+                                    Icon(Icons.Default.Close, contentDescription = "忽略", Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> CalmWebViewContainer(
+                    manager,
+                    Modifier.fillMaxSize(),
+                    onExpandVideo = { url, title ->
+                        playingMedia = com.example.calm.browser.SniffedResource(url, "video", title.ifBlank { "视频" })
+                    }
+                )
+            }
+
+            if (showBottomMoreSheet) {
+                // 工具箱与主题/护眼抽屉
+                val shieldOn = ThemeManager.eyeShieldEnabled
+                val shieldAlpha = ThemeManager.eyeShieldAlpha
+                val themeColor = ThemeManager.themeColor
+                val darkModeMode = ThemeManager.darkModeMode
+
+                ModalBottomSheet(onDismissRequest = { showBottomMoreSheet = false }) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp)
+                            .padding(bottom = 24.dp)
+                    ) {
+                        // 当前身份胶囊切换条
+                        val currentIdentity = IdentityManager.identityById(IdentityManager.activeIdCached)
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showIdentitySheet = true }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .background(Color(currentIdentity.iconColor), CircleShape)
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "当前身份：" + currentIdentity.name + (if (currentIdentity.isIncognito) "（无痕）" else ""),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "点击切换身份（Cookie 独立隔离）",
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.outline
+                                    )
+                                }
+                                Text("切换 ▾", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        // 设置入口（外观/浏览/加速/日志等全部聚合到设置页）
+                        ListItem(
+                            headlineContent = { Text("设置") },
+                            leadingContent = { Icon(Icons.Default.Settings, contentDescription = null) },
+                            modifier = Modifier.clickable {
+                                showBottomMoreSheet = false
+                                activeSubModule = SubModule.SETTINGS
+                            }
+                        )
+                        Spacer(Modifier.height(4.dp))
+
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                        Text(
+                            text = "功能",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(4.dp))
+
+                        SubModule.entries
+                            .filter { it != SubModule.NONE }
+                            .forEach { module ->
+                                ListItem(
+                                    headlineContent = { Text(module.title) },
+                                    leadingContent = { Icon(module.icon, contentDescription = null) },
+                                    modifier = Modifier.clickable {
+                                        showBottomMoreSheet = false
+                                        when (module) {
+                                            SubModule.MEDIA_SNIFFER -> showSnifferSheet = true
+                                            SubModule.WEB_DEBUG -> showDebugSheet = true
+                                            SubModule.QR_CODE -> showQrDialog = true
+                                            else -> activeSubModule = module
+                                        }
+                                    }
+                                )
+                            }
+                    }
+                }
+            }
+
+            // 多标签页切换器
+            if (showTabSwitcher) {
+                TabSwitcherSheet(
+                    manager = manager,
+                    onDismiss = { showTabSwitcher = false },
+                    onNewTab = {
+                        manager.newTab()
+                        isHomePage = true
+                        showTabSwitcher = false
+                    }
+                )
+            }
+
+            // 资源嗅探面板
+            if (showSnifferSheet) {
+                ResourceSnifferSheet(
+                    manager = manager,
+                    onDismiss = { showSnifferSheet = false },
+                    onPlay = {
+                        playingMedia = it
+                        showSnifferSheet = false
+                    }
+                )
+            }
+
+            // 网页调试面板
+            if (showDebugSheet) {
+                WebDebugSheet(manager = manager, onDismiss = { showDebugSheet = false })
+            }
+
+            // 当前页二维码
+            if (showQrDialog) {
+                QrCodeDialog(
+                    url = currentTab?.url ?: "",
+                    onDismiss = { showQrDialog = false }
+                )
+            }
+
+            // 添加标签（书签）弹窗：网站名 / 网址 / 选择文件夹
+            if (showAddBookmark) {
+                AddBookmarkDialog(
+                    initialTitle = currentTab?.title?.takeIf { it.isNotBlank() && it != "新标签页" } ?: "",
+                    initialUrl = currentTab?.url ?: "",
+                    onDismiss = { showAddBookmark = false },
+                    onConfirm = { name, url, folder ->
+                        readerScope.launch {
+                            com.example.calm.browser.BookmarkHistoryStore.addBookmark(
+                                context,
+                                com.example.calm.browser.BookmarkItem(
+                                    url = url.trim(),
+                                    title = name.trim().ifBlank { url.trim() },
+                                    folder = folder.trim()
+                                )
+                            )
+                            Toast.makeText(context, "已添加书签", Toast.LENGTH_SHORT).show()
+                        }
+                        showAddBookmark = false
+                    }
+                )
+            }
+
+            // 在线播放嗅探到的视频/音频
+            playingMedia?.let { media ->
+                CalmVideoPlayerScreen(
+                    videoUrl = media.url,
+                    videoTitle = media.title.ifBlank { "在线播放" },
+                    onBack = { playingMedia = null }
+                )
+            }
+
+            // 外部「用 Calm 打开」的视频/音频
+            ExternalPlay.url?.let { url ->
+                CalmVideoPlayerScreen(
+                    videoUrl = url,
+                    videoTitle = ExternalPlay.title ?: "外部播放",
+                    onBack = { ExternalPlay.url = null }
+                )
+            }
+
+            // 漫画阅读器（书架/文件管理打开，进度回写书架）
+            openedComic?.let { (file, startPage) ->
+                ComicReaderScreen(
+                    comic = file,
+                    initialPage = startPage,
+                    onExit = { openedComic = null },
+                    onProgressChanged = { page ->
+                        readerScope.launch {
+                            BookshelfStore.updateProgress(context, file.absolutePath, 0, page)
+                        }
+                    }
+                )
+            }
+
+            // 小说阅读器（书架/文件管理打开，章节进度回写书架）
+            openedNovel?.let { (file, startChapter) ->
+                NovelReaderScreen(
+                    book = file,
+                    initialChapter = startChapter,
+                    onExit = { openedNovel = null },
+                    onProgressChanged = { chapter ->
+                        readerScope.launch {
+                            BookshelfStore.updateProgress(context, file.absolutePath, chapter, 0)
+                        }
+                    }
+                )
+            }
+
+            // 扫一扫（CameraX + ZXing，识别结果自动清洗后打开）
+            if (showScanner) {
+                QrScannerScreen(
+                    onResult = { text ->
+                        showScanner = false
+                        val trimmed = text.trim()
+                        if (trimmed.startsWith("http")) {
+                            openUrlOrSearch(UrlCleaner.clean(trimmed))
+                        } else {
+                            Toast.makeText(context, "识别内容：$trimmed", Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    onExit = { showScanner = false }
+                )
+            }
+
+            // 极客插件面板
+            if (showReaderMode) {
+                WebReaderModeSheet(manager = manager, onDismiss = { showReaderMode = false })
+            }
+            if (showTranslator) {
+                WebTranslateSheet(manager = manager, onDismiss = { showTranslator = false })
+            }
+            if (showGrabber) {
+                BatchImageGrabberSheet(manager = manager, onDismiss = { showGrabber = false })
+            }
+            if (showUserscript) {
+                UserscriptSheet(manager = manager, onDismiss = { showUserscript = false })
+            }
+            if (showWebComic) {
+                WebComicModeSheet(manager = manager, onDismiss = { showWebComic = false })
+            }
+            if (showAiChat) {
+                com.example.calm.plugins.ai.AiChatSheet(onDismiss = { showAiChat = false })
+            }
+
+            // 外部「用 Calm 打开」的电子书/文档（txt/epub/umd/jar/mobi/azw3 → 阅读器；pdf → 查看器）
+            ExternalBook.file?.let { bf ->
+                if (bf.extension.lowercase() == "pdf") {
+                    com.example.calm.files.PdfViewerOverlay(
+                        file = bf,
+                        onDismiss = { ExternalBook.file = null }
+                    )
+                } else {
+                    NovelReaderScreen(
+                        book = bf,
+                        initialChapter = 0,
+                        onExit = { ExternalBook.file = null },
+                        onProgressChanged = { }
+                    )
+                }
+            }
+
+            // 身份切换面板
+            if (showIdentitySheet) {
+                IdentitySwitcherSheet(manager = manager, onDismiss = { showIdentitySheet = false })
+            }
+            if (showAdBlockRules) {
+                AdBlockRulesDialog(
+                    rules = adBlockRules,
+                    onDismiss = { showAdBlockRules = false }
+                )
+            }
+        }
+    }
+}
+
+// 主页：搜索框 + 常用网站宫格
+@Composable
+fun HomePageContent(
+    searchInput: String,
+    currentUrl: String,
+    onSearchInputChanged: (String) -> Unit,
+    onSearch: () -> Unit,
+    onSearchFocused: () -> Unit = {},
+    onScanClick: () -> Unit = {},
+    quickSites: List<QuickSite>,
+    onQuickSiteClick: (QuickSite) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(modifier = Modifier.weight(1.1f))
+
+        // 居中搜索栏（获得焦点时嗅探剪贴板链接；右侧内置扫一扫）
+        OutlinedTextField(
+            value = searchInput,
+            onValueChange = onSearchInputChanged,
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { if (it.isFocused) onSearchFocused() },
+            placeholder = { Text("搜索或输入网址") },
+            singleLine = true,
+            shape = RoundedCornerShape(24.dp),
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                IconButton(onClick = onScanClick) {
+                    Icon(Icons.Default.QrCodeScanner, contentDescription = "扫一扫")
+                }
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onSearch() })
+        )
+
+        // 搜索栏下方显示当前网址
+        if (currentUrl.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = currentUrl,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(5),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(quickSites) { site ->
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onQuickSiteClick(site) }
+                        .padding(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = site.iconChar,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = site.name,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.weight(0.9f))
+    }
+}
+
+// 子模块占位页（阶段四起逐个实装）
+@Composable
+fun SubModulePlaceholder(module: SubModule) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = module.icon,
+            contentDescription = null,
+            modifier = Modifier.size(72.dp),
+            tint = MaterialTheme.colorScheme.primary
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(text = module.title, style = MaterialTheme.typography.titleLarge)
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "该模块开发中，敬请期待",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.outline
+        )
+    }
+}
+
+// 添加标签（书签）弹窗：网站名 / 网址 / 选择文件夹
+@Composable
+fun AddBookmarkDialog(
+    initialTitle: String,
+    initialUrl: String,
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, url: String, folder: String) -> Unit
+) {
+    val context = LocalContext.current
+    val folders by com.example.calm.browser.BookmarkHistoryStore.bookmarksFlow(context)
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val existingFolders = remember(folders) { folders.map { it.folder }.filter { it.isNotBlank() }.distinct() }
+
+    var name by remember { mutableStateOf(initialTitle) }
+    var url by remember { mutableStateOf(initialUrl) }
+    var folder by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("添加标签") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("网站名") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("网址") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("选择文件夹", fontSize = 13.sp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(vertical = 6.dp)
+                ) {
+                    FilterChip(
+                        selected = folder.isBlank(),
+                        onClick = { folder = "" },
+                        label = { Text("未分组", fontSize = 12.sp) }
+                    )
+                    existingFolders.take(3).forEach { f ->
+                        FilterChip(
+                            selected = folder == f,
+                            onClick = { folder = f },
+                            label = { Text(f, fontSize = 12.sp, maxLines = 1) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = folder,
+                    onValueChange = { folder = it },
+                    label = { Text("文件夹名称（留空 = 未分组）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = url.trim().startsWith("http"),
+                onClick = { onConfirm(name, url, folder) }
+            ) { Text("完成", fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
+}
+
+// 检查全盘存储权限（Android 11+ 走 MANAGE_EXTERNAL_STORAGE，以下走 WRITE_EXTERNAL_STORAGE）
+private fun checkStoragePermission(context: android.content.Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Environment.isExternalStorageManager()
+    } else {
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.WRITE_EXTERNAL_STORAGE
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+}
+
+fun requestAllFilesPermission(context: android.content.Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        try {
+            val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                data = Uri.parse("package:${context.packageName}")
+            }
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+        }
+    }
+}

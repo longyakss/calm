@@ -1,0 +1,369 @@
+package com.example.calm.media
+
+import android.content.Context
+import android.media.AudioManager
+import android.view.WindowManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import kotlin.math.abs
+
+/**
+ * 网页视频小窗状态（全局）：JS 钩子捕获到网页视频点击后填充，覆盖层自动浮现。
+ * 独立 ExoPlayer 实例（不走 CalmPlaybackService），避免与全屏播放器的媒体会话互相干扰。
+ */
+object FloatingVideo {
+    var url by mutableStateOf<String?>(null)
+    var title by mutableStateOf("")
+    /** YouTube 等无法直链播放的站点：小窗内嵌 WebView（embed 播放器或移动 watch 页） */
+    var embedUrl by mutableStateOf<String?>(null)
+
+    /** blob:/data: 播放待接管标志：置位后本标签页一旦嗅探到视频直链立即弹小窗 */
+    var awaitingBlob by mutableStateOf(false)
+
+    fun reset() {
+        url = null
+        embedUrl = null
+    }
+
+    /**
+     * 统一弹窗入口：页面 URL 能提取 YouTube videoId → 小窗用官方 embed 播放器
+     * （SABR 流 ExoPlayer 解析不了）；否则用嗅探/轮询到的直链。
+     */
+    fun popupForPage(tabUrl: String, candidateUrl: String, title: String) {
+        val videoId = Regex("[?&]v=([A-Za-z0-9_-]{11})").find(tabUrl)?.groupValues?.get(1)
+            ?: Regex("/shorts/([A-Za-z0-9_-]{11})").find(tabUrl)?.groupValues?.get(1)
+        if (videoId != null) {
+            // YouTube embed 被 YT 封（错误 153），小窗直接加载移动 watch 页播放
+            embedUrl = "https://m.youtube.com/watch?v=$videoId"
+            url = tabUrl
+        } else {
+            embedUrl = null
+            url = candidateUrl
+        }
+        title.let { title0 -> this.title = title0 }
+    }
+}
+
+/**
+ * 网页视频小窗播放覆盖层：
+ * - 可拖动悬浮窗（320dp 宽，16:9），拖动钳制在屏幕范围内
+ * - 视频区手势：单击切控制条 / 双击左右快退快进 / 左半屏上下滑亮度 / 右半屏上下滑音量（与全屏播放器一致）
+ * - 展开全屏（转交 CalmVideoPlayerScreen，小窗销毁）
+ */
+@OptIn(UnstableApi::class)
+@Composable
+fun FloatingVideoOverlay(
+    onExpandFullscreen: (String, String) -> Unit
+) {
+    val url = FloatingVideo.url ?: return
+    val context = LocalContext.current
+    val activity = context as? android.app.Activity
+
+    // 独立播放器实例：url 变化即重建，关闭即释放
+    // embed 模式（YouTube 官方播放器）不需要 ExoPlayer，避免拿页面 URL 当媒体解析
+    val player = remember(url) {
+        if (FloatingVideo.embedUrl != null) null else ExoPlayer.Builder(context).build().apply {
+            addListener(object : androidx.media3.common.Player.Listener {
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    android.util.Log.i("CalmVid", "floating player error: ${error.errorCodeName} ${error.message}")
+                }
+                override fun onPlaybackStateChanged(state: Int) {
+                    android.util.Log.i("CalmVid", "floating state=$state")
+                }
+            })
+            setMediaItem(MediaItem.fromUri(url))
+            prepare()
+            playWhenReady = true
+        }
+    }
+    DisposableEffect(FloatingVideo.embedUrl) {
+        onDispose { runCatching { player?.stop(); player?.release() } }
+    }
+    DisposableEffect(url) {
+        onDispose {
+            player?.stop()
+            player?.release()
+        }
+    }
+
+    // 小窗拖动偏移（钳制在屏幕内）
+    var offsetX by remember { mutableStateOf(0f) }
+    var offsetY by remember { mutableStateOf(0f) }
+
+    val screenW = context.resources.displayMetrics.widthPixels.toFloat()
+    val screenH = context.resources.displayMetrics.heightPixels.toFloat()
+    val density = context.resources.displayMetrics.density
+    val windowW = 320 * density
+    val windowH = windowW * 9f / 16f + 36 * density // 16:9 画面 + 底部信息条
+
+    val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+
+    // 手势 HUD
+    var hudBrightness by remember { mutableStateOf<Float?>(null) }
+    var hudVolume by remember { mutableStateOf<Float?>(null) }
+    var seekHint by remember { mutableStateOf<String?>(null) }
+    var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
+    var controlsVisible by remember { mutableStateOf(false) }
+
+    fun clampX(x: Float): Float = x.coerceIn(-(screenW - windowW - 10 * density), 0f)
+    fun clampY(y: Float): Float = y.coerceIn(0f, (screenH - windowH - 60 * density).coerceAtLeast(0f))
+
+    fun adjustBrightness(deltaRatio: Float) {
+        val win = activity?.window ?: return
+        val attrs = win.attributes
+        val current = if (attrs.screenBrightness in 0.01f..1f) attrs.screenBrightness else 0.5f
+        val target = (current + deltaRatio).coerceIn(0.05f, 1f)
+        attrs.screenBrightness = target
+        runCatching { win.attributes = attrs }
+        hudBrightness = target
+    }
+
+    fun adjustVolume(deltaRatio: Float) {
+        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val target = (cur + (deltaRatio * max).toInt()).coerceIn(0, max)
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        hudVolume = target.toFloat() / max
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = 56.dp, end = 10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .graphicsLayer {
+                    translationX = offsetX
+                    translationY = offsetY
+                }
+                .width(320.dp)
+                .background(Color.Black, RoundedCornerShape(12.dp))
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                    RoundedCornerShape(12.dp)
+                )
+        ) {
+            Column {
+                // 视频画面（16:9）：手势层（单击控制条 / 双击快进退 / 上下滑亮度音量）
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                ) {
+                    if (FloatingVideo.embedUrl != null) {
+                        // YouTube 官方 embed 播放器（blob/SABR 流无法直链播放时的降级方案）
+                        AndroidView(
+                            factory = { ctx ->
+                                android.webkit.WebView(ctx).apply {
+                                    settings.javaScriptEnabled = true
+                                    settings.domStorageEnabled = true
+                                    settings.mediaPlaybackRequiresUserGesture = false
+                                        loadUrl(FloatingVideo.embedUrl!!)
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                    AndroidView(
+                        factory = { ctx ->
+                            PlayerView(ctx).apply {
+                                this.player = player
+                                useController = true
+                                // 控制条由手势层的单击接管（禁用自动弹出）
+                                controllerAutoShow = false
+                                hideController()
+                                playerViewRef = this
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    }
+                    // 手势层（叠加在画面上）
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onTap = { _ ->
+                                        controlsVisible = !controlsVisible
+                                        playerViewRef?.let { pv ->
+                                            if (controlsVisible) pv.showController() else pv.hideController()
+                                        }
+                                    },
+                                    onDoubleTap = { pos ->
+                                        val w = size.width
+                                        when {
+                                            pos.x < w / 3 -> {
+                                                player?.seekTo((player?.currentPosition ?: 0L) - 10_000L)
+                                                seekHint = "⏪ 快退 10s"
+                                            }
+                                            pos.x > w * 2 / 3 -> {
+                                                player?.seekTo((player?.currentPosition ?: 0L) + 10_000L)
+                                                seekHint = "⏩ 快进 10s"
+                                            }
+                                            else -> {
+                                                if (player?.isPlaying == true) player?.pause() else player?.play()
+                                                seekHint = if (player?.isPlaying == true) "▶ 播放" else "⏸ 暂停"
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                            .pointerInput(Unit) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown()
+                                    val startX = down.position.x
+                                    var totalDy = 0f
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull() ?: break
+                                        if (!change.pressed) break
+                                        val dy = change.positionChange().y
+                                        totalDy += dy
+                                        change.consume()
+                                        val side = if (startX < size.width / 2) -1 else 1
+                                        if (abs(totalDy) > 20f) {
+                                            if (side < 0) adjustBrightness(-totalDy / (size.height * 2f))
+                                            else adjustVolume(-totalDy / (size.height * 1.5f))
+                                        }
+                                    }
+                                }
+                            }
+                    )
+                    // 手势 HUD
+                    hudBrightness?.let { b ->
+                        Text(
+                            "亮度 ${(b * 100).toInt()}%",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
+                    hudVolume?.let { v ->
+                        Text(
+                            "音量 ${(v * 100).toInt()}%",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
+                    seekHint?.let { hint ->
+                        Text(
+                            hint,
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
+                    // HUD 自动消失
+                    LaunchedEffect(hudBrightness, hudVolume, seekHint) {
+                        if (hudBrightness != null || hudVolume != null || seekHint != null) {
+                            kotlinx.coroutines.delay(900)
+                            hudBrightness = null
+                            hudVolume = null
+                            seekHint = null
+                        }
+                    }
+                }
+
+                // 底部信息条：拖动窗口 + 全屏 + 关闭
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xEE101010))
+                        .pointerInput(Unit) {
+                            detectDragGestures { change, dragAmount ->
+                                change.consume()
+                                offsetX = clampX(offsetX + dragAmount.x)
+                                offsetY = clampY(offsetY + dragAmount.y)
+                            }
+                        }
+                ) {
+                    Text(
+                        text = FloatingVideo.title.ifBlank { "视频小窗" },
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 6.dp)
+                    )
+                    if (FloatingVideo.embedUrl == null) IconButton(
+                        onClick = { onExpandFullscreen(url, FloatingVideo.title) },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Fullscreen,
+                            contentDescription = "全屏",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(onClick = { FloatingVideo.reset() }, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "关闭小窗",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
