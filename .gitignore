@@ -15,3 +15,7 @@
 local.properties
 build/
 .kotlin/
+
+# UI 回归测试截图（运行时产物）
+scripts/*.png
+*.hprof
