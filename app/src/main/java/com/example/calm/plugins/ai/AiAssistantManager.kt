@@ -48,6 +48,36 @@ object AiAssistantManager {
     fun isConfigured(config: AiConfig): Boolean =
         config.apiKey.isNotBlank() && config.baseUrl.isNotBlank()
 
+
+    /**
+     * 拉取 OpenAI 兼容 /models 模型列表（含本地 Ollama）。
+     * @return 模型 id 列表；失败抛 IOException（带服务端错误摘要）
+     */
+    suspend fun listModels(config: AiConfig): List<String> = withContext(Dispatchers.IO) {
+        if (config.baseUrl.isBlank()) throw IOException("请先填写 API 地址")
+        val url = config.baseUrl.trimEnd('/') + "/models"
+        val request = Request.Builder()
+            .url(url)
+            .apply { if (config.apiKey.isNotBlank()) header("Authorization", "Bearer ${config.apiKey}") }
+            .get()
+            .build()
+        NetworkClient.okHttpClient.newCall(request).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                val err = runCatching { resp.body?.string()?.take(200) }.getOrNull()
+                throw IOException("HTTP ${resp.code}：${err ?: "请求失败"}")
+            }
+            val body = resp.body?.string() ?: throw IOException("空响应体")
+            val arr = JSONObject(body).optJSONArray("data")
+                ?: throw IOException("响应不含模型列表（data 字段缺失）")
+            val ids = mutableListOf<String>()
+            for (i in 0 until arr.length()) {
+                val id = arr.optJSONObject(i)?.optString("id").orEmpty()
+                if (id.isNotBlank()) ids.add(id)
+            }
+            ids.sorted()
+        }
+    }
+
     /**
      * 流式对话
      * @param messages role/content 对列表（system/user/assistant）

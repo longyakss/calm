@@ -107,6 +107,18 @@ fun CalmVideoPlayerScreen(
     var hudVolume by remember { mutableFloatStateOf(-1f) }         // ≥0 显示
     var seekHintText by remember { mutableStateOf<String?>(null) }
     val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    // 亮度仅本页面生效：记录进入前亮度，离开时恢复系统原值
+    DisposableEffect(activity) {
+        val win = activity?.window
+        val originalBrightness = win?.attributes?.screenBrightness ?: -1f
+        onDispose {
+            win?.let { w ->
+                val attrs = w.attributes
+                attrs.screenBrightness = originalBrightness
+                w.attributes = attrs
+            }
+        }
+    }
     val scope = rememberCoroutineScope()
     var audioOnlyBgMode by remember { mutableStateOf(CalmPlaybackService.isBackgroundAudioMode) }
 
@@ -232,7 +244,7 @@ fun CalmVideoPlayerScreen(
             val targetLandscape = !isLandscape
             isLandscape = targetLandscape
             act.requestedOrientation = if (targetLandscape) {
-                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
             } else {
                 ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
@@ -312,7 +324,7 @@ fun CalmVideoPlayerScreen(
                     onVerticalDrag = { change, dragAmount ->
                         when (dragSide) {
                             -1 -> {
-                                brightnessLevel = (brightnessLevel + dragAmount / size.height * 1.5f)
+                                brightnessLevel = (brightnessLevel - dragAmount / size.height * 1.5f)
                                     .coerceIn(0.05f, 1f)
                                 activity?.window?.let { w ->
                                     val attrs = w.attributes
@@ -325,7 +337,7 @@ fun CalmVideoPlayerScreen(
                                 val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
                                 val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
                                 val step = (dragAmount / size.height * max * 1.5f).toInt()
-                                val nv = (cur + step).coerceIn(0, max)
+                                val nv = (cur - step).coerceIn(0, max)
                                 if (nv != cur) audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nv, 0)
                                 hudVolume = nv.toFloat() / max
                             }

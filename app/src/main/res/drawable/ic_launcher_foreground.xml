@@ -1,19 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Calm 月牙：白色，安全区内 -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M54,26 a28,28 0 1,0 0,56 a34,34 0 1,1 0,-56 z" />
-    <!-- 月牙旁的星点 -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M70,36 a3.2,3.2 0 1,0 0.01,0 z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M77,44 a2,2 0 1,0 0.01,0 z" />
+    <!-- Calm 月亮：SVG 512 → 缩放 0.140625 居中于 72dp 安全区 -->
+    <group
+        android:scaleX="0.140625"
+        android:scaleY="0.140625"
+        android:translateX="18"
+        android:translateY="18">
+        <path
+            android:fillColor="#648A7E"
+            android:pathData="M316 118a144 144 0 1 0 82 224A137 137 0 0 1 316 118Z" />
+        <path
+            android:fillColor="#D8AE7D"
+            android:pathData="M350,153 m-8,0 a8,8 0 1,0 16,0 a8,8 0 1,0 -16,0" />
+        <path
+            android:fillColor="#D8AE7D"
+            android:pathData="M386,209 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+        <path
+            android:fillColor="#D8AE7D"
+            android:pathData="M154,156 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#9BB5A9"
+            android:strokeWidth="10"
+            android:strokeLineCap="round"
+            android:pathData="M123 391c49-23 91-23 133 0s84 23 133 0" />
+    </group>
 </vector>

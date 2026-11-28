@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.clickable
 import kotlinx.coroutines.launch
 
 /**
@@ -25,6 +26,9 @@ fun AiSettingsSheet(onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var config by remember { mutableStateOf(AiConfig()) }
     var testing by remember { mutableStateOf(false) }
+    var loadingModels by remember { mutableStateOf(false) }
+    var modelOptions by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showModelPicker by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { config = AiAssistantManager.loadConfig(context) }
 
@@ -63,13 +67,42 @@ fun AiSettingsSheet(onDismiss: () -> Unit) {
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(6.dp))
-            OutlinedTextField(
-                value = config.model,
-                onValueChange = { update(config.copy(model = it)) },
-                label = { Text("模型名称") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = config.model,
+                    onValueChange = { update(config.copy(model = it)) },
+                    label = { Text("模型名称") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(8.dp))
+                TextButton(
+                    enabled = !loadingModels && config.baseUrl.isNotBlank(),
+                    onClick = {
+                        loadingModels = true
+                        scope.launch {
+                            val result = runCatching { AiAssistantManager.listModels(config) }
+                            loadingModels = false
+                            result.onSuccess { models ->
+                                if (models.isEmpty()) {
+                                    toast("服务未返回模型")
+                                } else {
+                                    modelOptions = models
+                                    showModelPicker = true
+                                }
+                            }.onFailure { e ->
+                                toast("加载失败：${e.message?.take(80) ?: "网络错误"}")
+                            }
+                        }
+                    }
+                ) {
+                    if (loadingModels) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text("加载")
+                    }
+                }
+            }
             Spacer(Modifier.height(6.dp))
             OutlinedTextField(
                 value = config.systemPrompt,
@@ -102,5 +135,33 @@ fun AiSettingsSheet(onDismiss: () -> Unit) {
                 }) { Text("保存") }
             }
         }
+    }
+
+    // 模型列表选择弹窗
+    if (showModelPicker) {
+        AlertDialog(
+            onDismissRequest = { showModelPicker = false },
+            title = { Text("选择模型（${modelOptions.size}）") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .heightIn(max = 320.dp)
+                ) {
+                    modelOptions.forEach { m ->
+                        ListItem(
+                            headlineContent = { Text(m, fontSize = 13.sp) },
+                            modifier = Modifier.clickable {
+                                update(config.copy(model = m))
+                                showModelPicker = false
+                            }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showModelPicker = false }) { Text("关闭") }
+            }
+        )
     }
 }

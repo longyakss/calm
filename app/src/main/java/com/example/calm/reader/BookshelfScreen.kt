@@ -323,7 +323,7 @@ fun BookshelfScreen(
             allowDirectories = mode == "comic",
             fileFilter = { file ->
                 if (mode == "novel") {
-                    file.isDirectory || file.extension.lowercase() in setOf("txt", "epub", "umd", "jar", "mobi", "azw3")
+                    file.isDirectory || file.extension.lowercase() in setOf("txt", "epub", "umd", "jar", "mobi", "azw3", "docx", "pptx")
                 } else {
                     file.isDirectory || file.extension.lowercase() in setOf("zip", "cbz", "pdf")
                 }
