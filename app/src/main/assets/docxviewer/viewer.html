@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+<title>DOCX</title>
+<style>
+  :root { color-scheme: light dark; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #f2f3f5;
+    font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+  body.dark { background: #1b1b1f; }
+  /* docx-preview 会把页面放进 .docx-wrapper；窄屏时去掉固定 A4 宽度，改为流式铺满 */
+  .docx-wrapper {
+    background: transparent !important;
+    padding: 8px 4px !important;
+  }
+  /* 手机上不做 A4 定宽：页容器铺满视口，内容按视口宽度重新排版 */
+  .docx-wrapper > section.docx {
+    box-shadow: none;
+    margin: 0 !important;
+    padding: 16px 14px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    background: #fff;
+    overflow-x: hidden;
+  }
+  .docx-wrapper > section.docx table {
+    width: 100% !important;
+    max-width: 100% !important;
+    table-layout: auto !important;
+    word-break: break-word;
+  }
+  .docx-wrapper > section.docx td,
+  .docx-wrapper > section.docx th {
+    max-width: none !important;
+    word-wrap: break-word;
+  }
+  .docx-wrapper > section.docx col { width: auto !important; }
+  body.dark .docx-wrapper > section.docx {
+    background: #24242a;
+  }
+  /* 深色：只改文字色，不改单元格底色；斑马纹/高亮底改成低对比深色，避免"黑字盖灰底" */
+  body.dark .docx-wrapper > section.docx :is(p, span, td, th, li, h1, h2, h3, h4, h5, h6, a) {
+    color: #e6e6e6 !important;
+  }
+  body.dark .docx-wrapper > section.docx td,
+  body.dark .docx-wrapper > section.docx th {
+    background-color: transparent !important;
+  }
+  body.dark .docx-wrapper > section.docx table {
+    border-color: #555 !important;
+  }
+  body.dark .docx-wrapper > section.docx td,
+  body.dark .docx-wrapper > section.docx th {
+    border-color: #555 !important;
+  }
+
+  /* ===== PPTX ===== */
+  .ppt-slide {
+    background: #fff;
+    box-shadow: 0 1px 6px rgba(0,0,0,.15);
+    overflow: hidden;
+    position: relative;
+    font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: #222;
+  }
+  .ppt-shape { position: absolute; box-sizing: border-box; }
+  .ppt-title { font-size: 28pt; font-weight: 600; line-height: 1.25; }
+  .ppt-shape p { margin: 0 0 .25em 0; }
+  .ppt-shape .bullet { display: inline-block; width: 1.1em; color: #4472c4; }
+  .ppt-table { border-collapse: collapse; width: 100%; font-size: 12pt; }
+  .ppt-table td { border: 1px solid #bbb; padding: 4px 6px; vertical-align: top; }
+  .ppt-no {
+    position: absolute; right: 8px; bottom: 6px;
+    font-size: 10pt; color: #999;
+  }
+  body.dark .ppt-slide { background: #24242a; color: #e6e6e6; }
+  body.dark .ppt-slide p, body.dark .ppt-slide span, body.dark .ppt-slide td { color: #e6e6e6 !important; }
+  body.dark .ppt-table td { border-color: #555; }
+  #status { padding: 24px 16px; color: #666; font-size: 14px; text-align: center; }
+  #status.hide { display: none; }
+</style>
+</head>
+<body>
+<div id="status">正在渲染…</div>
+<div id="container"></div>
+<script src="jszip.min.js"></script>
+<script src="docx-preview.min.js"></script>
+<script src="pptx-renderer.js?v=10"></script>
+<script>
+(function () {
+  var statusEl = document.getElementById('status');
+  var container = document.getElementById('container');
+
+  function fail(msg) {
+    statusEl.classList.remove('hide');
+    statusEl.textContent = '无法打开文档：' + msg;
+  }
+
+  function base64ToBytes(b64) {
+    var bin = atob(b64);
+    var len = bin.length;
+    var bytes = new Uint8Array(len);
+    for (var i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  // Android 侧通过 evaluateJavascript 调用：
+  //   window.calmRenderDocx(base64, opts)
+  // opts.fontScale: 字号缩放, opts.dark: 深色
+  window.calmRenderDocx = function (b64, opts) {
+    opts = opts || {};
+    try {
+      if (opts.dark) document.body.classList.add('dark');
+      if (opts.fontScale && opts.fontScale !== 1) {
+        document.documentElement.style.setProperty('zoom', String(opts.fontScale));
+      }
+      var bytes = base64ToBytes(b64);
+      docx.renderAsync(bytes, container, null, {
+        breakPages: false,        // 手机上连续滚动阅读,不做 A4 分页
+        inWrapper: true,
+        ignoreWidth: true,        // 不做固定页宽,按屏幕自适应
+        ignoreHeight: true,
+        ignoreFonts: false,
+        renderHeaders: false,
+        renderFooters: false,
+        useBase64URL: true,
+        experimental: true
+      }).then(function () {
+        statusEl.classList.add('hide');
+        // 图片按容器宽度自适应
+        var imgs = container.querySelectorAll('img');
+        for (var i = 0; i < imgs.length; i++) {
+          imgs[i].style.maxWidth = '100%';
+          imgs[i].style.height = 'auto';
+        }
+        // 表格允许横向滚动而不是被裁切
+        var tables = container.querySelectorAll('table');
+        for (var j = 0; j < tables.length; j++) {
+          tables[j].style.maxWidth = '100%';
+          var wrap = document.createElement('div');
+          wrap.style.overflowX = 'auto';
+          tables[j].parentNode.insertBefore(wrap, tables[j]);
+          wrap.appendChild(tables[j]);
+        }
+        if (window.CalmBridge && window.CalmBridge.docxReady) {
+          window.CalmBridge.docxReady(container.scrollHeight);
+        }
+      }).catch(function (e) {
+        fail(e && e.message ? e.message : String(e));
+      });
+    } catch (e) {
+      fail(e && e.message ? e.message : String(e));
+    }
+  };
+})();
+</script>
+</body>
+</html>

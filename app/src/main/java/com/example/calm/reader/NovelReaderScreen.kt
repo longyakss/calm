@@ -100,6 +100,14 @@ fun NovelReaderScreen(
     onExit: () -> Unit,
     onProgressChanged: (Int) -> Unit = {}
 ) {
+    // Office 文档走专用渲染器：WebView + docx-preview 忠实还原原文排版
+    // （标题层级/表格/列表/图片/加粗都能保留；纯文本提取做不到）
+    val officeExt = book.extension.lowercase()
+    if (officeExt == "docx" || officeExt == "pptx") {
+        OfficeDocumentReader(file = book, onExit = onExit)
+        return
+    }
+
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val tts = remember { CalmTtsManager.getInstance(context) }
@@ -146,6 +154,7 @@ fun NovelReaderScreen(
             fullChapters = result.chapters
             chapterCount = result.chapters.size
         } catch (e: Exception) {
+            android.util.Log.e("CalmParse", "parse failed: " + book.name, e)
             if (e.message?.contains("加密") == true) {
                 // 加密变体（UMD/JAR 内嵌加密章节）：明确报错，不做 TXT 回退（会显示乱码）
                 parseError = e.message ?: "该文件为加密格式，暂不支持"
