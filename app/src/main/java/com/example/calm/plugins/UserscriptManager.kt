@@ -70,15 +70,22 @@ object UserscriptManager {
             .find(code)?.groupValues?.get(1) ?: ""
         val name = Regex("@name\\s+(.+)", RegexOption.IGNORE_CASE)
             .find(headerBlock)?.groupValues?.get(1)?.trim().orEmpty()
+        val namespace = Regex("@namespace\\s+(.+)", RegexOption.IGNORE_CASE)
+            .find(headerBlock)?.groupValues?.get(1)?.trim().orEmpty()
         val matchRules = Regex("@(?:match|include)\\s+(.+)", RegexOption.IGNORE_CASE)
             .findAll(headerBlock)
             .mapNotNull { it.groupValues.getOrNull(1)?.trim() }
             .toList()
         val runAt = Regex("@run-at\\s+(\\S+)", RegexOption.IGNORE_CASE)
             .find(headerBlock)?.groupValues?.get(1)?.trim() ?: "document-idle"
+        val finalName = name.ifBlank { "未命名脚本 ${System.currentTimeMillis() % 100000}" }
+        // 稳定 id：namespace + name（同一脚本再次导入 = 覆盖更新，不产生重复条目）
+        val stableId = UUID.nameUUIDFromBytes(
+            (namespace + "\u0000" + finalName).toByteArray(Charsets.UTF_8)
+        ).toString()
         return Userscript(
-            id = UUID.randomUUID().toString(),
-            name = name.ifBlank { "未命名脚本 ${System.currentTimeMillis() % 100000}" },
+            id = stableId,
+            name = finalName,
             code = code,
             matchRules = matchRules.ifEmpty { listOf("*") },
             runAt = runAt

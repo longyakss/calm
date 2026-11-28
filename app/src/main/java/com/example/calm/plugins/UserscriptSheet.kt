@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,6 +36,7 @@ fun UserscriptSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
     val scripts by UserscriptManager.scriptsFlow(context)
         .collectAsStateWithLifecycle(initialValue = emptyList())
     var showEditor by remember { mutableStateOf(false) }
+    var showMarket by remember { mutableStateOf(false) }
 
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
@@ -76,6 +78,10 @@ fun UserscriptSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
                 }) {
                     Icon(Icons.Default.FileOpen, contentDescription = null, Modifier.size(16.dp))
                     Text(".user.js", fontSize = 12.sp)
+                }
+                TextButton(onClick = { showMarket = true }) {
+                    Icon(Icons.Default.CloudDownload, contentDescription = null, Modifier.size(16.dp))
+                    Text("市场", fontSize = 12.sp)
                 }
             }
 
@@ -141,6 +147,11 @@ fun UserscriptSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
                 }
             }
         }
+    }
+
+    // 脚本市场弹窗
+    if (showMarket) {
+        ScriptMarketDialog(onDismiss = { showMarket = false }, onInstalled = { msg -> toast(msg) })
     }
 
     // 脚本代码编辑/导入弹窗

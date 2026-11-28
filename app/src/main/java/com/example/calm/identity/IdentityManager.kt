@@ -102,9 +102,22 @@ object IdentityManager {
         val identity = identityById(identityId)
         return when (identity.uaMode) {
             UA_DESKTOP -> DESKTOP_UA
-            UA_CUSTOM -> identity.customUa.ifBlank { android.webkit.WebSettings.getDefaultUserAgent(context) }
-            else -> android.webkit.WebSettings.getDefaultUserAgent(context)
+            UA_CUSTOM -> identity.customUa.ifBlank { sanitizedDefaultUa(context) }
+            else -> sanitizedDefaultUa(context)
         }
+    }
+
+    /**
+     * 净化 Android WebView 默认 UA：去掉 `; wv`（WebView 标记）与 `Version/4.0`。
+     * 不少站点（如轻小说文库 bilinovel）识别到 wv 会直接返回「浏览器不受支持」占位页，
+     * 剥离后等价于普通 Chrome 手机浏览器，正文正常渲染。
+     */
+    fun sanitizedDefaultUa(context: Context): String {
+        val raw = android.webkit.WebSettings.getDefaultUserAgent(context)
+        return raw
+            .replace("; wv", "")
+            .replace("Version/4.0 ", "")
+            .replace("  ", " ")
     }
 
     private suspend fun persistIdentities(context: Context, list: List<BrowserIdentity>) {

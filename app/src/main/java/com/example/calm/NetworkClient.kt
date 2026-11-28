@@ -35,6 +35,7 @@ object NetworkClient {
             .retryOnConnectionFailure(true)       // 断流自动重连
             .dns(com.example.calm.plugins.GithubDns())
             .addInterceptor(GithubMirrorInterceptor())
+            .addInterceptor(com.example.calm.ImageRefererInterceptor) // 图床防盗链 Referer
             .build()
     }
 

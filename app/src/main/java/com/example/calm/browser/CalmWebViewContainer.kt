@@ -67,6 +67,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.net.URLDecoder
 
 /** 容器级后台协程域（历史记录等轻量后台任务） */
@@ -101,11 +102,15 @@ fun CalmWebViewContainer(
     // 广告屏蔽开关（实时）
     var adBlockEnabled by remember { mutableStateOf(false) }
     var adBlockRules by remember { mutableStateOf<List<String>>(emptyList()) }
+    var subscribedDomains by remember { mutableStateOf<Set<String>>(emptySet()) }
     LaunchedEffect(Unit) {
         AdBlockManager.enabledFlow(context).collect { adBlockEnabled = it }
     }
     LaunchedEffect(Unit) {
         AdBlockManager.customRulesFlow(context).collect { adBlockRules = it }
+    }
+    LaunchedEffect(Unit) {
+        com.example.calm.plugins.AdBlockManager.subscribedDomainsFlow(context).collect { subscribedDomains = it }
     }
 
     // 油猴脚本（页面加载完成时按 @match 注入）
@@ -128,14 +133,6 @@ fun CalmWebViewContainer(
         AndroidView(
             factory = { ctx -> FrameLayout(ctx).also { containerRef = it } },
             modifier = Modifier.fillMaxSize()
-        )
-
-        // 网页视频小窗（强制内置播放器；全屏/关闭在浮窗内操作）
-        com.example.calm.media.FloatingVideoOverlay(
-            onExpandFullscreen = { url, title ->
-                com.example.calm.media.FloatingVideo.url = null
-                onExpandVideo(url, title)
-            }
         )
 
         // 划词浮条：翻译（ML Kit 离线）/ AI 解释
@@ -214,7 +211,8 @@ fun CalmWebViewContainer(
                 tab = current,
                 adBlockEnabled = adBlockEnabled,
                 adBlockRules = adBlockRules,
-                userScripts = userScripts,
+                subscribedDomains = subscribedDomains,
+                userScripts = { userScripts },
                 onDownloadRequest = { pendingDownload = it },
                 onExternalLink = { pendingExternalUrl = it },
                 onAutofillRequest = { domain, _ ->
@@ -320,7 +318,8 @@ fun CalmWebViewContainer(
             tab.webView?.settings?.userAgentString = if (manager.desktopMode) {
                 DESKTOP_UA
             } else {
-                WebSettings.getDefaultUserAgent(context)
+                // 净化的默认 UA（去 wv 标记，兼容识别 WebView 就降级的站点）
+                com.example.calm.identity.IdentityManager.sanitizedDefaultUa(context)
             }
         }
     }
@@ -505,7 +504,9 @@ private fun createWebView(
     tab: BrowserTab,
     adBlockEnabled: Boolean,
     adBlockRules: List<String>,
-    userScripts: List<Userscript>,
+    subscribedDomains: Set<String> = emptySet(),
+    // getter 而非快照:WebView 长存,脚本导入/启停后必须读到最新列表
+    userScripts: () -> List<Userscript>,
     onDownloadRequest: (WebDownloadRequest) -> Unit,
     onExternalLink: (String) -> Unit,
     onAutofillRequest: (String, String) -> Unit,
@@ -591,7 +592,9 @@ private fun createWebView(
                 }
             }
             // 划词监听注入
+            android.util.Log.d("CalmSel", "inject hook ")
             view.evaluateJavascript(TEXT_SELECTION_HOOK_JS, null)
+            android.webkit.WebView.setWebContentsDebuggingEnabled(true)
             // 下载直链捕获注入（点击官网下载按钮瞬间回传直链）
             view.evaluateJavascript(LINK_CAPTURE_HOOK_JS, null)
             // 网页视频强制小窗：拦截 <video> play 事件 → 内置播放器（设置页可关）
@@ -603,15 +606,17 @@ private fun createWebView(
                 runCatching { autoScanDownloadCandidates(view, url, tab) }
             }
             // 油猴脚本：注入匹配当前 URL 的已启用脚本
-            UserscriptManager.scriptsForUrl(userScripts, url).forEach { script ->
-                runCatching { view.loadUrl("javascript:" + script.code) }
+            // evaluateJavascript 而非 loadUrl("javascript:")：后者按 URL 解析，
+            // 脚本里的 %、# 等字符会被转义/截断（大脚本必踩）
+            UserscriptManager.scriptsForUrl(userScripts(), url).forEach { script ->
+                runCatching { view.evaluateJavascript(script.code, null) }
             }
         }
 
         // 广告屏蔽 + 资源嗅探钩子（不拦截资源本身）
         override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
             val url = request?.url?.toString() ?: return null
-            if (adBlockEnabled && AdBlockManager.shouldBlock(url, adBlockRules)) {
+            if (adBlockEnabled && AdBlockManager.shouldBlock(url, adBlockRules, subscribedDomains)) {
                 tab.adBlockedCount++
                 return WebResourceResponse(
                     "text/plain", "UTF-8", java.io.ByteArrayInputStream(ByteArray(0))
@@ -702,7 +707,7 @@ private fun createWebView(
 
     // 密码管理器桥：长按输入框触发自动填充；划词桥：选中文字回调
     addJavascriptInterface(
-        CalmBridge(tab, manager, onAutofillRequest, onTextSelected, onLinkCaptured),
+        CalmBridge(context, tab, manager, onAutofillRequest, onTextSelected, onLinkCaptured),
         "CalmBridge"
     )
 }
@@ -846,12 +851,186 @@ private fun clearWebViewSelection(view: WebView) {
 
 /** 密码管理器入口：长按输入框回调；划词入口：选中文字回调 */
 class CalmBridge(
+    private val context: Context,
     private val tab: BrowserTab,
     private val manager: BrowserTabManager,
     private val onAutofillRequest: (String, String) -> Unit,
-    private val onTextSelected: (String) -> Unit,
-    private val onLinkCaptured: (String) -> Unit
+    private val onTextSelectedCb: (String) -> Unit,
+    private val onLinkCapturedCb: (String) -> Unit
 ) {
+
+    /**
+     * 油猴脚本公共保存接口：脚本在网页内生成文件（EPUB/TXT 等）后调
+     * CalmBridge.saveFile(文件名, mimeType, base64) 落盘到公共 Download 目录。
+     * 本方法在 WebView 的 JS 桥后台线程执行，可直接同步 IO。
+     * 返回 "ok" 或错误描述，脚本据此提示。
+     */
+    @JavascriptInterface
+    fun saveFile(filename: String, mimeType: String, base64: String): String {
+        if (filename.isBlank()) return "文件名为空"
+        // 防路径穿越：只留文件名本身
+        val safeName = filename.replace(Regex("[\\\\/:*?\"<>|]"), "_").substringAfterLast('/')
+        if (base64.isBlank()) return "内容为空"
+        val data = try {
+            android.util.Base64.decode(base64, android.util.Base64.NO_WRAP)
+        } catch (e: IllegalArgumentException) {
+            return "base64 解码失败"
+        }
+        return try {
+            val hasFullAccess = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
+                    android.os.Environment.isExternalStorageManager()
+            val dir = if (hasFullAccess) {
+                @Suppress("DEPRECATION")
+                File(
+                    android.os.Environment.getExternalStoragePublicDirectory(
+                        android.os.Environment.DIRECTORY_DOWNLOADS
+                    ), "文档"
+                )
+            } else {
+                File(
+                    context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
+                        ?: context.filesDir, "文档"
+                )
+            }
+            dir.mkdirs()
+            // 同名覆盖
+            val target = File(dir, safeName)
+            java.io.RandomAccessFile(target, "rw").use { raf ->
+                raf.setLength(0)
+                raf.write(data)
+            }
+            // 媒体库扫描：让文件管理器/书架立即可见
+            runCatching {
+                android.media.MediaScannerConnection.scanFile(
+                    context, arrayOf(target.absolutePath), arrayOf(mimeType), null
+                )
+            }
+            "ok"
+        } catch (e: Exception) {
+            "保存失败: ${e.message ?: e.javaClass.simpleName}"
+        }
+    }
+
+    /** 油猴脚本公共提示接口：CalmBridge.toast("消息") 弹系统 Toast */
+    @JavascriptInterface
+    fun toast(msg: String) {
+        if (msg.isBlank() || msg.length > 200) return
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /**
+     * 异步取图（推荐）：同步桥会阻塞页面 JS 线程（下载几十张图时页面假死），
+     * 异步版把网络放到线程池，结果通过 window.__calmBridgeCb(id, payload) 回传。
+     */
+    @JavascriptInterface
+    fun fetchBinaryAsync(callbackId: String, url: String, referer: String) {
+        ioPool.execute { deliverBridgeResult(callbackId, fetchBinary(url, referer)) }
+    }
+
+    /** 异步抓网页（推荐）：同上，结果经 window.__calmBridgeCb 回传 */
+    @JavascriptInterface
+    fun fetchHtmlAsync(callbackId: String, url: String, referer: String) {
+        ioPool.execute { deliverBridgeResult(callbackId, fetchHtml(url, referer)) }
+    }
+
+    /** 异步保存文件：大文件 base64 解码/落盘同样不占页面 JS 线程 */
+    @JavascriptInterface
+    fun saveFileAsync(callbackId: String, filename: String, mimeType: String, base64: String) {
+        ioPool.execute { deliverBridgeResult(callbackId, saveFile(filename, mimeType, base64)) }
+    }
+
+    /** 回调页面 JS：payload 为普通字符串（HTML/base64/"ERR:xxx"/"ok"） */
+    private fun deliverBridgeResult(callbackId: String, payload: String) {
+        if (callbackId.isBlank()) return
+        val web = tab.webView ?: return
+        val js = "window.__calmBridgeCb&&window.__calmBridgeCb(" +
+                org.json.JSONObject.quote(callbackId) + "," +
+                org.json.JSONObject.quote(payload) + ")"
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            runCatching { web.evaluateJavascript(js, null) }
+        }
+    }
+
+    /**
+     * 油猴脚本跨域取图接口:网页 fetch 受 CORS 限制且图床校验 Referer,
+     * 由原生层带 Referer/UA 直接抓取。返回 base64 数据或 "ERR:原因"。
+     * 沙箱线程同步执行,限 20MB。**同步版会阻塞页面 JS,脚本请优先用 fetchBinaryAsync**
+     */
+    @JavascriptInterface
+    fun fetchBinary(url: String, referer: String): String {
+        return httpGetBase64(url, referer, "image/*,*/*;q=0.8", DESKTOP_UA)
+    }
+
+    /**
+     * 油猴脚本抓网页接口:部分小说站(如 bilinovel)对页面内 fetch 返回占位提示,
+     * 由原生层带 WebView Cookie 请求可取到完整 HTML。返回 HTML 文本或 "ERR:原因"。
+     * **同步版会阻塞页面 JS,脚本请优先用 fetchHtmlAsync**
+     */
+    @JavascriptInterface
+    fun fetchHtml(url: String, referer: String): String {
+        if (url.isBlank() || url.length > 2000 || !url.startsWith("http")) return "ERR:非法地址"
+        // 复用 WebView Cookie(登录态/Cloudflare)
+        val cookies = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
+        // 手机 UA:移动站对手机 UA 直出全文,桌面 UA 会落到 PC 版反爬(内容截断)
+        val mobileUa = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+        return try {
+            val conn = java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection
+            conn.connectTimeout = 15000
+            conn.readTimeout = 30000
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("User-Agent", mobileUa)
+            if (referer.startsWith("http")) conn.setRequestProperty("Referer", referer)
+            conn.setRequestProperty("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+            if (!cookies.isNullOrBlank()) conn.setRequestProperty("Cookie", cookies)
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                conn.disconnect()
+                return "ERR:HTTP $code"
+            }
+            val bytes = conn.inputStream.use { it.readBytes() }
+            conn.disconnect()
+            if (bytes.size > 10 * 1024 * 1024) return "ERR:过大"
+            String(bytes, Charsets.UTF_8)
+        } catch (e: Exception) {
+            "ERR:" + (e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** fetchBinary 实现:原生 HTTP GET → base64 */
+    private fun httpGetBase64(url: String, referer: String, accept: String, ua: String): String {
+        if (url.isBlank() || url.length > 2000 || !url.startsWith("http")) return "ERR:非法地址"
+        return try {
+            val conn = java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection
+            conn.connectTimeout = 15000
+            // 图床(img3.readpai.com)常见 200 但传输缓慢/中途 stall:124KB 可能耗时 30s+,
+            // 读超时给足 60s;关闭 keep-alive 避免复用被 CDN 吊住的连接
+            conn.readTimeout = 60000
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("User-Agent", ua)
+            if (referer.startsWith("http")) conn.setRequestProperty("Referer", referer)
+            conn.setRequestProperty("Accept", accept)
+            conn.setRequestProperty("Accept-Encoding", "identity")
+            conn.setRequestProperty("Connection", "close")
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                conn.disconnect()
+                return "ERR:HTTP $code"
+            }
+            val len = conn.contentLengthLong
+            if (len > 20L * 1024 * 1024) {
+                conn.disconnect()
+                return "ERR:过大 ${len}B"
+            }
+            val bytes = conn.inputStream.use { it.readBytes() }
+            conn.disconnect()
+            android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        } catch (e: Exception) {
+            "ERR:" + (e.message ?: e.javaClass.simpleName)
+        }
+    }
+
     @JavascriptInterface
     fun onInputLongPressed(domain: String, fieldType: String) {
         manager.addConsole(
@@ -873,7 +1052,7 @@ class CalmBridge(
     fun onLinkCaptured(url: String) {
         if (url.isBlank() || url.length > 2000) return
         android.os.Handler(android.os.Looper.getMainLooper()).post {
-            onLinkCaptured(url.trim())
+            onLinkCapturedCb(url.trim())
         }
     }
 
@@ -882,7 +1061,7 @@ class CalmBridge(
     fun onTextSelected(text: String) {
         if (text.isBlank() || text.length > 300) return
         android.os.Handler(android.os.Looper.getMainLooper()).post {
-            onTextSelected(text.trim())
+            onTextSelectedCb(text.trim())
         }
     }
 
@@ -892,6 +1071,13 @@ class CalmBridge(
         if (url.isBlank() || url.length > 2000) return
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             handleWebVideoPlaying(tab, manager, url.trim())
+        }
+    }
+
+    companion object {
+        /** 桥接异步任务线程池：限量并发，避免脚本批量抓图时线程爆炸 */
+        private val ioPool = java.util.concurrent.Executors.newFixedThreadPool(4) { r ->
+            Thread(r, "calm-bridge-io").apply { isDaemon = true }
         }
     }
 }
