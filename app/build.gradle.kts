@@ -5,6 +5,28 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+import java.util.Properties
+
+/**
+ * 签名配置（密钥绝不入库）：
+ * - 本地：keystore.properties（含 storePassword/keyAlias/keyPassword）+ release.keystore 放在 calm/ 下，
+ *   两者都在 .gitignore 里；参考 keystore.properties.example
+ * - CI：GitHub Actions Secrets 注入同名环境变量，并把 keystore 解码成 release.keystore
+ * - 两者都没有时：release 不打签名（仅调试用），保证 assembleRelease 不中断
+ */
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val ksStorePassword: String? = keystoreProps.getProperty("storePassword")
+    ?: System.getenv("CALM_STORE_PASSWORD")
+val ksKeyAlias: String? = keystoreProps.getProperty("keyAlias")
+    ?: System.getenv("CALM_KEY_ALIAS")
+val ksKeyPassword: String? = keystoreProps.getProperty("keyPassword")
+    ?: System.getenv("CALM_KEY_PASSWORD")
+val ksFile = rootProject.file("release.keystore")
+val hasSigning = ksFile.exists() && !ksStorePassword.isNullOrBlank() && !ksKeyAlias.isNullOrBlank()
+
 android {
     namespace = "com.example.calm"
     compileSdk = 35
@@ -17,6 +39,24 @@ android {
         versionName = "1.0"
         // androidTest 需要 AndroidJUnitRunner（默认的 InstrumentationTestRunner 在新系统上已不存在）
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (hasSigning) {
+            create("release") {
+                storeFile = ksFile
+                storePassword = ksStorePassword
+                keyAlias = ksKeyAlias
+                keyPassword = ksKeyPassword ?: ksStorePassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            if (hasSigning) signingConfig = signingConfigs.getByName("release")
+        }
     }
 
     buildFeatures {
