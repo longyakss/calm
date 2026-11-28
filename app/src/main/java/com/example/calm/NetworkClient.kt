@@ -33,7 +33,9 @@ object NetworkClient {
             .readTimeout(60, TimeUnit.SECONDS)    // 弱网超长读取超时
             .writeTimeout(60, TimeUnit.SECONDS)   // 弱网超长写入超时
             .retryOnConnectionFailure(true)       // 断流自动重连
-            .dns(com.example.calm.plugins.GithubDns())
+            // GithubDns 内部最终会落到 Dns.SYSTEM.lookup（无超时），
+            // 外面再包一层 TimedDns：DNS 服务异常时 5 秒放弃，交给 OkHttp 重试
+            .dns(TimedDns(com.example.calm.plugins.GithubDns()))
             .addInterceptor(GithubMirrorInterceptor())
             .addInterceptor(com.example.calm.ImageRefererInterceptor) // 图床防盗链 Referer
             .build()
