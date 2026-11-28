@@ -27,17 +27,91 @@ fun AdBlockRulesDialog(
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var newRule by remember { mutableStateOf("") }
+    var subs by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var subCount by remember { mutableStateOf(0) }
+    var subscribing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        AdBlockManager.subscribedDomainsFlow(context).collect { subCount = it.size }
+    }
+    LaunchedEffect(Unit) {
+        AdBlockManager.subscribedSourcesFlow(context).collect { subs = it }
+    }
+
+    // 预置订阅源（国内可达；anti-AD 为中文区主流广告域名库）
+    val presetSources = listOf(
+        "https://anti-ad.net/domains.txt" to "anti-AD 域名列表（推荐，国内可达）",
+        "https://cdn.jsdelivr.net/gh/privacy-protection-tools/anti-AD@master/anti-ad-domains.txt" to "anti-AD jsDelivr 镜像"
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("自定义屏蔽规则") },
         text = {
-            Column(modifier = Modifier.heightIn(max = 380.dp)) {
+            Column(modifier = Modifier.heightIn(max = 460.dp)) {
                 Text(
                     text = "规则为 URL 关键字（域名或路径片段），页面请求的地址包含该关键字即被拦截。",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.outline
                 )
+                Spacer(Modifier.height(8.dp))
+                // ===== 订阅拦截规则 =====
+                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                        Text("订阅拦截规则", fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "已订阅 ${subs.size} 个源，共 $subCount 个域名",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        presetSources.forEach { (url, label) ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    label,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                                TextButton(
+                                    enabled = !subscribing && url !in subs,
+                                    onClick = {
+                                        subscribing = true
+                                        scope.launch {
+                                            val (_, err) = AdBlockManager.subscribeRules(context, url)
+                                            subscribing = false
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                err ?: "订阅成功",
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                ) {
+                                    Text(
+                                        when {
+                                            subscribing -> "订阅中…"
+                                            url in subs -> "已订阅"
+                                            else -> "订阅"
+                                        },
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
+                        if (subs.isNotEmpty()) {
+                            TextButton(onClick = {
+                                scope.launch { AdBlockManager.clearSubscriptions(context) }
+                            }) { Text("清除全部订阅", fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
