@@ -59,7 +59,9 @@ fun DownloadCenterScreen(
     }
 
     var showNewDialog by remember { mutableStateOf(false) }
-    var mainTab by remember { mutableIntStateOf(0) } // 0 下载中 1 已完成 2 文件管理 3 书架 // 0 下载中 1 已完成 2 文件管理 3 书架
+    // 0 下载中 1 已完成 2 文件管理 3 书架
+    // 主页「文件」快捷入口会先设置 initialMainTab，进入后直接落在文件管理
+    var mainTab by remember { mutableIntStateOf(DownloadCenterEntry.consumeInitialTab()) }
     var playingVideo by remember { mutableStateOf<DownloadEntity?>(null) }
     var showImagePreview by remember { mutableStateOf<java.io.File?>(null) }
     var showArchivePreview by remember { mutableStateOf<java.io.File?>(null) }
@@ -656,4 +658,18 @@ private fun formatBytes(bytes: Long): String {
         index++
     }
     return if (index == 0) "$bytes B" else String.format("%.1f %s", value, units[index])
+}
+
+
+/** 下载中心的进入意图：主页快捷入口可指定初始 Tab（一次性消费） */
+object DownloadCenterEntry {
+    private var pendingTab: Int? = null
+
+    fun requestTab(tab: Int) { pendingTab = tab }
+
+    fun consumeInitialTab(): Int {
+        val t = pendingTab ?: 0
+        pendingTab = null
+        return t
+    }
 }

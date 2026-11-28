@@ -60,8 +60,6 @@ import com.example.calm.browser.BookmarkScreen
 import com.example.calm.browser.BrowserTabManager
 import com.example.calm.browser.HistoryScreen
 import com.example.calm.browser.CalmWebViewContainer
-import com.example.calm.browser.QrCodeDialog
-import com.example.calm.browser.QrScannerScreen
 import com.example.calm.browser.ResourceSnifferSheet
 import com.example.calm.browser.UrlCleaner
 import com.example.calm.browser.SniffedResource
@@ -198,7 +196,6 @@ enum class SubModule(val title: String, val icon: ImageVector, val needsPage: Bo
     PASSWORD_VAULT("密码管理器", Icons.Default.Key),
     MEDIA_SNIFFER("资源嗅探", Icons.Default.Radar, needsPage = true),
     WEB_DEBUG("网页调试", Icons.Default.Code, needsPage = true),
-    QR_CODE("生成二维码", Icons.Default.QrCode, needsPage = true),
     GITHUB_ACCEL("GitHub 辅助访问", Icons.Default.Speed, needsPage = true),
     APP_LOGS("操作日志", Icons.Default.FactCheck),
     SETTINGS("设置", Icons.Default.Settings)
@@ -252,12 +249,10 @@ fun CalmBrowserShell() {
     var showTabSwitcher by remember { mutableStateOf(false) }
     var showSnifferSheet by remember { mutableStateOf(false) }
     var showDebugSheet by remember { mutableStateOf(false) }
-    var showQrDialog by remember { mutableStateOf(false) }
     var playingMedia by remember { mutableStateOf<SniffedResource?>(null) }
     var openedComic by remember { mutableStateOf<Pair<File, Int>?>(null) } // 漫画文件 + 起始页
     var openedNovel by remember { mutableStateOf<Pair<File, Int>?>(null) } // 小说文件 + 起始章
     var clipboardLink by remember { mutableStateOf<String?>(null) }        // 剪贴板检测到的链接
-    var showScanner by remember { mutableStateOf(false) }
     var showAddBookmark by remember { mutableStateOf(false) }
     val linkRegex = remember { Regex("https?://[A-Za-z0-9\\-._~:/?#@!$&'()*+,;=%]+") }
     val readerScope = rememberCoroutineScope()
@@ -607,7 +602,6 @@ fun CalmBrowserShell() {
                                                     when (module) {
                                                         SubModule.MEDIA_SNIFFER -> showSnifferSheet = true
                                                         SubModule.WEB_DEBUG -> showDebugSheet = true
-                                                        SubModule.QR_CODE -> showQrDialog = true
                                                         SubModule.PASSWORD_VAULT -> activeSubModule = SubModule.PASSWORD_VAULT
                                                         SubModule.RSS -> activeSubModule = SubModule.RSS
                                                         else -> activeSubModule = module
@@ -828,9 +822,9 @@ fun CalmBrowserShell() {
                         onSearchInputChanged = { searchInput = it },
                         onSearch = { openUrlOrSearch(searchInput) },
                         onSearchFocused = { checkClipboardLink() },
-                        onScanClick = { showScanner = true },
                         quickSites = quickSites,
-                        onQuickSiteClick = { openUrlOrSearch(it.url) }
+                        onQuickSiteClick = { openUrlOrSearch(it.url) },
+                        onOpenModule = { activeSubModule = it }
                     )
                     // 剪贴板链接智能嗅探提示气泡
                     clipboardLink?.let { raw ->
@@ -980,7 +974,6 @@ fun CalmBrowserShell() {
                                         when (module) {
                                             SubModule.MEDIA_SNIFFER -> showSnifferSheet = true
                                             SubModule.WEB_DEBUG -> showDebugSheet = true
-                                            SubModule.QR_CODE -> showQrDialog = true
                                             else -> activeSubModule = module
                                         }
                                     }
@@ -1025,14 +1018,6 @@ fun CalmBrowserShell() {
             // 网页调试面板
             if (showDebugSheet) {
                 WebDebugSheet(manager = manager, onDismiss = { showDebugSheet = false })
-            }
-
-            // 当前页二维码
-            if (showQrDialog) {
-                QrCodeDialog(
-                    url = currentTab?.url ?: "",
-                    onDismiss = { showQrDialog = false }
-                )
             }
 
             // 添加标签（书签）弹窗：网站名 / 网址 / 选择文件夹
@@ -1130,22 +1115,6 @@ fun CalmBrowserShell() {
                 )
             }
 
-            // 扫一扫（CameraX + ZXing，识别结果自动清洗后打开）
-            if (showScanner) {
-                QrScannerScreen(
-                    onResult = { text ->
-                        showScanner = false
-                        val trimmed = text.trim()
-                        if (trimmed.startsWith("http")) {
-                            openUrlOrSearch(UrlCleaner.clean(trimmed))
-                        } else {
-                            Toast.makeText(context, "识别内容：$trimmed", Toast.LENGTH_LONG).show()
-                        }
-                    },
-                    onExit = { showScanner = false }
-                )
-            }
-
             // 极客插件面板
             if (showReaderMode) {
                 WebReaderModeSheet(manager = manager, onDismiss = { showReaderMode = false })
@@ -1205,9 +1174,9 @@ fun HomePageContent(
     onSearchInputChanged: (String) -> Unit,
     onSearch: () -> Unit,
     onSearchFocused: () -> Unit = {},
-    onScanClick: () -> Unit = {},
     quickSites: List<QuickSite>,
-    onQuickSiteClick: (QuickSite) -> Unit
+    onQuickSiteClick: (QuickSite) -> Unit,
+    onOpenModule: (SubModule) -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -1218,7 +1187,7 @@ fun HomePageContent(
     ) {
         Spacer(modifier = Modifier.weight(1.1f))
 
-        // 居中搜索栏（获得焦点时嗅探剪贴板链接；右侧内置扫一扫）
+        // 居中搜索栏（获得焦点时嗅探剪贴板链接）
         OutlinedTextField(
             value = searchInput,
             onValueChange = onSearchInputChanged,
@@ -1229,11 +1198,6 @@ fun HomePageContent(
             singleLine = true,
             shape = RoundedCornerShape(24.dp),
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = {
-                IconButton(onClick = onScanClick) {
-                    Icon(Icons.Default.QrCodeScanner, contentDescription = "扫一扫")
-                }
-            },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSearch() })
         )
@@ -1248,6 +1212,43 @@ fun HomePageContent(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // 常用功能快捷条：把藏得较深的高频入口提到主页
+        // （图标 + 文字，点击直达；不占用快捷站点的位置）
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            listOf(
+                Triple("下载", Icons.Default.Download) { onOpenModule(SubModule.DOWNLOADS) },
+                Triple("文件", Icons.Default.Folder) {
+                    com.example.calm.downloader.DownloadCenterEntry.requestTab(2)
+                    onOpenModule(SubModule.DOWNLOADS)
+                },
+                Triple("书签", Icons.Default.Star) { onOpenModule(SubModule.BOOKMARKS) },
+                Triple("RSS", Icons.Default.RssFeed) { onOpenModule(SubModule.RSS) },
+                Triple("设置", Icons.Default.Settings) { onOpenModule(SubModule.SETTINGS) }
+            ).forEach { (label, icon, action) ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = action)
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Icon(
+                        icon,
+                        contentDescription = label,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))

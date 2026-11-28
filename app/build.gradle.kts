@@ -122,15 +122,7 @@ dependencies {
     // 11. 指纹/生物识别验证 (支撑密码管理器)
     implementation("androidx.biometric:biometric:1.1.0")
 
-    // 12. 二维码生成 ZXing 核心库 (支撑生成当前页二维码)
-    implementation("com.google.zxing:core:3.5.3")
-
-    // 13. CameraX 相机预览 (支撑扫一扫二维码识别)
-    val cameraxVersion = "1.4.1"
-    implementation("androidx.camera:camera-core:$cameraxVersion")
-    implementation("androidx.camera:camera-camera2:$cameraxVersion")
-    implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
-    implementation("androidx.camera:camera-view:$cameraxVersion")
+    // 12/13. 二维码生成与扫一扫已移除（用不上，同时去掉 zxing + CameraX 依赖）
 
     // 14. WebView 增强 (GitHub 直连加速 ProxyController 接管)
     implementation("androidx.webkit:webkit:1.12.1")

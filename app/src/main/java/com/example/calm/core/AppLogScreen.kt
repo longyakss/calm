@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.HorizontalDivider
@@ -67,6 +68,18 @@ fun AppLogScreen(onBack: () -> Unit) {
                 CoroutineScope(Dispatchers.IO).launch { LogStore.clearAll() }
             }) {
                 Icon(Icons.Filled.Delete, contentDescription = "清空")
+            }
+            // 崩溃报告：复制最近一次完整堆栈（含设备/版本信息），便于发给 AI 或开发者
+            IconButton(onClick = {
+                val report = CrashReporter.latestReport(context)
+                if (report == null) {
+                    android.widget.Toast.makeText(context, "暂无崩溃记录", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    clipboard.setText(AnnotatedString(report))
+                    android.widget.Toast.makeText(context, "崩溃报告已复制", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }) {
+                Icon(Icons.Filled.BugReport, contentDescription = "复制崩溃报告")
             }
         }
 

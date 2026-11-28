@@ -39,6 +39,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableIntStateOf
 
 /**
  * Office 文档阅读器（docx）：WebView + docx-preview 渲染。
@@ -56,6 +62,17 @@ fun OfficeDocumentReader(
     var webView by remember { mutableStateOf<WebView?>(null) }
     var pageReady by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var renderTimedOut by remember { mutableStateOf(false) }
+    // 由 JS 侧渲染完成时置 true（见 viewer.html 的 CalmBridge.docxReady 回调）
+    var rendered by remember { mutableStateOf(false) }
+    var reloadKey by remember { mutableIntStateOf(0) }
+
+    // 防御：15 秒没渲染出内容就给出可操作提示，而不是一直停在「正在渲染…」
+    LaunchedEffect(pageReady, reloadKey, rendered) {
+        if (!pageReady || rendered) return@LaunchedEffect
+        kotlinx.coroutines.delay(15_000)
+        if (!rendered) renderTimedOut = true
+    }
 
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val isPptx = file.extension.equals("pptx", ignoreCase = true)
@@ -116,6 +133,7 @@ fun OfficeDocumentReader(
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
+            androidx.compose.runtime.key(reloadKey) {
             AndroidView(
                 factory = { ctx ->
                     WebView(ctx).apply {
@@ -149,12 +167,23 @@ fun OfficeDocumentReader(
                                 return null
                             }
                         }
+                        // JS 侧渲染完成会把 document.title 置为 CALM_DOCX_READY：
+                        // 用它作为「渲染成功」信号（比轮询 evaluateJavascript 可靠）
+                        webChromeClient = object : android.webkit.WebChromeClient() {
+                            override fun onReceivedTitle(view: android.webkit.WebView?, title: String?) {
+                                if (title == "CALM_DOCX_READY") {
+                                    rendered = true
+                                    renderTimedOut = false
+                                }
+                            }
+                        }
                         loadUrl("file:///android_asset/docxviewer/viewer.html")
                         webView = this
                     }
                 },
                 modifier = Modifier.fillMaxSize()
             )
+            } // key(reloadKey)
 
             error?.let { msg ->
                 Box(
@@ -169,6 +198,43 @@ fun OfficeDocumentReader(
             if (!pageReady && error == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
+                }
+            }
+            // 防御：渲染 15 秒无结果 → 给出可操作提示（重试/返回），不再无限转圈
+            if (renderTimedOut && error == null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(32.dp)
+                    ) {
+                        Text(
+                            "文档渲染超时",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "可能是文件过大或格式不受支持。可重试，或用其他应用打开。",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Row {
+                            OutlinedButton(onClick = {
+                                renderTimedOut = false
+                                rendered = false
+                                pageReady = false
+                                reloadKey++
+                            }) { Text("重试") }
+                            Spacer(Modifier.width(12.dp))
+                            TextButton(onClick = onExit) { Text("返回") }
+                        }
+                    }
                 }
             }
         }

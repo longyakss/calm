@@ -95,6 +95,15 @@
 <script src="pptx-renderer.js?v=10"></script>
 <script>
 (function () {
+
+  // 渲染完成通知（Kotlin 侧用 WebView.title 轮询兜底，不依赖 bridge 是否注入）
+  function notifyReady() {
+    try {
+      if (window.CalmBridge && window.CalmBridge.docxReady) window.CalmBridge.docxReady(1);
+    } catch (e) {}
+    document.title = 'CALM_DOCX_READY';
+  }
+
   var statusEl = document.getElementById('status');
   var container = document.getElementById('container');
 
@@ -149,9 +158,7 @@
           tables[j].parentNode.insertBefore(wrap, tables[j]);
           wrap.appendChild(tables[j]);
         }
-        if (window.CalmBridge && window.CalmBridge.docxReady) {
-          window.CalmBridge.docxReady(container.scrollHeight);
-        }
+        notifyReady();
       }).catch(function (e) {
         fail(e && e.message ? e.message : String(e));
       });

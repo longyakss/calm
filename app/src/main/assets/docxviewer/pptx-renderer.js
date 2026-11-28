@@ -184,6 +184,7 @@
       if (window.CalmBridge && window.CalmBridge.docxReady) {
         window.CalmBridge.docxReady(container.scrollHeight);
       }
+      document.title = 'CALM_DOCX_READY';
     }
 
     // 兜底超时：任何一步卡住都给出可读错误，而不是永远停在"正在渲染"

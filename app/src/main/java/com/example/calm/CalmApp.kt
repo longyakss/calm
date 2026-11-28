@@ -13,6 +13,9 @@ class CalmApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // 崩溃捕获必须最先安装：之后任何初始化崩了都能记录
+        com.example.calm.core.CrashReporter.install(this)
+        com.example.calm.core.LogStore.init(this)
         Coil.setImageLoader(
             ImageLoader.Builder(this)
                 .okHttpClient {

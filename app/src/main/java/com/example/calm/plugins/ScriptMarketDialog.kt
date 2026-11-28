@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -73,11 +74,16 @@ fun ScriptMarketDialog(onDismiss: () -> Unit, onInstalled: (String) -> Unit) {
 
     LaunchedEffect(Unit) { load() }
 
+    var showDisclaimer by remember { mutableStateOf(false) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("脚本市场", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                IconButton(onClick = { showDisclaimer = !showDisclaimer }) {
+                    Icon(Icons.Default.Info, contentDescription = "免责声明", Modifier.size(18.dp))
+                }
                 IconButton(onClick = { load() }) {
                     Icon(Icons.Default.Refresh, contentDescription = "刷新", Modifier.size(18.dp))
                 }
@@ -101,6 +107,17 @@ fun ScriptMarketDialog(onDismiss: () -> Unit, onInstalled: (String) -> Unit) {
                     }
                     scripts.isEmpty() -> Text("清单里没有脚本", fontSize = 13.sp, color = MaterialTheme.colorScheme.outline)
                     else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (showDisclaimer) {
+                            item {
+                                Text(
+                                    text = com.example.calm.core.DISCLAIMER_TEXT,
+                                    fontSize = 11.sp,
+                                    lineHeight = 16.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 8.dp)
+                                )
+                            }
+                        }
                         items(scripts, key = { it.id.ifBlank { it.url } }) { s ->
                             val have = installed[s.id]
                             val isNew = have == null

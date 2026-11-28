@@ -1,5 +1,6 @@
 package com.example.calm.core
 
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -221,6 +222,18 @@ fun SettingsScreen(
                 "下载器支持多连接分段 / 多镜像 / Metalink / 断点续传；" +
                     "GitHub 直连加速；网页视频小窗；密码库；RSS；油猴脚本；AI 助手。",
                 fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+
+        // 免责声明：用户脚本/阅读器会处理第三方内容，需明确责任边界
+        SectionTitle("免责声明")
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+            Text(
+                text = DISCLAIMER_TEXT,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
