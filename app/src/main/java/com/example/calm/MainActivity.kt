@@ -87,14 +87,30 @@ import com.example.calm.reader.ShelfBook
 import com.example.calm.reader.comic.ComicReaderScreen
 
 /** 外部「用 Calm 打开」视频/音频的转交状态（ACTION_VIEW → CalmVideoPlayerScreen） */
+/** 系统级「用 Calm 打开」普通网页 URL：转交浏览器新开标签加载 */
+object ExternalWeb {
+    var pendingUrl by mutableStateOf<String?>(null)
+
+    fun resolve(intent: Intent?) {
+        if (intent == null || intent.action != Intent.ACTION_VIEW) return
+        val u = intent.data?.toString() ?: return
+        if (u.startsWith("http") && ExternalPlay.url == null && ExternalBook.file == null) {
+            pendingUrl = u
+        }
+    }
+}
+
 object ExternalPlay {
     var url by mutableStateOf<String?>(null)
     var title by mutableStateOf<String?>(null)
+    var isAudio by mutableStateOf(false)
 
     fun resolve(intent: Intent?) {
         if (intent == null || intent.action != Intent.ACTION_VIEW) return
         val uri = intent.data ?: return
         val type = intent.type ?: ""
+        val audioExts = Regex(".*\\.(m4a|mp3|flac|wav|ogg|aac)(\\?.*)?", RegexOption.IGNORE_CASE)
+        isAudio = type.startsWith("audio/") || uri.toString().matches(audioExts)
         if (type.startsWith("video/") || type.startsWith("audio/") ||
             uri.toString().matches(Regex(".*\\.(mp4|mkv|avi|mov|flv|webm|m4a|mp3|flac|wav|ogg|aac)(\\?.*)?", RegexOption.IGNORE_CASE))
         ) {
@@ -136,6 +152,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         }
         ExternalPlay.resolve(intent)
         ExternalBook.resolve(intent)
+        ExternalWeb.resolve(intent)
         setContent {
             ThemeManager.AppThemeWrapper {
                 CalmBrowserShell()
@@ -147,6 +164,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         super.onNewIntent(intent)
         ExternalPlay.resolve(intent)
         ExternalBook.resolve(intent)
+        ExternalWeb.resolve(intent)
     }
 
     /** 阅读场景（漫画/小说）音量键翻页/翻章 */
@@ -171,17 +189,17 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 data class QuickSite(val name: String, val url: String, val iconChar: String)
 
 // 浏览器右上角三点菜单及工具页面枚举
-enum class SubModule(val title: String, val icon: ImageVector) {
+enum class SubModule(val title: String, val icon: ImageVector, val needsPage: Boolean = false) {
     NONE("浏览器", Icons.Default.Public),
     DOWNLOADS("下载中心", Icons.Default.Download),
     BOOKMARKS("书签", Icons.Default.Bookmarks),
     HISTORY("历史记录", Icons.Default.History),
     RSS("RSS 阅读器", Icons.Default.RssFeed),
     PASSWORD_VAULT("密码管理器", Icons.Default.Key),
-    MEDIA_SNIFFER("资源嗅探", Icons.Default.Radar),
-    WEB_DEBUG("网页调试", Icons.Default.Code),
-    QR_CODE("生成二维码", Icons.Default.QrCode),
-    GITHUB_ACCEL("GitHub 辅助访问", Icons.Default.Speed),
+    MEDIA_SNIFFER("资源嗅探", Icons.Default.Radar, needsPage = true),
+    WEB_DEBUG("网页调试", Icons.Default.Code, needsPage = true),
+    QR_CODE("生成二维码", Icons.Default.QrCode, needsPage = true),
+    GITHUB_ACCEL("GitHub 辅助访问", Icons.Default.Speed, needsPage = true),
     APP_LOGS("操作日志", Icons.Default.FactCheck),
     SETTINGS("设置", Icons.Default.Settings)
 }
@@ -259,34 +277,39 @@ fun CalmBrowserShell() {
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
     /** 打开漫画（自动加入书架，进度记忆） */
-    fun openComic(file: File, initialPage: Int = 0) {
-        readerScope.launch {
-            BookshelfStore.addBook(
-                context,
-                ShelfBook(
-                    path = file.absolutePath,
-                    name = file.name,
-                    type = BookshelfStore.TYPE_COMIC,
-                    lastPosition = initialPage
+    fun openComic(file: File, initialPage: Int = 0, addToShelf: Boolean = true) {
+        // addToShelf=false:从文件管理临时打开,只读不收藏(书架不留条目)
+        if (addToShelf) {
+            readerScope.launch {
+                BookshelfStore.addBook(
+                    context,
+                    ShelfBook(
+                        path = file.absolutePath,
+                        name = file.name,
+                        type = BookshelfStore.TYPE_COMIC,
+                        lastPosition = initialPage
+                    )
                 )
-            )
+            }
         }
         openedComic = file to initialPage
         activeSubModule = SubModule.NONE
     }
 
-    /** 打开小说（自动加入书架，进度记忆） */
-    fun openNovel(file: File, initialChapter: Int = 0) {
-        readerScope.launch {
-            BookshelfStore.addBook(
-                context,
-                ShelfBook(
-                    path = file.absolutePath,
-                    name = file.name,
-                    type = BookshelfStore.TYPE_NOVEL,
-                    lastChapter = initialChapter
+    /** 打开小说（默认加入书架；addToShelf=false 时仅临时阅读） */
+    fun openNovel(file: File, initialChapter: Int = 0, addToShelf: Boolean = true) {
+        if (addToShelf) {
+            readerScope.launch {
+                BookshelfStore.addBook(
+                    context,
+                    ShelfBook(
+                        path = file.absolutePath,
+                        name = file.name,
+                        type = BookshelfStore.TYPE_NOVEL,
+                        lastChapter = initialChapter
+                    )
                 )
-            )
+            }
         }
         openedNovel = file to initialChapter
         activeSubModule = SubModule.NONE
@@ -572,7 +595,7 @@ fun CalmBrowserShell() {
                                     )
                                     HorizontalDivider()
                                     SubModule.entries
-                                        .filter { it != SubModule.NONE }
+                                        .filter { it.needsPage }
                                         .forEach { module ->
                                             DropdownMenuItem(
                                                 text = { Text(module.title) },
@@ -608,14 +631,6 @@ fun CalmBrowserShell() {
                                         onClick = {
                                             showTopMenu = false
                                             showWebComic = true
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("AI 助手") },
-                                        leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
-                                        onClick = {
-                                            showTopMenu = false
-                                            showAiChat = true
                                         }
                                     )
                                     DropdownMenuItem(
@@ -750,7 +765,12 @@ fun CalmBrowserShell() {
                 activeSubModule == SubModule.DOWNLOADS -> DownloadCenterScreen(
                     onClose = { activeSubModule = SubModule.NONE },
                     onOpenNovel = { file, chapter -> openNovel(file, chapter) },
-                    onOpenComic = { file, page -> openComic(file, page) }
+                    onOpenComic = { file, page -> openComic(file, page) },
+                    // 文件管理里打开的文件只做临时阅读,不写入书架
+                    onOpenFile = { file, asComic ->
+                        if (asComic) openComic(file, 0, addToShelf = false)
+                        else openNovel(file, 0, addToShelf = false)
+                    }
                 )
                 activeSubModule == SubModule.BOOKMARKS -> BookmarkScreen(
                     onClose = { activeSubModule = SubModule.NONE },
@@ -939,8 +959,18 @@ fun CalmBrowserShell() {
                         )
                         Spacer(Modifier.height(4.dp))
 
+                        // AI 助手：纯对话，不依赖当前网页
+                        ListItem(
+                            headlineContent = { Text("AI 助手") },
+                            leadingContent = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
+                            modifier = Modifier.clickable {
+                                showBottomMoreSheet = false
+                                showAiChat = true
+                            }
+                        )
+
                         SubModule.entries
-                            .filter { it != SubModule.NONE }
+                            .filter { it != SubModule.NONE && !it.needsPage && it != SubModule.SETTINGS }
                             .forEach { module ->
                                 ListItem(
                                     headlineContent = { Text(module.title) },
@@ -979,7 +1009,14 @@ fun CalmBrowserShell() {
                     manager = manager,
                     onDismiss = { showSnifferSheet = false },
                     onPlay = {
-                        playingMedia = it
+                        if (it.type == "audio") {
+                            playingMedia = it
+                        } else {
+                            // 视频：一律小窗启动（可展开全屏）
+                            com.example.calm.media.FloatingVideo.embedUrl = null
+                            com.example.calm.media.FloatingVideo.url = it.url
+                            com.example.calm.media.FloatingVideo.title = it.title.ifBlank { "视频" }
+                        }
                         showSnifferSheet = false
                     }
                 )
@@ -1021,6 +1058,15 @@ fun CalmBrowserShell() {
                 )
             }
 
+            // 外部「用 Calm 打开」的普通网页 → 新标签加载
+            LaunchedEffect(ExternalWeb.pendingUrl) {
+                ExternalWeb.pendingUrl?.let { url ->
+                    manager.newTab(url)
+                    isHomePage = false
+                    ExternalWeb.pendingUrl = null
+                }
+            }
+
             // 在线播放嗅探到的视频/音频
             playingMedia?.let { media ->
                 CalmVideoPlayerScreen(
@@ -1030,13 +1076,30 @@ fun CalmBrowserShell() {
                 )
             }
 
-            // 外部「用 Calm 打开」的视频/音频
+            // 网页视频小窗（全局挂载：主页/浏览页均可弹出；展开转全屏）
+            com.example.calm.media.FloatingVideoOverlay(
+                onExpandFullscreen = { url, title ->
+                    com.example.calm.media.FloatingVideo.url = null
+                    playingMedia = com.example.calm.browser.SniffedResource(url, "video", title.ifBlank { "视频" })
+                }
+            )
+
+            // 外部「用 Calm 打开」的视频/音频：视频小窗，音频全屏
             ExternalPlay.url?.let { url ->
-                CalmVideoPlayerScreen(
-                    videoUrl = url,
-                    videoTitle = ExternalPlay.title ?: "外部播放",
-                    onBack = { ExternalPlay.url = null }
-                )
+                if (ExternalPlay.isAudio) {
+                    CalmVideoPlayerScreen(
+                        videoUrl = url,
+                        videoTitle = ExternalPlay.title ?: "外部播放",
+                        onBack = { ExternalPlay.url = null }
+                    )
+                } else {
+                    LaunchedEffect(url) {
+                        com.example.calm.media.FloatingVideo.embedUrl = null
+                        com.example.calm.media.FloatingVideo.url = url
+                        com.example.calm.media.FloatingVideo.title = ExternalPlay.title ?: "外部播放"
+                        ExternalPlay.url = null
+                    }
+                }
             }
 
             // 漫画阅读器（书架/文件管理打开，进度回写书架）
