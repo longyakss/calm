@@ -34,8 +34,8 @@ private const val READER_EXTRACT_JS =
         "var title=(doc.querySelector('h1')||{}).textContent||document.title||'';" +
         "var container=doc.querySelector('article')||doc.querySelector('[class*=\"content\"]')||doc.querySelector('[id*=\"content\"]')||doc.body;" +
         "var paras=[];" +
-        "container.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,blockquote').forEach(function(n){" +
-        "var t=(n.textContent||'').trim();" +
+        "container.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,blockquote,img').forEach(function(n){" +
+        "if(n.tagName.toLowerCase()==='img'){var s=n.currentSrc||n.src||n.getAttribute('data-src')||'';if(s&&s.indexOf('data:')!==0&&s.length>10)paras.push('{{img:'+s+'}}');return;}var t=(n.textContent||'').trim();" +
         "if(t&&t.length>1)paras.push(t);" +
         "});" +
         "if(paras.length===0&&container.textContent){paras=container.textContent.split('\\n').map(function(s){return s.trim();}).filter(function(s){return s;});}" +
@@ -49,6 +49,8 @@ private const val READER_EXTRACT_JS =
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun WebReaderModeSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
+    // 返回键：退出阅读模式回到当前网页（不拦截到浏览器主页）
+    androidx.activity.compose.BackHandler { onDismiss() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val tab = manager.currentTab()
@@ -167,7 +169,7 @@ fun WebReaderModeSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
         if (showAiSummary) {
             com.example.calm.plugins.ai.AiSummaryDialog(
                 title = articleTitle.ifBlank { "当前网页" },
-                paragraphs = paragraphs,
+                paragraphs = paragraphs.filter { !it.startsWith("{{img:") },
                 onDismiss = { showAiSummary = false }
             )
         }
