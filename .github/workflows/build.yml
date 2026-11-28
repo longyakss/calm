@@ -25,6 +25,10 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      # Windows 提交的仓库 git 不记录 +x，Linux runner 上 gradlew 会 Permission denied
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest --no-daemon
 
@@ -51,6 +55,9 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
 
       # 有 CALM_KEYSTORE_BASE64 就还原签名文件；没有则打未签名包（便于 fork 的 PR 也能构建）
       # 注意：secrets 不能写在 if: 条件里，只能在 step 内用 env 判断
