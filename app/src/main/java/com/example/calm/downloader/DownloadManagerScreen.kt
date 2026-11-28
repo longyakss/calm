@@ -47,7 +47,11 @@ import java.io.File
 fun DownloadCenterScreen(
     onClose: () -> Unit,
     onOpenNovel: (java.io.File, Int) -> Unit = { _, _ -> },
-    onOpenComic: (java.io.File, Int) -> Unit = { _, _ -> }
+    onOpenComic: (java.io.File, Int) -> Unit = { _, _ -> },
+    /** 文件管理标签页打开文件：asComic=true 用于长按压缩包进漫画模式；默认不入书架 */
+    onOpenFile: (java.io.File, Boolean) -> Unit = { f, asComic ->
+        if (asComic) onOpenComic(f, 0) else onOpenNovel(f, 0)
+    }
 ) {
     val context = LocalContext.current
     LaunchedEffect(Unit) {
@@ -88,6 +92,8 @@ fun DownloadCenterScreen(
     var selected by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var showBatchDelete by remember { mutableStateOf(false) }
     var batchDeleteFiles by remember { mutableStateOf(true) }
+    var deleteConfirm by remember { mutableStateOf<DownloadEntity?>(null) }
+    var deleteConfirmFiles by remember { mutableStateOf(true) }
 
     Column(
         modifier = Modifier
@@ -134,8 +140,8 @@ fun DownloadCenterScreen(
         when (mainTab) {
             2 -> FileManagerScreen(
                 onClose = {},
-                onOpenNovel = { f -> onOpenNovel(f, 0) },
-                onOpenComic = { f -> onOpenComic(f, 0) },
+                onOpenNovel = { f -> onOpenFile(f, false) },
+                onOpenComic = { f -> onOpenFile(f, true) },
                 embedded = true
             )
             3 -> BookshelfScreen(
@@ -243,7 +249,7 @@ fun DownloadCenterScreen(
                                     ext in com.example.calm.files.ArchiveHelper.imageExtensions ->
                                         showImagePreview = java.io.File(task.localPath)
                                     ext == "pdf" -> onOpenComic(java.io.File(task.localPath), 0)
-                                    ext in setOf("txt", "epub", "umd", "jar", "mobi", "azw3", "md") ->
+                                    ext in setOf("txt", "epub", "umd", "jar", "mobi", "azw3", "md", "docx", "pptx") ->
                                         onOpenNovel(java.io.File(task.localPath), 0)
                                     ext in setOf("zip", "cbz") -> showArchivePreview = java.io.File(task.localPath)
                                     ext == "apk" -> openFileWithSystem(context, java.io.File(task.localPath), task.fileName)
@@ -256,7 +262,7 @@ fun DownloadCenterScreen(
                             },
                             onPause = { DownloadManager.pauseDownload(task.id) },
                             onResume = { DownloadManager.resumeDownload(task.id) },
-                            onDelete = { DownloadManager.deleteDownload(task.id, true) }
+                            onDelete = { deleteConfirm = task }
                         )
                     }
                 }
@@ -327,6 +333,20 @@ fun DownloadCenterScreen(
     // 后台保活状态面板
     if (showKeepAlive) {
         KeepAliveStatusSheet(onDismiss = { showKeepAlive = false })
+    }
+
+    // 单个任务删除确认（勾选是否删除本地文件）
+    deleteConfirm?.let { task ->
+        BatchDeleteDialog(
+            count = 1,
+            deleteFiles = deleteConfirmFiles,
+            onDeleteFilesChange = { deleteConfirmFiles = it },
+            onConfirm = {
+                DownloadManager.deleteDownload(task.id, deleteConfirmFiles)
+                deleteConfirm = null
+            },
+            onDismiss = { deleteConfirm = null }
+        )
     }
 
     // 批量删除确认

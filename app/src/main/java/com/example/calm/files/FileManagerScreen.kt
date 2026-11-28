@@ -42,6 +42,11 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.HorizontalDivider
 
 private enum class SortMode(val label: String) { NAME("按名称"), TIME("按时间"), SIZE("按大小") }
 private enum class PasteMode { COPY, MOVE }
@@ -90,6 +95,9 @@ fun FileManagerScreen(
     var imagePreview by remember { mutableStateOf<Pair<List<File>, Int>?>(null) }
     var videoPlay by remember { mutableStateOf<File?>(null) }
     var pdfView by remember { mutableStateOf<File?>(null) }
+    // 长按操作菜单目标 / 属性对话框目标
+    var actionTarget by remember { mutableStateOf<File?>(null) }
+    var propertyFile by remember { mutableStateOf<File?>(null) }
 
     fun selectedFiles(): List<File> = selected.mapNotNull { path -> entries.firstOrNull { it.absolutePath == path } ?: File(path) }
 
@@ -99,6 +107,9 @@ fun FileManagerScreen(
         when {
             file.isDirectory -> currentDir = file // 打开文件夹就是进入文件夹浏览
             file.extension.lowercase() == "pdf" -> pdfView = file // PDF → 内置 PdfRenderer 查看器
+            // 小说格式优先于压缩包判断:epub/jar 同时是 zip 容器,
+            // 若先走压缩包分支会打开"免解压预览"而不是阅读器
+            file.extension.lowercase() in com.example.calm.reader.novel.BookParser.novelExtensions -> onOpenNovel(file)
             ArchiveHelper.isArchive(file) -> {
                 // 单击压缩包一律免解压预览（漫画模式请长按压缩包）
                 busy = true
@@ -110,7 +121,6 @@ fun FileManagerScreen(
                     archiveBrowse = file
                 }
             }
-            file.extension.lowercase() in com.example.calm.reader.novel.BookParser.novelExtensions -> onOpenNovel(file)
             file.extension.lowercase() in ArchiveHelper.videoExtensions ||
                 file.extension.lowercase() in ArchiveHelper.audioExtensions -> videoPlay = file
             file.extension.lowercase() in ArchiveHelper.imageExtensions -> {
@@ -283,7 +293,7 @@ fun FileManagerScreen(
                                     file = file,
                                     isSelected = false,
                                     onClick = { dispatch(file) },
-                                    onLongClick = { }
+                                    onLongClick = { actionTarget = file }
                                 )
                             }
                         }
@@ -535,14 +545,8 @@ fun FileManagerScreen(
                                 }
                             },
                             onLongClick = {
-                                // 长按压缩包（zip/cbz/epub）以漫画模式打开；其余条目进入多选
-                                val ext = file.extension.lowercase()
-                                if (!file.isDirectory && ext in setOf("zip", "cbz", "epub")) {
-                                    onOpenComic(file)
-                                } else {
-                                    val path = file.absolutePath
-                                    selected = if (path in selected) selected - path else selected + path
-                                }
+                                // 长按弹出操作菜单（打开方式 / 复制 / 移动 / 重命名 / 多选 / 删除 / 压缩 / 属性 / 分享）
+                                if (selected.isEmpty()) actionTarget = file
                             }
                         )
                     }
@@ -616,6 +620,118 @@ fun FileManagerScreen(
             dismissButton = {
                 TextButton(onClick = { confirmDelete = null }) { Text("取消") }
             }
+        )
+    }
+
+    // ================= 长按操作菜单 =================
+    // 打开方式 / 复制 / 移动 / 重命名 / 多选 / 删除 / 压缩 / 属性 / 分享
+    // （「以漫画模式打开」归入「打开方式」子菜单，不再单独长按触发）
+    actionTarget?.let { target ->
+        FileActionSheet(
+            file = target,
+            canComic = !target.isDirectory &&
+                target.extension.lowercase() in setOf("zip", "cbz", "epub", "jar"),
+            onDismiss = { actionTarget = null },
+            onOpenAsComic = {
+                actionTarget = null
+                onOpenComic(target)
+            },
+            onDefaultOpen = { f ->
+                actionTarget = null
+                dispatch(f)
+            },
+            onCopy = {
+                actionTarget = null
+                clipboard = ClipboardState(PasteMode.COPY, listOf(target))
+                toast("已复制 1 项，到目标目录「更多 → 粘贴」")
+            },
+            onMove = {
+                actionTarget = null
+                clipboard = ClipboardState(PasteMode.MOVE, listOf(target))
+                toast("已剪切 1 项，到目标目录「更多 → 粘贴」")
+            },
+            onRename = {
+                actionTarget = null
+                inputAction = InputAction("重命名", target.name) { name ->
+                    val trimmed = name.trim()
+                    if (trimmed.isNotEmpty() && trimmed != target.name) {
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) {
+                                target.renameTo(File(target.parentFile, trimmed))
+                            }
+                            if (ok) { refreshTick++; toast("已重命名") }
+                            else toast("重命名失败（重名或无权限）")
+                        }
+                    }
+                }
+            },
+            onMultiSelect = {
+                actionTarget = null
+                selected = setOf(target.absolutePath)
+            },
+            onDelete = {
+                actionTarget = null
+                confirmDelete = listOf(target)
+            },
+            onCompress = {
+                actionTarget = null
+                busy = true
+                scope.launch {
+                    val base = target.nameWithoutExtension.ifBlank { target.name }
+                    val dest = withContext(Dispatchers.IO) { uniqueChild(currentDir, "$base.zip") }
+                    val ok = withContext(Dispatchers.IO) { ArchiveHelper.zipFiles(listOf(target), dest) }
+                    busy = false
+                    if (ok) { toast("已压缩为 ${dest.name}"); refreshTick++ }
+                    else toast("压缩失败")
+                }
+            },
+            onProperties = {
+                actionTarget = null
+                propertyFile = target
+            },
+            onShare = {
+                actionTarget = null
+                shareFile(context, target, ::toast)
+            }
+        )
+    }
+
+    // 属性对话框（目录大小需遍历，放后台算）
+    propertyFile?.let { f ->
+        var props by remember(f) { mutableStateOf<FileProps?>(null) }
+        LaunchedEffect(f) {
+            props = withContext(Dispatchers.IO) {
+                FileProps(
+                    name = f.name,
+                    path = f.absolutePath,
+                    isDir = f.isDirectory,
+                    size = if (f.isDirectory) dirSize(f) else f.length(),
+                    fileCount = if (f.isDirectory) f.walkTopDown().count { it.isFile } else 1,
+                    lastModified = f.lastModified(),
+                    mime = if (f.isDirectory) "文件夹" else mimeOf(f.name)
+                )
+            }
+        }
+        val df = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+        AlertDialog(
+            onDismissRequest = { propertyFile = null },
+            title = { Text("属性") },
+            text = {
+                val p = props
+                if (p == null) {
+                    Text("正在计算…")
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        propRow("名称", p.name)
+                        propRow("位置", p.path.substringBeforeLast('/'))
+                        propRow("类型", p.mime)
+                        propRow("大小", formatBytes(p.size))
+                        if (p.isDir) propRow("包含", "${p.fileCount} 个文件")
+                        propRow("修改时间", df.format(Date(p.lastModified)))
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { propertyFile = null }) { Text("关闭") } }
         )
     }
 
@@ -1183,8 +1299,10 @@ private fun iconFor(file: File): Pair<ImageVector, Color> {
             ext in ArchiveHelper.imageExtensions -> Icons.Default.Image to Color(0xFF43A047)
             ext in ArchiveHelper.videoExtensions -> Icons.Default.Movie to Color(0xFF8E24AA)
             ext in ArchiveHelper.audioExtensions -> Icons.Default.Headphones to Color(0xFF1E88E5)
+            // 电子书(含 epub/jar 这类 zip 容器)先判书,再判压缩包,图标才不会显示成压缩包
+            ext in com.example.calm.reader.novel.BookParser.novelExtensions ->
+                Icons.Default.MenuBook to Color(0xFF6D4C41)
             ArchiveHelper.isArchive(file) -> Icons.Default.FolderZip to Color(0xFFF4511E)
-            ext in ArchiveHelper.novelExtensions -> Icons.Default.MenuBook to Color(0xFF6D4C41)
             else -> Icons.Default.Description to Color(0xFF78909C)
         }
     }
@@ -1238,4 +1356,187 @@ private fun formatBytes(bytes: Long): String {
         index++
     }
     return if (index == 0) "$bytes B" else String.format("%.1f %s", value, units[index])
+}
+
+// ================= 长按操作菜单 =================
+
+/** 属性数据（目录大小遍历结果） */
+private data class FileProps(
+    val name: String,
+    val path: String,
+    val isDir: Boolean,
+    val size: Long,
+    val fileCount: Int,
+    val lastModified: Long,
+    val mime: String
+)
+
+/** 属性对话框里的一行 */
+@Composable
+private fun propRow(label: String, value: String) {
+    Row {
+        Text("$label：", fontSize = 13.sp, color = MaterialTheme.colorScheme.outline)
+        Text(value, fontSize = 13.sp, modifier = Modifier.weight(1f))
+    }
+}
+
+/** 目录递归统计大小（BFS 目录跳过符号链接，避免死循环） */
+private fun dirSize(dir: File): Long {
+    var total = 0L
+    dir.walkTopDown().onFail { _, _ -> }.forEach { f ->
+        if (f.isFile) total += runCatching { f.length() }.getOrDefault(0L)
+    }
+    return total
+}
+
+/** 按扩展名给出人类可读类型名 */
+private fun mimeOf(name: String): String {
+    val ext = name.substringAfterLast('.', "").lowercase()
+    return when (ext) {
+        "epub" -> "EPUB 电子书"
+        "txt" -> "纯文本"
+        "mobi", "azw3" -> "Kindle 电子书"
+        "umd" -> "UMD 电子书"
+        "docx" -> "Word 文档"
+        "pptx" -> "PowerPoint 文档"
+        "pdf" -> "PDF 文档"
+        "jpg", "jpeg", "png", "webp", "gif", "bmp" -> "图片"
+        "mp4", "mkv", "webm", "avi", "mov", "ts" -> "视频"
+        "mp3", "m4a", "wav", "ogg", "flac", "aac" -> "音频"
+        "zip", "cbz" -> "ZIP 压缩包"
+        "rar", "7z", "tar", "gz" -> "压缩包"
+        "apk" -> "安卓安装包"
+        "" -> "文件"
+        else -> "${ext.uppercase()} 文件"
+    }
+}
+
+/** 系统分享：单文件用 FileProvider，多文件/文件夹暂不支持 */
+private fun shareFile(context: android.content.Context, file: File, toast: (String) -> Unit) {
+    if (file.isDirectory) {
+        toast("暂不支持分享文件夹（可先压缩）")
+        return
+    }
+    runCatching {
+        val uri = androidx.core.content.FileProvider.getUriForFile(
+            context, context.packageName + ".fileprovider", file
+        )
+        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "*/*"
+            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(android.content.Intent.createChooser(intent, "分享 ${file.name}"))
+    }.onFailure { toast("分享失败：${it.message ?: "无可用应用"}") }
+}
+
+/**
+ * 长按操作菜单（ModalBottomSheet）：
+ * 打开方式（含以漫画模式打开）/ 复制 / 移动 / 重命名 / 多选 / 删除 / 压缩 / 属性 / 分享
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun FileActionSheet(
+    file: File,
+    canComic: Boolean,
+    onDismiss: () -> Unit,
+    onOpenAsComic: () -> Unit,
+    onDefaultOpen: (File) -> Unit,
+    onCopy: () -> Unit,
+    onMove: () -> Unit,
+    onRename: () -> Unit,
+    onMultiSelect: () -> Unit,
+    onDelete: () -> Unit,
+    onCompress: () -> Unit,
+    onProperties: () -> Unit,
+    onShare: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var showOpenAs by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(modifier = Modifier.padding(bottom = 16.dp)) {
+            // 标题：图标 + 文件名 + 大小/类型
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+            ) {
+                val (icon, tint) = iconFor(file)
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(28.dp))
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(file.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (file.isDirectory) "文件夹"
+                        else "${formatBytes(file.length())} · ${mimeOf(file.name)}",
+                        fontSize = 11.sp, color = MaterialTheme.colorScheme.outline
+                    )
+                }
+            }
+            HorizontalDivider()
+
+            val itemModifier = Modifier.fillMaxWidth()
+            // 打开方式（子菜单）
+            ListItem(
+                headlineContent = { Text("打开方式") },
+                leadingContent = { Icon(Icons.Default.OpenInNew, contentDescription = null) },
+                trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
+                modifier = itemModifier.clickable { showOpenAs = !showOpenAs }
+            )
+            if (showOpenAs) {
+                // 方式列表：label → 动作（null 表示走默认打开 = dispatch）
+                val openRows = ArrayList<Pair<String, (() -> Unit)?>>()
+                if (file.isDirectory) {
+                    openRows.add("进入文件夹" to null)
+                } else {
+                    val ext = file.extension.lowercase()
+                    val isNovel = ext in com.example.calm.reader.novel.BookParser.novelExtensions
+                    val isArchive = ArchiveHelper.isArchive(file)
+                    val isVideo = ext in ArchiveHelper.videoExtensions
+                    val isAudio = ext in ArchiveHelper.audioExtensions
+                    val isImage = ext in ArchiveHelper.imageExtensions
+                    if (isNovel) openRows.add("用阅读器打开" to null)
+                    if (isVideo || isAudio) openRows.add("用播放器打开" to null)
+                    if (isImage) openRows.add("用图片查看器打开" to null)
+                    if (isArchive) openRows.add("免解压预览" to null)
+                }
+                if (canComic) openRows.add("以漫画模式打开" to onOpenAsComic)
+                if (openRows.isEmpty()) openRows.add("暂无可用方式" to null)
+                openRows.forEach { (label, action) ->
+                    ListItem(
+                        headlineContent = { Text("  $label", fontSize = 14.sp) },
+                        modifier = Modifier.padding(start = 24.dp).clickable {
+                            if (action != null) action()
+                            else {
+                                onDismiss()
+                                onDefaultOpen(file)
+                            }
+                        }
+                    )
+                }
+            }
+
+            val items = listOf(
+                Triple("复制", Icons.Default.ContentCopy, onCopy),
+                Triple("移动", Icons.Default.DriveFileMove, onMove),
+                Triple("重命名", Icons.Default.DriveFileRenameOutline, onRename),
+                Triple("多选", Icons.Default.Checklist, onMultiSelect),
+                Triple("删除", Icons.Default.Delete, onDelete),
+                Triple("压缩为 ZIP", Icons.Default.Archive, onCompress),
+                Triple("属性", Icons.Default.Info, onProperties),
+                Triple("分享", Icons.Default.Share, onShare)
+            )
+            items.forEach { (label, icon, action) ->
+                ListItem(
+                    headlineContent = { Text(label) },
+                    leadingContent = { Icon(icon, contentDescription = null) },
+                    colors = if (label == "删除") ListItemDefaults.colors(
+                        headlineColor = MaterialTheme.colorScheme.error,
+                        leadingIconColor = MaterialTheme.colorScheme.error
+                    ) else ListItemDefaults.colors(),
+                    modifier = itemModifier.clickable { action() }
+                )
+            }
+        }
+    }
 }
