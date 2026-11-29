@@ -7,6 +7,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.widget.Toast
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -144,6 +146,11 @@ fun NovelReaderScreen(
     var listening by remember { mutableStateOf(false) }
     var currentHighlight by remember { mutableIntStateOf(-1) }
     var lastAutoAdvanced by remember { mutableIntStateOf(-1) }
+    // 功能清单 #12：段内进度 + 书签/划线
+    val readerListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val marks by ReaderMarks.marksFlow(context, book.absolutePath)
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    var showMarks by remember { mutableStateOf(false) }
 
     fun chapterTitle(index: Int): String = fullChapters?.getOrNull(index)?.title
         ?: txtIndex?.chapters?.getOrNull(index)?.title
@@ -262,7 +269,18 @@ fun NovelReaderScreen(
                     style = style,
                     currentHighlight = if (listening) currentHighlight else -1,
                     autoScrollOnHighlight = listening,
-                    resetScrollKey = currentChapter
+                    resetScrollKey = currentChapter,
+                    listState = readerListState,
+                    markedParagraphs = marks.filter { it.chapter == currentChapter }.map { it.para }.toSet(),
+                    onMark = { paraIdx, text ->
+                        scope.launch {
+                            ReaderMarks.addMark(
+                                context, book.absolutePath,
+                                ReaderMark("bookmark", currentChapter, paraIdx, text.take(40), System.currentTimeMillis())
+                            )
+                            Toast.makeText(context, "书签已添加", Toast.LENGTH_SHORT).show()
+                        }
+                    }
                 )
             }
         }
@@ -288,6 +306,9 @@ fun NovelReaderScreen(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            IconButton(onClick = { showMarks = true }) {
+                Icon(CalmIcons.Checklist, contentDescription = "书签列表", tint = Color(style.skin.textColor))
+            }
             IconButton(onClick = { showToc = true }) {
                 Icon(Icons.AutoMirrored.Filled.List, contentDescription = "目录", tint = Color(style.skin.textColor))
             }
@@ -297,6 +318,26 @@ fun NovelReaderScreen(
         }
 
         // 底部浮动操作栏
+// 段内进度条（功能清单 #12：拖动定位段落；跟随滚动实时更新）
+        if (chapterParagraphs.size > 3) {
+            val paraIdx = readerListState.firstVisibleItemIndex.coerceIn(0, chapterParagraphs.size - 1)
+            var dragging by remember { mutableStateOf<Float?>(null) }
+            Slider(
+                value = dragging ?: paraIdx.toFloat(),
+                onValueChange = { dragging = it },
+                onValueChangeFinished = {
+                    dragging?.let { v ->
+                        scope.launch { readerListState.scrollToItem(v.toInt().coerceIn(0, chapterParagraphs.size - 1)) }
+                    }
+                    dragging = null
+                },
+                valueRange = 0f..(chapterParagraphs.size - 1).coerceAtLeast(1).toFloat(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 52.dp, start = 24.dp, end = 24.dp)
+                    .height(22.dp)
+            )
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -321,6 +362,19 @@ fun NovelReaderScreen(
                     tint = if (listening) MaterialTheme.colorScheme.primary else Color(style.skin.textColor)
                 )
             }
+            IconButton(onClick = {
+                scope.launch {
+                    val para = readerListState.firstVisibleItemIndex
+                    val text = chapterParagraphs.getOrNull(para)?.take(40) ?: chapterTitle(currentChapter)
+                    ReaderMarks.addMark(
+                        context, book.absolutePath,
+                        ReaderMark("bookmark", currentChapter, para, text, System.currentTimeMillis())
+                    )
+                    Toast.makeText(context, "书签已添加", Toast.LENGTH_SHORT).show()
+                }
+            }) {
+                Icon(CalmIcons.Bookmarks, contentDescription = "添加书签", tint = Color(style.skin.textColor), modifier = Modifier.size(20.dp))
+            }
             Text(
                 text = "${currentChapter + 1}/$chapterCount",
                 color = Color(style.skin.textColor),
@@ -338,6 +392,67 @@ fun NovelReaderScreen(
             }
             IconButton(onClick = { showTtsPanel = true }) {
                 Icon(Icons.Default.MoreVert, contentDescription = "听书设置", tint = Color(style.skin.textColor))
+            }
+        }
+
+        // 书签/划线列表（功能清单 #12：点击跳转、删除）
+        if (showMarks) {
+            ModalBottomSheet(onDismissRequest = { showMarks = false }) {
+                Column(modifier = Modifier.heightIn(max = 520.dp)) {
+                    Text(
+                        text = "书签与划线（${marks.size}）",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                    if (marks.isEmpty()) {
+                        Text(
+                            "暂无书签。长按正文段落可加书签，底部栏书签按钮标记当前段落。",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.padding(24.dp)
+                        )
+                    } else {
+                        LazyColumn {
+                            items(marks.size) { idx ->
+                                val m = marks[idx]
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            currentChapter = m.chapter
+                                            showMarks = false
+                                            scope.launch {
+                                                kotlinx.coroutines.delay(400)
+                                                readerListState.scrollToItem(m.para.coerceAtLeast(0))
+                                            }
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        if (m.type == "note") "划" else "书",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(end = 10.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(m.label, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            chapterTitle(m.chapter) + " · 第${m.para + 1}段",
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.outline
+                                        )
+                                    }
+                                    TextButton(onClick = {
+                                        scope.launch { ReaderMarks.removeMark(context, book.absolutePath, m) }
+                                    }) { Text("删除", fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 

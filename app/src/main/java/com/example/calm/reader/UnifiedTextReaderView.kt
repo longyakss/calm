@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,10 +63,15 @@ fun UnifiedTextReaderView(
     modifier: Modifier = Modifier,
     currentHighlight: Int = -1,
     autoScrollOnHighlight: Boolean = false,
-    resetScrollKey: Any? = null
+    resetScrollKey: Any? = null,
+    listState: LazyListState? = null,
+    markedParagraphs: Set<Int> = emptySet(),
+    onMark: ((paraIndex: Int, text: String) -> Unit)? = null
 ) {
     val typeface = rememberReaderTypeface(style.customFontPath)
-    val listState = rememberLazyListState()
+    // 外部可传入共享 listState（进度条/书签定位用），未传则内部自持
+    val internalListState = rememberLazyListState()
+    val listState = listState ?: internalListState
 
     // 听书高亮自动滚动跟随
     LaunchedEffect(currentHighlight, autoScrollOnHighlight, paragraphs.size) {
@@ -78,6 +84,7 @@ fun UnifiedTextReaderView(
     val readerContext = LocalContext.current
     val readerScope = rememberCoroutineScope()
     var barPara by remember { mutableStateOf<String?>(null) }
+    var barParaIdx by remember { mutableStateOf(-1) }
     var aiDialogText by remember { mutableStateOf<String?>(null) }
     var aiDialogMode by remember { mutableStateOf("ai") }
 
@@ -123,13 +130,13 @@ fun UnifiedTextReaderView(
                             .fillMaxWidth()
                             .combinedClickable(
                                 onClick = {},
-                                onLongClick = { barPara = para }
+                                onLongClick = { barPara = para; barParaIdx = index }
                             )
                             .background(
-                                color = if (highlighted) {
-                                    Color(style.skin.textColor).copy(alpha = 0.12f)
-                                } else {
-                                    Color.Transparent
+                                color = when {
+                                    highlighted -> Color(style.skin.textColor).copy(alpha = 0.12f)
+                                    index in markedParagraphs -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                    else -> Color.Transparent
                                 },
                                 shape = RoundedCornerShape(6.dp)
                             )
@@ -162,6 +169,12 @@ fun UnifiedTextReaderView(
                     Toast.makeText(readerContext, "已复制", Toast.LENGTH_SHORT).show()
                     barPara = null
                 }) { Text("复制", color = Color.White, fontSize = 13.sp) }
+                if (onMark != null && barParaIdx >= 0) {
+                    TextButton(onClick = {
+                        onMark(barParaIdx, paraText)
+                        barPara = null
+                    }) { Text("书签", color = Color.White, fontSize = 13.sp) }
+                }
                 TextButton(onClick = { barPara = null }) {
                     Text("关闭", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
                 }
