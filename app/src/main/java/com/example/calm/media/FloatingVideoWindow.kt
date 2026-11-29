@@ -56,6 +56,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.TextButton
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.ui.graphics.Brush
+import android.widget.Toast
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 
 /**
  * 网页视频小窗状态（全局）：JS 钩子捕获到网页视频点击后填充，覆盖层自动浮现。
@@ -110,6 +125,14 @@ fun FloatingVideoOverlay(
     val activity = context as? android.app.Activity
     // 播放失败信息（小窗内可见，title to detail）
     var lastError by remember(url) { mutableStateOf<Pair<String, String>?>(null) }
+    var positionMs by remember { mutableLongStateOf(0L) }
+    var durationMs by remember { mutableLongStateOf(0L) }
+    var bufferedMs by remember { mutableLongStateOf(0L) }
+    var isPlayingNow by remember { mutableStateOf(true) }
+    var speed by remember { mutableFloatStateOf(1.0f) }
+    var showSpeedMenu by remember { mutableStateOf(false) }
+    // 解码模式：本轮只做展示（软解未接入，见 ARCHITECTURE §8.3.1）
+    var decoderLabel by remember { mutableStateOf("系统解码") }
 
     // 独立播放器实例：url 变化即重建，关闭即释放
     // embed 模式（YouTube 官方播放器）不需要 ExoPlayer，避免拿页面 URL 当媒体解析
@@ -131,6 +154,20 @@ fun FloatingVideoOverlay(
                 }
                 override fun onPlaybackStateChanged(state: Int) {
                     android.util.Log.i("CalmVid", "floating state=$state")
+                    durationMs = duration.coerceAtLeast(0L)
+                    isPlayingNow = isPlaying
+                }
+
+                override fun onIsPlayingChanged(playing: Boolean) {
+                    isPlayingNow = playing
+                }
+
+                override fun onPositionDiscontinuity(
+                    oldPosition: androidx.media3.common.Player.PositionInfo,
+                    newPosition: androidx.media3.common.Player.PositionInfo,
+                    reason: Int
+                ) {
+                    positionMs = newPosition.positionMs.coerceAtLeast(0L)
                 }
             })
             setMediaItem(MediaItem.fromUri(url))
@@ -166,6 +203,28 @@ fun FloatingVideoOverlay(
     var seekHint by remember { mutableStateOf<String?>(null) }
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     var controlsVisible by remember { mutableStateOf(false) }
+    // 自定义控制条状态（参考图样式：进度/时长/倍速/解码模式）
+
+    // 播放中每 500ms 刷新进度（Player listener 只在跳转时触发）
+    LaunchedEffect(player, isPlayingNow) {
+        while (true) {
+            val p = player ?: break
+            runCatching {
+                positionMs = p.currentPosition.coerceAtLeast(0L)
+                durationMs = p.duration.coerceAtLeast(0L)
+                bufferedMs = p.bufferedPosition.coerceAtLeast(0L)
+            }
+            kotlinx.coroutines.delay(500)
+        }
+    }
+    // 控制条 3 秒无操作自动隐藏
+    LaunchedEffect(controlsVisible) {
+        if (controlsVisible) {
+            kotlinx.coroutines.delay(3000)
+            controlsVisible = false
+            showSpeedMenu = false
+        }
+    }
 
     fun clampX(x: Float): Float = x.coerceIn(-(screenW - windowW - 10 * density), 0f)
     fun clampY(y: Float): Float = y.coerceIn(0f, (screenH - windowH - 60 * density).coerceAtLeast(0f))
@@ -233,10 +292,8 @@ fun FloatingVideoOverlay(
                         factory = { ctx ->
                             PlayerView(ctx).apply {
                                 this.player = player
-                                useController = true
-                                // 控制条由手势层的单击接管（禁用自动弹出）
-                                controllerAutoShow = false
-                                hideController()
+                                // 完全自定义控制条（参考图样式），关闭内置控制
+                                useController = false
                                 playerViewRef = this
                             }
                         },
@@ -287,12 +344,7 @@ fun FloatingVideoOverlay(
                             .fillMaxSize()
                             .pointerInput(Unit) {
                                 detectTapGestures(
-                                    onTap = { _ ->
-                                        controlsVisible = !controlsVisible
-                                        playerViewRef?.let { pv ->
-                                            if (controlsVisible) pv.showController() else pv.hideController()
-                                        }
-                                    },
+                                    onTap = { _ -> controlsVisible = !controlsVisible },
                                     onDoubleTap = { pos ->
                                         val w = size.width
                                         when {
@@ -333,6 +385,137 @@ fun FloatingVideoOverlay(
                                 }
                             }
                     )
+                    // ================= 自定义控制条（参考图样式） =================
+                    // 用 androidx.compose.animation.AnimatedVisibility 显式调用，避免被 ColumnScope 重载劫持
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = controlsVisible,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            // 顶部渐变：投屏 / 解码模式 / 倍速
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .fillMaxWidth()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent)
+                                        )
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            ) {
+                                Spacer(Modifier.weight(1f))
+                                // 投屏（暂未实现，置灰保留位）
+                                IconButton(
+                                    onClick = { Toast.makeText(context, "投屏功能开发中", Toast.LENGTH_SHORT).show() },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Cast, contentDescription = "投屏",
+                                        tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                // 解码模式（软解未接入，仅展示当前为系统解码）
+                                TextButton(
+                                    onClick = {
+                                        Toast.makeText(context, "当前使用系统硬解；本机不支持时会提示切换画质", Toast.LENGTH_SHORT).show()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(24.dp)
+                                ) {
+                                    Text(decoderLabel, color = Color.White, fontSize = 10.sp)
+                                }
+                                // 倍速菜单
+                                Box {
+                                    TextButton(
+                                        onClick = { showSpeedMenu = !showSpeedMenu },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                        modifier = Modifier.height(24.dp)
+                                    ) {
+                                        Text(speed.toString() + "×", color = Color.White, fontSize = 10.sp)
+                                    }
+                                    DropdownMenu(
+                                        expanded = showSpeedMenu,
+                                        onDismissRequest = { showSpeedMenu = false }
+                                    ) {
+                                        listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { sp ->
+                                            DropdownMenuItem(
+                                                text = { Text(sp.toString() + "×", fontSize = 13.sp) },
+                                                onClick = {
+                                                    speed = sp
+                                                    player?.setPlaybackSpeed(sp)
+                                                    showSpeedMenu = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 底部：暂停 / 进度时间 / 进度条 / 全屏
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))
+                                        )
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        val p = player
+                                        if (p != null) {
+                                            if (p.isPlaying) p.pause() else p.play()
+                                        }
+                                    },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        if (isPlayingNow) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        contentDescription = "播放/暂停",
+                                        tint = Color.White, modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Text(formatFloatingTime(positionMs), color = Color.White, fontSize = 10.sp)
+                                Slider(
+                                    value = if (durationMs > 0) positionMs.toFloat() / durationMs else 0f,
+                                    onValueChange = { v ->
+                                        val p = player
+                                        if (p != null && durationMs > 0) p.seekTo((v * durationMs).toLong())
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 4.dp)
+                                        .height(20.dp),
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = Color.White,
+                                        activeTrackColor = Color.White,
+                                        inactiveTrackColor = Color.White.copy(alpha = 0.35f)
+                                    )
+                                )
+                                Text(formatFloatingTime(durationMs), color = Color.White, fontSize = 10.sp)
+                                if (FloatingVideo.embedUrl == null) {
+                                    IconButton(
+                                        onClick = { onExpandFullscreen(url, FloatingVideo.title) },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Fullscreen, contentDescription = "全屏",
+                                            tint = Color.White, modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // 手势 HUD
                     hudBrightness?.let { b ->
                         Text(
@@ -424,4 +607,16 @@ fun FloatingVideoOverlay(
             }
         }
     }
+}
+
+
+/** 小窗时间格式：mm:ss（超过 1 小时用 h:mm:ss） */
+private fun formatFloatingTime(ms: Long): String {
+    if (ms <= 0L) return "00:00"
+    val total = ms / 1000
+    val sec = total % 60
+    val min = (total / 60) % 60
+    val hour = total / 3600
+    return if (hour > 0) String.format("%d:%02d:%02d", hour, min, sec)
+    else String.format("%02d:%02d", min, sec)
 }
