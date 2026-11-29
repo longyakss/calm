@@ -59,6 +59,9 @@ fun ResourceSnifferSheet(
     val scope = rememberCoroutineScope()
     var tabIndex by remember { mutableStateOf(0) }
     var renameTarget by remember { mutableStateOf<SniffedResource?>(null) }
+    // 批量选择：全选 + 下载所选（音/视频/文档 Tab）
+    var selectMode by remember { mutableStateOf(false) }
+    var selectedUrls by remember { mutableStateOf<Set<String>>(emptySet()) }
     var linkResources by remember { mutableStateOf<List<SniffedResource>>(emptyList()) }
     var linkScanning by remember { mutableStateOf(false) }
     var imageMeta by remember { mutableStateOf<Map<String, ImageMeta>>(emptyMap()) }
@@ -78,10 +81,23 @@ fun ResourceSnifferSheet(
         DownloadLinkScanner.DeepProbeState.start(tabId)
         deepProbeRunning = true
         toast("深度探测中：模拟点击下载按钮 / 扫描媒体直链…")
-        webView.evaluateJavascript(DownloadLinkScanner.DEEP_CLICK_JS, null)
-        // 探测窗口 12 秒后自动结束并汇总
+        var windowMs = 12_000L
+        webView.evaluateJavascript(DownloadLinkScanner.DEEP_CLICK_JS) { res ->
+            // JS 返回 {dl:点击数, audio:待探测音频数}：音频按 140ms/条 限速 load()，据此延长探测窗口
+            runCatching {
+                val json = org.json.JSONObject(
+                    org.json.JSONTokener(res.trimEnd()).nextValue().toString()
+                )
+                val audio = json.optInt("audio", 0)
+                if (audio > 0) {
+                    windowMs = (20_000L + audio * 140L).coerceAtMost(330_000L)
+                    toast("深度探测中：模拟点击下载按钮 / 探测 $audio 条音频…")
+                }
+            }.onFailure { android.util.Log.w("ResourceSniffer", "deep probe result parse: $res") }
+        }
+        // 探测窗口过后自动结束并汇总
         scope.launch {
-            kotlinx.coroutines.delay(12_000)
+            kotlinx.coroutines.delay(windowMs)
             val count = DownloadLinkScanner.DeepProbeState.finish(tabId)
             deepProbeRunning = false
             if (count != null) {
@@ -137,6 +153,19 @@ fun ResourceSnifferSheet(
             ?: resource.url.substringBefore('?').substringAfterLast('/').takeIf { it.contains('.') }
             ?: "download"
 
+    /** 批量入队：每条 URL 独立取 Cookie，文件名用默认规则 */
+    fun enqueueBatch(items: List<SniffedResource>) {
+        if (items.isEmpty()) { toast("未选择任何资源"); return }
+        for (r in items) {
+            val cookie = runCatching {
+                android.webkit.CookieManager.getInstance().getCookie(r.url)
+            }.getOrNull()
+            DownloadManager.enqueueDownload(r.url, defaultName(r), cookie = cookie)
+        }
+        toast("已加入下载队列 ${items.size} 项")
+        selectedUrls = emptySet()
+        selectMode = false
+    }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -342,6 +371,51 @@ fun ResourceSnifferSheet(
                 }
             }
 
+            // 音/视频/文档 Tab：批量选择操作条（全选 / 下载所选）
+            if (tabIndex in 0..3) {
+                val resCount = tab?.sniffed?.count {
+                    (tabIndex == 0 && it.type == "video") ||
+                        (tabIndex == 1 && it.type == "audio") ||
+                        (tabIndex == 2 && it.type == "image") ||
+                        (tabIndex == 3 && it.type == "doc")
+                } ?: 0
+                if (resCount > 0) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (!selectMode) {
+                            TextButton(onClick = {
+                                selectMode = true
+                                selectedUrls = emptySet()
+                            }) { Text("全选", fontSize = 12.sp) }
+                        } else {
+                            TextButton(onClick = { selectMode = false; selectedUrls = emptySet() }) {
+                                Text("退出选择", fontSize = 12.sp)
+                            }
+                            TextButton(onClick = {
+                                val all = tab?.sniffed?.filter {
+                                    (tabIndex == 0 && it.type == "video") ||
+                                        (tabIndex == 1 && it.type == "audio") ||
+                                        (tabIndex == 2 && it.type == "image") ||
+                                        (tabIndex == 3 && it.type == "doc")
+                                } ?: emptyList()
+                                selectedUrls = if (selectedUrls.size >= all.size) emptySet() else all.map { it.url }.toSet()
+                            }) {
+                                Text(if (selectedUrls.size >= resCount && resCount > 0) "取消全选" else "全选", fontSize = 12.sp)
+                            }
+                            TextButton(
+                                enabled = selectedUrls.isNotEmpty(),
+                                onClick = {
+                                    val items = tab?.sniffed?.filter { it.url in selectedUrls } ?: emptyList()
+                                    enqueueBatch(items)
+                                }
+                            ) { Text("下载所选(${selectedUrls.size})", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                }
+            }
+
             // 下载候选按类型分流：媒体类进各自 Tab，「链接」Tab 只留 link/doc 类候选
             val candidateResources = tab?.downloadCandidates?.map { candidateToResource(it) } ?: emptyList()
             // YouTube 解析卡片接管后，隐藏 SABR 分块流噪音条目（无清晰度/大小且不可直载）
@@ -430,9 +504,15 @@ fun ResourceSnifferSheet(
                                     onDownload = { renameTarget = resource }
                                 )
                             } else {
+                                val selectable = selectMode && tabIndex in 0..3
                                 ResourceItemRow(
                                     resource = resource,
                                     sizeText = mediaSize[resource.url] ?: "",
+                                    selected = if (selectable) resource.url in selectedUrls else null,
+                                    onToggle = if (selectable) { {
+                                        selectedUrls = if (resource.url in selectedUrls)
+                                            selectedUrls - resource.url else selectedUrls + resource.url
+                                    } } else null,
                                     onPlay = { onPlay(resource) },
                                     onDownload = { renameTarget = resource }
                                 )
@@ -739,11 +819,34 @@ private fun ResourceItemRow(
     resource: SniffedResource,
     sizeText: String,
     onPlay: () -> Unit,
-    onDownload: () -> Unit
+    onDownload: () -> Unit,
+    selected: Boolean? = null,
+    onToggle: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .let { m -> if (onToggle != null) m.clickable { onToggle() } else m }
+    ) {
         Column(modifier = Modifier.padding(12.dp)) {
+            // 选择模式：顶部勾选行
+            if (selected != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    androidx.compose.material3.Checkbox(
+                        checked = selected,
+                        onCheckedChange = { onToggle?.invoke() }
+                    )
+                    Text(
+                        if (selected) "已选" else "未选",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                }
+            }
             val ext = resource.url.substringBefore('?').substringAfterLast('.').lowercase()
             // 分辨率：URL quality/resolution 参数 → itag 映射 → 路径特征，三级解析
             val resolution = remember(resource.url) { sniffResolution(resource.url) }

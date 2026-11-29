@@ -117,12 +117,41 @@ object DownloadLinkScanner {
             "if(dlText(els[i])){els[i].click();clicked++;}" +
             "}" +
             // 2) <video>/<audio>：派发合成 play 事件——只触发 Calm 小窗钩子读直链，不真播放
-            "var media=doc.querySelectorAll('video,audio');" +
+            "var media=doc.querySelectorAll('video');" +
             "for(var j=0;j<media.length;j++){" +
             "try{media[j].dispatchEvent(new Event('play'));}catch(e){}" +
             "}" +
             "});" +
-            "return JSON.stringify({dl:clicked});" +
+            // 静音兜底：音频探测/误触播放时不出声
+            "try{var op=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){try{this.volume=0;this.muted=true;}catch(e){}return op.apply(this,arguments);};}catch(e){}" +
+            // 3) 音频探测：bilibili wiki(bikit) 等播放器把 mp3 放在 <audio src preload=none> 或 [data-src]，
+            //    只有真实网络请求才会被 shouldInterceptRequest 记录——audio.load() 触发元数据请求（不出声），
+            //    无 audio 子元素时对播放器 div 派发 click。分批限速，避免弱网下挤爆连接池
+            "var audioN=0;" +
+            "try{" +
+            "var jobs=[];" +
+            "eachDoc(function(doc){" +
+            "var as=doc.querySelectorAll('audio');" +
+            "for(var k=0;k<as.length;k++){var s=as[k].currentSrc||as[k].getAttribute('src')||'';if(s)jobs.push({t:'A',el:as[k],s:s});}" +
+            "var ds=doc.querySelectorAll('[data-src]');" +
+            "for(var k2=0;k2<ds.length;k2++){" +
+            "var s2=ds[k2].getAttribute('data-src')||'';" +
+            "if(/\\.(mp3|wav|ogg|m4a|aac|flac)(\\?|#|$)/i.test(s2)&&!ds[k2].querySelector('audio')){jobs.push({t:'D',el:ds[k2],s:s2});}" +
+            "}" +
+            "});" +
+            "var seen={};var uniq=[];" +
+            "for(var q=0;q<jobs.length;q++){if(!seen[jobs[q].s]){seen[jobs[q].s]=1;uniq.push(jobs[q]);}}" +
+            "audioN=uniq.length;" +
+            "var idx=0;" +
+            "var timer=setInterval(function(){" +
+            "for(var m=0;m<3&&idx<uniq.length;m++,idx++){" +
+            "var it=uniq[idx];" +
+            "try{if(it.t==='A'){it.el.volume=0;it.el.muted=true;it.el.load();}else{it.el.click();}}catch(e){}" +
+            "}" +
+            "if(idx>=uniq.length){clearInterval(timer);}" +
+            "},400);" +
+            "}catch(e){}" +
+            "return JSON.stringify({dl:clicked,audio:audioN});" +
             "})();"
 
     // ================= HEAD 探测 + 分类 =================
