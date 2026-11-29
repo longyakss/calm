@@ -638,6 +638,22 @@ fun CalmBrowserShell() {
                                         }
                                     )
                                     DropdownMenuItem(
+                                        text = { Text("保存离线(MHTML)") },
+                                        leadingIcon = { Icon(CalmIcons.FileDownload, contentDescription = null) },
+                                        onClick = {
+                                            showTopMenu = false
+                                            savePageOffline(context, currentTab)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("整页截图") },
+                                        leadingIcon = { Icon(CalmIcons.Image, contentDescription = null) },
+                                        onClick = {
+                                            showTopMenu = false
+                                            captureFullPage(context, currentTab)
+                                        }
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text("批量抓图打包") },
                                         leadingIcon = { Icon(CalmIcons.Image, contentDescription = null) },
                                         onClick = {
@@ -1440,5 +1456,95 @@ fun requestAllFilesPermission(context: android.content.Context) {
         } catch (e: Exception) {
             context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
         }
+    }
+}
+
+/** 离线保存目录:全盘权限用 Download/离线保存,否则应用专属目录 */
+private fun offlineSaveDir(context: android.content.Context): java.io.File {
+    return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
+        android.os.Environment.isExternalStorageManager()
+    ) {
+        @Suppress("DEPRECATION")
+        java.io.File(
+            android.os.Environment.getExternalStoragePublicDirectory(
+                android.os.Environment.DIRECTORY_DOWNLOADS
+            ), "离线保存"
+        )
+    } else {
+        java.io.File(
+            context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir,
+            "离线保存"
+        )
+    }
+}
+
+/**
+ * 网页保存离线(功能清单 #9):WebView.saveWebArchive 输出 MHTML,
+ * 包含页面全部子资源,离线可用 Calm 重新打开
+ */
+private fun savePageOffline(context: android.content.Context, tab: com.example.calm.browser.BrowserTab?) {
+    val webView = tab?.webView
+    if (webView == null) {
+        android.widget.Toast.makeText(context, "请先打开网页", android.widget.Toast.LENGTH_SHORT).show()
+        return
+    }
+    val title = (tab.title.ifBlank { webView.title ?: "page" })
+        .replace(Regex("[\\\\/:*?\"<>|]"), "_").take(60)
+    val name = "${title}_${System.currentTimeMillis()}.mht"
+    val dir = offlineSaveDir(context)
+    runCatching {
+        dir.mkdirs()
+        val target = java.io.File(dir, name)
+        webView.saveWebArchive(target.absolutePath)
+        if (!target.exists() || target.length() == 0L) {
+            android.widget.Toast.makeText(context, "保存失败:WebView 未返回归档", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        android.media.MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), null, null)
+        com.example.calm.core.LogStore.log("离线保存", "${target.name} (${target.length() / 1024}KB)")
+        android.widget.Toast.makeText(
+            context, "已保存到 ${dir.name}/${name.take(30)}", android.widget.Toast.LENGTH_SHORT
+        ).show()
+    }.onFailure {
+        android.widget.Toast.makeText(context, "保存失败:${it.message ?: it.javaClass.simpleName}", android.widget.Toast.LENGTH_SHORT).show()
+        com.example.calm.core.LogStore.log("离线保存", "失败 ${it.message}")
+    }
+}
+
+/**
+ * 整页截图(功能清单 #5):临时切软件渲染,把 WebView 完整内容画到一张 PNG。
+ * 高度上限 20000px 防超长页 OOM;截图后恢复硬件加速。
+ */
+private fun captureFullPage(context: android.content.Context, tab: com.example.calm.browser.BrowserTab?) {
+    val webView = tab?.webView
+    if (webView == null) {
+        android.widget.Toast.makeText(context, "请先打开网页", android.widget.Toast.LENGTH_SHORT).show()
+        return
+    }
+    runCatching {
+        val width = webView.width
+        val height = webView.contentHeight.toInt().coerceAtMost(20_000)
+        if (width <= 0 || height <= 0) {
+            android.widget.Toast.makeText(context, "页面尚未渲染完成", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        webView.setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
+        val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        webView.draw(canvas)
+        webView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
+
+        val dir = offlineSaveDir(context)
+        dir.mkdirs()
+        val target = java.io.File(dir, "截图_${System.currentTimeMillis()}.png")
+        java.io.FileOutputStream(target).use { out -> bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out) }
+        bitmap.recycle()
+        android.media.MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), arrayOf("image/png"), null)
+        com.example.calm.core.LogStore.log("整页截图", "${target.name} (${target.length() / 1024}KB)")
+        android.widget.Toast.makeText(context, "整页截图已保存(${target.length() / 1024}KB)", android.widget.Toast.LENGTH_SHORT).show()
+    }.onFailure {
+        webView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
+        android.widget.Toast.makeText(context, "截图失败:${it.message ?: it.javaClass.simpleName}", android.widget.Toast.LENGTH_SHORT).show()
+        com.example.calm.core.LogStore.log("整页截图", "失败 ${it.message}")
     }
 }
