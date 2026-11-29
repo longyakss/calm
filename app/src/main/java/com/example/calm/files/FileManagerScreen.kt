@@ -632,7 +632,7 @@ fun FileManagerScreen(
         FileActionSheet(
             file = target,
             canComic = !target.isDirectory &&
-                target.extension.lowercase() in setOf("zip", "cbz", "epub", "jar"),
+                target.extension.lowercase() in setOf("zip", "cbz", "epub", "jar", "rar", "7z"),
             onDismiss = { actionTarget = null },
             onOpenAsComic = {
                 actionTarget = null

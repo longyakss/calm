@@ -274,7 +274,7 @@ fun DownloadCenterScreen(
                                     ext == "pdf" -> onOpenComic(java.io.File(task.localPath), 0)
                                     ext in setOf("txt", "epub", "umd", "jar", "mobi", "azw3", "md", "docx", "pptx") ->
                                         onOpenNovel(java.io.File(task.localPath), 0)
-                                    ext in setOf("zip", "cbz") -> showArchivePreview = java.io.File(task.localPath)
+                                    ext in setOf("zip", "cbz", "rar", "7z") -> showArchivePreview = java.io.File(task.localPath)
                                     ext == "apk" -> openFileWithSystem(context, java.io.File(task.localPath), task.fileName)
                                     else -> openFileWithSystem(context, java.io.File(task.localPath), task.fileName)
                                 }
