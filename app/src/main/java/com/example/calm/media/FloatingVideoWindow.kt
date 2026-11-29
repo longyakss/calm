@@ -74,6 +74,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 
 /**
  * 网页视频小窗状态（全局）：JS 钩子捕获到网页视频点击后填充，覆盖层自动浮现。
@@ -246,8 +249,20 @@ fun FloatingVideoOverlay(
         }
     }
 
-    fun clampX(x: Float): Float = x.coerceIn(-(screenW - windowW - 10 * density), 0f)
-    fun clampY(y: Float): Float = y.coerceIn(0f, (screenH - windowH - 60 * density).coerceAtLeast(0f))
+    // 音频模式下的图标直径（56dp）；视频模式为 320dp 窗口
+    val iconSize = 56 * density
+
+    /** 水平钳制：iconMode 时按图标尺寸算，否则按窗口宽度 */
+    fun clampX(x: Float, iconMode: Boolean = false): Float {
+        val w = if (iconMode) iconSize else windowW
+        return x.coerceIn(-(screenW - w - 10 * density), 0f)
+    }
+
+    /** 垂直钳制：iconMode 时图标可拖到更低位置 */
+    fun clampY(y: Float, iconMode: Boolean = false): Float {
+        val h = if (iconMode) iconSize else windowH
+        return y.coerceIn(0f, (screenH - h - 60 * density).coerceAtLeast(0f))
+    }
 
     fun adjustBrightness(deltaRatio: Float) {
         val win = activity?.window ?: return
@@ -272,6 +287,49 @@ fun FloatingVideoOverlay(
             .fillMaxSize()
             .padding(top = 56.dp, end = 10.dp)
     ) {
+        // 音频模式：整个播放器缩成一个耳机圆形图标，点击图标恢复视频
+        if (FloatingVideo.audioOnly) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .graphicsLayer {
+                        translationX = offsetX
+                        translationY = offsetY
+                    }
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xEE1E1E22))
+                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.8f), CircleShape)
+                    .clickable {
+                        // 恢复视频播放模式
+                        FloatingVideo.audioOnly = false
+                        runCatching {
+                            val p = player ?: return@clickable
+                            val params = p.trackSelectionParameters.buildUpon()
+                                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+                                .build()
+                            p.trackSelectionParameters = params
+                            p.play()
+                        }
+                        Toast.makeText(context, "已恢复视频", Toast.LENGTH_SHORT).show()
+                    }
+                    .pointerInput(Unit) {
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            offsetX = clampX(offsetX + dragAmount.x, iconMode = true)
+                            offsetY = clampY(offsetY + dragAmount.y, iconMode = true)
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.Headphones,
+                    contentDescription = "恢复视频播放",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+        } else {
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -683,7 +741,8 @@ fun FloatingVideoOverlay(
                     }
                 }
             }
-        }
+        } // 播放器 Box
+        } // else（视频模式）
     }
 }
 
