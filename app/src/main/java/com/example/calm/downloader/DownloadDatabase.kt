@@ -46,7 +46,8 @@ abstract class DownloadDatabase : RoomDatabase() {
                     "calm_downloads.db"
                 )
                     .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
-                    .fallbackToDestructiveMigration() // 结构升级时重建（开发期任务表可丢弃）
+                    // 不再用 fallbackToDestructiveMigration：缺迁移时宁可崩溃暴露问题，
+                    // 也不能静默清掉用户全部下载任务（后续加列必须配 Migration）
                     .build().also { INSTANCE = it }
             }
     }

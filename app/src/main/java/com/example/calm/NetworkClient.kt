@@ -16,9 +16,9 @@ object NetworkClient {
      */
     fun rewriteUrl(originalUrl: String): String {
         if (!enableGithubAccelerate || githubMirrorPrefix.isBlank()) return originalUrl
-        val isGithub = originalUrl.startsWith("https://github.com") ||
-                originalUrl.startsWith("https://githubusercontent.com") ||
-                originalUrl.startsWith("https://githubusercontent.com")
+        // 按 host 匹配：github.com + 全部 githubusercontent.com 子域（raw/gist/codeload 等）
+        val host = runCatching { java.net.URI(originalUrl).host?.lowercase() }.getOrNull()
+        val isGithub = host == "github.com" || host?.endsWith(".githubusercontent.com") == true
         return if (isGithub && !originalUrl.startsWith(githubMirrorPrefix)) {
             "$githubMirrorPrefix$originalUrl"
         } else {

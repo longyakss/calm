@@ -81,23 +81,6 @@ fun UnifiedTextReaderView(
         ) {
             itemsIndexed(paragraphs) { index, para ->
                 val highlighted = index == currentHighlight
-                // 表格：连续 {{tbl:}} 行合并为一张表（docx 目录表等），渲染成真正的网格
-                if (para.startsWith("{{tbl:")) {
-                    val startIdx = index
-                    var endIdx = index
-                    while (endIdx + 1 < paragraphs.size && paragraphs[endIdx + 1].startsWith("{{tbl:")) endIdx++
-                    val rows = (startIdx..endIdx).map { i ->
-                        paragraphs[i].removePrefix("{{tbl:").removeSuffix("}}")
-                            .split('	').filterIndexed { ci, cell -> cell.isNotBlank() || ci == 0 }
-                    }
-                    ReaderTable(
-                        rows = rows,
-                        style = style,
-                        fontFamily = typeface?.let { FontFamily(it) } ?: FontFamily.Default,
-                        modifier = Modifier.padding(bottom = style.paragraphSpacing.dp)
-                    )
-                    return@itemsIndexed
-                }
                 if (para.startsWith("{{img:") && para.endsWith("}}")) {
                     AsyncImage(
                         model = para.removePrefix("{{img:").removeSuffix("}}"),
@@ -353,54 +336,3 @@ private fun LabeledIntSlider(label: String, value: Int, min: Int, max: Int, unit
 }
 
 
-/**
- * 阅读器内表格渲染（docx 表格）：首行作表头，等宽列自适应，带边框底色。
- * 列宽 1fr 均分；单元格文字超出自动换行。
- */
-@Composable
-private fun ReaderTable(
-    rows: List<List<String>>,
-    style: ReaderStyle,
-    fontFamily: FontFamily,
-    modifier: Modifier = Modifier
-) {
-    if (rows.isEmpty()) return
-    val colCount = rows.maxOf { it.size }.coerceAtLeast(1)
-    val textColor = Color(style.skin.textColor)
-    val headerBg = textColor.copy(alpha = 0.10f)
-    val border = textColor.copy(alpha = 0.35f)
-    val cellFont = (style.fontSize - 1).coerceAtLeast(11).sp
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 4.dp),
-    ) {
-        rows.forEachIndexed { r, row ->
-            val isHeader = r == 0 && rows.size > 1
-            Row(modifier = Modifier.fillMaxWidth()) {
-                for (c in 0 until colCount) {
-                    val text = row.getOrNull(c).orEmpty()
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minWidth = 72.dp)
-                            .border(0.6.dp, border)
-                            .background(if (isHeader) headerBg else Color.Transparent)
-                            .padding(horizontal = 6.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            text = text,
-                            color = textColor,
-                            fontSize = cellFont,
-                            lineHeight = (cellFont.value * 1.4f).sp,
-                            fontFamily = fontFamily,
-                            fontWeight = if (isHeader) FontWeight.SemiBold else FontWeight.Normal
-                        )
-                    }
-                }
-            }
-        }
-    }
-}

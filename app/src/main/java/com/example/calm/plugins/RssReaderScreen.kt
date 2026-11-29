@@ -146,7 +146,7 @@ object RssHubConfig {
 /**
  * 本地 RSS/Atom 订阅阅读器
  * - OkHttp 拉取 XML + XmlPullParser 解析（兼容 RSS 2.0 item 与 Atom entry）
- * - 文章阅读复用 UnifiedTextReaderView（ReaderScene.RSS_READER，独立排版与皮肤）
+ * - 文章阅读复用 UnifiedTextReaderView（ReaderScene.RSS，独立排版与皮肤）
  */
 @Composable
 fun RssReaderScreen(
@@ -441,7 +441,7 @@ fun RssReaderScreen(
         )
     }
 
-    // 文章阅读（RSS_READER 场景独立排版）
+    // 文章阅读（RSS 场景独立排版）
     readingItem?.let { item ->
         var showSettingsLocal by remember { mutableStateOf(false) }
         Dialog(
