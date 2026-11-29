@@ -35,6 +35,7 @@ import com.example.calm.files.FileManagerScreen
 import com.example.calm.reader.BookshelfScreen
 import com.example.calm.media.CalmVideoPlayerScreen
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import java.io.File
 
@@ -69,6 +70,9 @@ fun DownloadCenterScreen(
     var showImagePreview by remember { mutableStateOf<java.io.File?>(null) }
     var showArchivePreview by remember { mutableStateOf<java.io.File?>(null) }
     var showKeepAlive by remember { mutableStateOf(false) }
+    var showSpeedLimit by remember { mutableStateOf(false) }
+    val speedLimitKbps by DownloadSettings.speedLimitFlow(context)
+        .collectAsStateWithLifecycle(initialValue = 0)
     val scope = rememberCoroutineScope()
 
     val tasks by DownloadManager.observeAll()
@@ -136,6 +140,9 @@ fun DownloadCenterScreen(
                 IconButton(onClick = { showNewDialog = true }) {
                     Icon(Icons.Default.Add, contentDescription = "新建下载")
                 }
+            }
+            IconButton(onClick = { showSpeedLimit = true }) {
+                Icon(CalmIcons.Speed, contentDescription = "下载限速", Modifier.size(20.dp))
             }
             IconButton(onClick = { showKeepAlive = true }) {
                 Icon(CalmIcons.Shield, contentDescription = "后台保活设置", Modifier.size(20.dp))
@@ -347,6 +354,52 @@ fun DownloadCenterScreen(
     }
 
     // 后台保活状态面板
+
+    // 下载限速设置（功能清单 #16：全局限速，多任务共享令牌桶）
+    if (showSpeedLimit) {
+        val options = listOf(0 to "不限速", 128 to "128 KB/s", 512 to "512 KB/s", 1024 to "1 MB/s", 2048 to "2 MB/s", 4096 to "4 MB/s")
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showSpeedLimit = false },
+            title = { Text("下载限速") },
+            text = {
+                Column {
+                    Text(
+                        "当前：" + (speedLimitKbps.takeIf { it > 0 }?.let { "$it KB/s" } ?: "不限速"),
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    options.forEach { (kbps, label) ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    scope.launch { DownloadSettings.saveSpeedLimit(context, kbps) }
+                                    showSpeedLimit = false
+                                }
+                                .padding(vertical = 10.dp)
+                        ) {
+                            androidx.compose.material3.RadioButton(
+                                selected = speedLimitKbps == kbps,
+                                onClick = {
+                                    scope.launch { DownloadSettings.saveSpeedLimit(context, kbps) }
+                                    showSpeedLimit = false
+                                }
+                            )
+                            Text(label, fontSize = 14.sp)
+                        }
+                    }
+                    Text(
+                        "限速对全部下载任务生效（多任务共享带宽预算）",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSpeedLimit = false }) { Text("关闭") } }
+        )
+    }
+
     if (showKeepAlive) {
         KeepAliveStatusSheet(onDismiss = { showKeepAlive = false })
     }

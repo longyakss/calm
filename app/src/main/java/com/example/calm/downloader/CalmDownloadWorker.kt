@@ -90,6 +90,8 @@ class CalmDownloadWorker(
     private val client by lazy { NetworkClient.okHttpClient }
 
     override suspend fun doWork(): Result {
+        // 恢复全局限速设置（功能清单 #16；0 = 不限速）
+        runCatching { DownloadSettings.loadBlocking(applicationContext) }
         val id = inputData.getLong(KEY_ID, -1L)
         if (id <= 0) return Result.failure()
         val task = dao.getById(id) ?: return Result.failure()
@@ -366,6 +368,7 @@ class CalmDownloadWorker(
                                 seg.done += n
                                 windowBytes += n
                                 onChunk(n)
+                                DownloadSpeedLimit.onBytes(n)
                                 // lowest-speed-limit 等价：15 秒窗口增量 <10KB 判定连接停滞，
                                 // 掐断后走重试 + 镜像轮换，不让慢连接拖住整个任务
                                 val now = System.currentTimeMillis()
@@ -432,6 +435,7 @@ class CalmDownloadWorker(
                                     if (n == -1) break
                                     out.write(buf, 0, n)
                                     downloaded += n
+                                    DownloadSpeedLimit.onBytes(n)
 
                                     val now = System.currentTimeMillis()
                                     if (now - lastDbTime >= 600) {
@@ -608,6 +612,7 @@ class CalmDownloadWorker(
                                 done += n
                                 windowBytes += n
                                 onProgress(done)
+                                DownloadSpeedLimit.onBytes(n)
                                 val now = System.currentTimeMillis()
                                 if (now - windowStart >= 15_000 && windowBytes < 10 * 1024) {
                                     throw IOException("连接停滞，换源重试")
