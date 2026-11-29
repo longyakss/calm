@@ -1,5 +1,7 @@
 package com.example.calm.vault
 
+import com.example.calm.ui.icons.CalmIcons
+
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -147,7 +149,7 @@ private fun UnlockScreen(onUnlocked: () -> Unit) {
             .padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+        Icon(CalmIcons.Key, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(12.dp))
         Text("密码库已锁定", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(16.dp))
@@ -288,9 +290,9 @@ private fun VaultListScreen(onClose: () -> Unit) {
                     Icon(Icons.Default.MoreVert, contentDescription = "更多")
                 }
                 DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                    DropdownMenuItem(text = { Text("导出加密备份") }, leadingIcon = { Icon(Icons.Default.FileDownload, null, Modifier.size(18.dp)) }, onClick = { showMenu = false; showExport = true })
-                    DropdownMenuItem(text = { Text("导入备份") }, leadingIcon = { Icon(Icons.Default.FileUpload, null, Modifier.size(18.dp)) }, onClick = { showMenu = false; importLauncher.launch(arrayOf("*/*")) })
-                    DropdownMenuItem(text = { Text("修改主密码") }, leadingIcon = { Icon(Icons.Default.Password, null, Modifier.size(18.dp)) }, onClick = { showMenu = false; showChangePwd = true })
+                    DropdownMenuItem(text = { Text("导出加密备份") }, leadingIcon = { Icon(CalmIcons.FileDownload, null, Modifier.size(18.dp)) }, onClick = { showMenu = false; showExport = true })
+                    DropdownMenuItem(text = { Text("导入备份") }, leadingIcon = { Icon(CalmIcons.FileUpload, null, Modifier.size(18.dp)) }, onClick = { showMenu = false; importLauncher.launch(arrayOf("*/*")) })
+                    DropdownMenuItem(text = { Text("修改主密码") }, leadingIcon = { Icon(CalmIcons.Password, null, Modifier.size(18.dp)) }, onClick = { showMenu = false; showChangePwd = true })
                     DropdownMenuItem(text = { Text("立即锁定") }, leadingIcon = { Icon(Icons.Default.Lock, null, Modifier.size(18.dp)) }, onClick = {
                         showMenu = false
                         PasswordVaultRepository.unlocked = false
@@ -341,7 +343,7 @@ private fun VaultListScreen(onClose: () -> Unit) {
                             Icon(Icons.Default.Person, contentDescription = "复制账号", Modifier.size(18.dp))
                         }
                         IconButton(onClick = { clipboard.setText(AnnotatedString(entry.password)); toast("密码已复制") }) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = "复制密码", Modifier.size(18.dp))
+                            Icon(CalmIcons.ContentCopy, contentDescription = "复制密码", Modifier.size(18.dp))
                         }
                         IconButton(onClick = { editEntry = entry }) {
                             Icon(Icons.Default.Edit, contentDescription = "编辑", Modifier.size(18.dp))

@@ -1,5 +1,7 @@
 package com.example.calm.files
 
+import com.example.calm.ui.icons.CalmIcons
+
 import android.os.Environment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -11,9 +13,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.InsertDriveFile
+
+
+
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -103,7 +105,7 @@ fun FilePickerDialog(
                         }
                     }
                 }) {
-                    Icon(Icons.Default.CreateNewFolder, contentDescription = "新建文件夹")
+                    Icon(CalmIcons.CreateNewFolder, contentDescription = "新建文件夹")
                 }
             }
 
@@ -122,7 +124,7 @@ fun FilePickerDialog(
                                     .clickable { currentDir = currentDir.parentFile ?: root }
                                     .padding(horizontal = 16.dp, vertical = 12.dp)
                             ) {
-                                Icon(Icons.Default.Folder, contentDescription = null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.outline)
+                                Icon(CalmIcons.Folder, contentDescription = null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.outline)
                                 Text("  上一级目录（..）", fontSize = 14.sp)
                             }
                         }
@@ -136,7 +138,7 @@ fun FilePickerDialog(
                                     .clickable { currentDir = file }
                                     .padding(horizontal = 16.dp, vertical = 12.dp)
                             ) {
-                                Icon(Icons.Default.Folder, contentDescription = null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                                Icon(CalmIcons.Folder, contentDescription = null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                                 Spacer(Modifier.width(12.dp))
                                 Text(file.name, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -148,7 +150,7 @@ fun FilePickerDialog(
                                     .clickable { onPicked(file) }
                                     .padding(horizontal = 16.dp, vertical = 12.dp)
                             ) {
-                                Icon(Icons.Default.InsertDriveFile, contentDescription = null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.secondary)
+                                Icon(CalmIcons.InsertDriveFile, contentDescription = null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.secondary)
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(file.name, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

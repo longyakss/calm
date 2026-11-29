@@ -1,5 +1,7 @@
 package com.example.calm.media
 
+import com.example.calm.ui.icons.CalmIcons
+
 import android.content.Context
 import android.media.AudioManager
 import android.view.WindowManager
@@ -21,7 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Fullscreen
+
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -60,8 +62,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material.icons.filled.Cast
-import androidx.compose.material.icons.filled.Pause
+
+
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -71,8 +73,8 @@ import androidx.compose.ui.graphics.Brush
 import android.widget.Toast
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Headphones
+
+
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
@@ -323,7 +325,7 @@ fun FloatingVideoOverlay(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Default.Headphones,
+                    CalmIcons.Headphones,
                     contentDescription = "恢复视频播放",
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(26.dp)
@@ -388,7 +390,7 @@ fun FloatingVideoOverlay(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    Icons.Default.Headphones,
+                                    CalmIcons.Headphones,
                                     contentDescription = null,
                                     tint = Color.White.copy(alpha = 0.8f),
                                     modifier = Modifier.size(20.dp)
@@ -512,7 +514,7 @@ fun FloatingVideoOverlay(
                                     modifier = Modifier.size(28.dp)
                                 ) {
                                     Icon(
-                                        Icons.Default.Cast, contentDescription = "投屏",
+                                        CalmIcons.Cast, contentDescription = "投屏",
                                         tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -531,7 +533,7 @@ fun FloatingVideoOverlay(
                                         modifier = Modifier.size(28.dp)
                                     ) {
                                         Icon(
-                                            Icons.Default.Download,
+                                            CalmIcons.Download,
                                             contentDescription = "下载",
                                             tint = Color.White,
                                             modifier = Modifier.size(16.dp)
@@ -598,7 +600,7 @@ fun FloatingVideoOverlay(
                                     modifier = Modifier.size(28.dp)
                                 ) {
                                     Icon(
-                                        if (isPlayingNow) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        if (isPlayingNow) CalmIcons.Pause else Icons.Default.PlayArrow,
                                         contentDescription = "播放/暂停",
                                         tint = Color.White, modifier = Modifier.size(18.dp)
                                     )
@@ -713,7 +715,7 @@ fun FloatingVideoOverlay(
                             modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
-                                Icons.Default.Headphones,
+                                CalmIcons.Headphones,
                                 contentDescription = if (FloatingVideo.audioOnly) "恢复视频" else "音频播放",
                                 tint = if (FloatingVideo.audioOnly) MaterialTheme.colorScheme.primary else Color.White,
                                 modifier = Modifier.size(18.dp)
@@ -725,7 +727,7 @@ fun FloatingVideoOverlay(
                         modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
-                            Icons.Default.Fullscreen,
+                            CalmIcons.Fullscreen,
                             contentDescription = "全屏",
                             tint = Color.White,
                             modifier = Modifier.size(18.dp)

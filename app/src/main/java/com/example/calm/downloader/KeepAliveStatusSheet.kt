@@ -1,5 +1,7 @@
 package com.example.calm.downloader
 
+import com.example.calm.ui.icons.CalmIcons
+
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Context
@@ -17,7 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ChevronRight
+
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -201,7 +203,7 @@ private fun StatusRow(label: String, statusText: String, state: Int, onClick: ()
             Text(statusText, fontSize = 11.sp, color = statusColor, lineHeight = 15.sp)
         }
         Icon(
-            Icons.Default.ChevronRight,
+            CalmIcons.ChevronRight,
             contentDescription = null,
             modifier = Modifier.size(18.dp),
             tint = MaterialTheme.colorScheme.outline

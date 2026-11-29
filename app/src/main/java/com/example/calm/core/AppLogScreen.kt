@@ -1,5 +1,7 @@
 package com.example.calm.core
 
+import com.example.calm.ui.icons.CalmIcons
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,8 +13,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.ContentCopy
+
+
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -62,7 +64,7 @@ fun AppLogScreen(onBack: () -> Unit) {
                 val all = logs.joinToString("\n") { "[${fmt.format(Date(it.time))}] ${it.tag}: ${it.message}" }
                 clipboard.setText(AnnotatedString(all))
             }) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = "复制全部")
+                Icon(CalmIcons.ContentCopy, contentDescription = "复制全部")
             }
             IconButton(onClick = {
                 CoroutineScope(Dispatchers.IO).launch { LogStore.clearAll() }
@@ -79,7 +81,7 @@ fun AppLogScreen(onBack: () -> Unit) {
                     android.widget.Toast.makeText(context, "崩溃报告已复制", android.widget.Toast.LENGTH_SHORT).show()
                 }
             }) {
-                Icon(Icons.Filled.BugReport, contentDescription = "复制崩溃报告")
+                Icon(CalmIcons.BugReport, contentDescription = "复制崩溃报告")
             }
         }
 
@@ -115,7 +117,7 @@ fun AppLogScreen(onBack: () -> Unit) {
                             )
                         }) {
                             Icon(
-                                Icons.Filled.ContentCopy,
+                                CalmIcons.ContentCopy,
                                 contentDescription = "复制",
                                 modifier = Modifier.height(20.dp),
                             )

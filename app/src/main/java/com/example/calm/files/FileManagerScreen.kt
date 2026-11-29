@@ -1,5 +1,7 @@
 package com.example.calm.files
 
+import com.example.calm.ui.icons.CalmIcons
+
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -215,7 +217,7 @@ fun FileManagerScreen(
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = { requestAllFilesPermission(context) }) {
-                        Icon(Icons.Default.Key, contentDescription = "权限", Modifier.size(18.dp))
+                        Icon(CalmIcons.Key, contentDescription = "权限", Modifier.size(18.dp))
                     }
                 }
 
@@ -229,7 +231,7 @@ fun FileManagerScreen(
                     val categories = fileCategories()
                     item {
                         CategoryRow(
-                            icon = Icons.Default.Folder,
+                            icon = CalmIcons.Folder,
                             label = "全部文件",
                             subtitle = "浏览内部存储全部文件",
                             onClick = {
@@ -358,7 +360,7 @@ fun FileManagerScreen(
 
             Box {
                 IconButton(onClick = { showSortMenu = true }) {
-                    Icon(Icons.Default.Sort, contentDescription = "排序")
+                    Icon(CalmIcons.Sort, contentDescription = "排序")
                 }
                 DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
                     SortMode.entries.forEach { mode ->
@@ -385,7 +387,7 @@ fun FileManagerScreen(
                 DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
                     DropdownMenuItem(
                         text = { Text("新建文件夹") },
-                        leadingIcon = { Icon(Icons.Default.CreateNewFolder, contentDescription = null, Modifier.size(18.dp)) },
+                        leadingIcon = { Icon(CalmIcons.CreateNewFolder, contentDescription = null, Modifier.size(18.dp)) },
                         onClick = {
                             showMoreMenu = false
                             inputAction = InputAction("新建文件夹", "") { name ->
@@ -404,7 +406,7 @@ fun FileManagerScreen(
                     )
                     DropdownMenuItem(
                         text = { Text("粘贴（${clipboard?.mode?.name ?: "-"} ${clipboard?.files?.size ?: 0} 项）") },
-                        leadingIcon = { Icon(Icons.Default.ContentPaste, contentDescription = null, Modifier.size(18.dp)) },
+                        leadingIcon = { Icon(CalmIcons.ContentPaste, contentDescription = null, Modifier.size(18.dp)) },
                         enabled = clipboard != null,
                         onClick = {
                             showMoreMenu = false
@@ -910,9 +912,9 @@ internal fun ArchiveBrowserOverlay(
                     ) {
                         Icon(
                             when {
-                                imgIdx >= 0 -> Icons.Default.Image
-                                ext in ArchiveHelper.textExtensions -> Icons.Default.Description
-                                else -> Icons.Default.Description
+                                imgIdx >= 0 -> CalmIcons.Image
+                                ext in ArchiveHelper.textExtensions -> CalmIcons.Description
+                                else -> CalmIcons.Description
                             },
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
@@ -1120,7 +1122,7 @@ internal fun ImagePreviewOverlay(images: List<File>, startIndex: Int, onDismiss:
                         ).show()
                     }
                 }) {
-                    Icon(Icons.Default.Save, contentDescription = "保存到相册", tint = Color.White, modifier = Modifier.size(20.dp))
+                    Icon(CalmIcons.Save, contentDescription = "保存到相册", tint = Color.White, modifier = Modifier.size(20.dp))
                 }
                 IconButton(onClick = { shareImageFile(context, current) }) {
                     Icon(Icons.Default.Share, contentDescription = "分享", tint = Color.White, modifier = Modifier.size(20.dp))
@@ -1198,14 +1200,14 @@ private fun fileCategories(): List<FileCategory> {
     val pictures = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
     val alarms = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_ALARMS)
     return listOf(
-        FileCategory("all", "全部文件", Icons.Default.Folder),
-        FileCategory("download", "下载", Icons.Default.Download, dirs = listOf(dl)),
-        FileCategory("video", "视频", Icons.Default.Movie, dirs = listOf(movies, File(dcim, "Camera")), exts = ArchiveHelper.videoExtensions),
-        FileCategory("audio", "音频", Icons.Default.Headphones, dirs = listOf(music, alarms), exts = ArchiveHelper.audioExtensions),
-        FileCategory("doc", "文档", Icons.Default.Description, dirs = listOf(docs), exts = setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "epub")),
-        FileCategory("image", "图片", Icons.Default.Image, dirs = listOf(pictures, dcim), exts = ArchiveHelper.imageExtensions),
-        FileCategory("archive", "压缩包", Icons.Default.FolderZip, dirs = listOf(dl, docs), exts = setOf("zip", "rar", "7z", "gz", "tar", "cbz")),
-        FileCategory("apk", "安装包", Icons.Default.Android, dirs = listOf(dl), exts = setOf("apk"))
+        FileCategory("all", "全部文件", CalmIcons.Folder),
+        FileCategory("download", "下载", CalmIcons.Download, dirs = listOf(dl)),
+        FileCategory("video", "视频", CalmIcons.Movie, dirs = listOf(movies, File(dcim, "Camera")), exts = ArchiveHelper.videoExtensions),
+        FileCategory("audio", "音频", CalmIcons.Headphones, dirs = listOf(music, alarms), exts = ArchiveHelper.audioExtensions),
+        FileCategory("doc", "文档", CalmIcons.Description, dirs = listOf(docs), exts = setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "epub")),
+        FileCategory("image", "图片", CalmIcons.Image, dirs = listOf(pictures, dcim), exts = ArchiveHelper.imageExtensions),
+        FileCategory("archive", "压缩包", CalmIcons.FolderZip, dirs = listOf(dl, docs), exts = setOf("zip", "rar", "7z", "gz", "tar", "cbz")),
+        FileCategory("apk", "安装包", CalmIcons.Android, dirs = listOf(dl), exts = setOf("apk"))
     )
 }
 
@@ -1292,18 +1294,18 @@ private fun String.naturalCompare(other: String): Int {
 /** 按类型返回图标与配色 */
 private fun iconFor(file: File): Pair<ImageVector, Color> {
     return if (file.isDirectory) {
-        Icons.Default.Folder to Color(0xFFFFB300)
+        CalmIcons.Folder to Color(0xFFFFB300)
     } else {
         val ext = file.extension.lowercase()
         when {
-            ext in ArchiveHelper.imageExtensions -> Icons.Default.Image to Color(0xFF43A047)
-            ext in ArchiveHelper.videoExtensions -> Icons.Default.Movie to Color(0xFF8E24AA)
-            ext in ArchiveHelper.audioExtensions -> Icons.Default.Headphones to Color(0xFF1E88E5)
+            ext in ArchiveHelper.imageExtensions -> CalmIcons.Image to Color(0xFF43A047)
+            ext in ArchiveHelper.videoExtensions -> CalmIcons.Movie to Color(0xFF8E24AA)
+            ext in ArchiveHelper.audioExtensions -> CalmIcons.Headphones to Color(0xFF1E88E5)
             // 电子书(含 epub/jar 这类 zip 容器)先判书,再判压缩包,图标才不会显示成压缩包
             ext in com.example.calm.reader.novel.BookParser.novelExtensions ->
-                Icons.Default.MenuBook to Color(0xFF6D4C41)
-            ArchiveHelper.isArchive(file) -> Icons.Default.FolderZip to Color(0xFFF4511E)
-            else -> Icons.Default.Description to Color(0xFF78909C)
+                CalmIcons.MenuBook to Color(0xFF6D4C41)
+            ArchiveHelper.isArchive(file) -> CalmIcons.FolderZip to Color(0xFFF4511E)
+            else -> CalmIcons.Description to Color(0xFF78909C)
         }
     }
 }
@@ -1479,8 +1481,8 @@ internal fun FileActionSheet(
             // 打开方式（子菜单）
             ListItem(
                 headlineContent = { Text("打开方式") },
-                leadingContent = { Icon(Icons.Default.OpenInNew, contentDescription = null) },
-                trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
+                leadingContent = { Icon(CalmIcons.OpenInNew, contentDescription = null) },
+                trailingContent = { Icon(CalmIcons.ChevronRight, contentDescription = null) },
                 modifier = itemModifier.clickable { showOpenAs = !showOpenAs }
             )
             if (showOpenAs) {
@@ -1517,12 +1519,12 @@ internal fun FileActionSheet(
             }
 
             val items = listOf(
-                Triple("复制", Icons.Default.ContentCopy, onCopy),
-                Triple("移动", Icons.Default.DriveFileMove, onMove),
-                Triple("重命名", Icons.Default.DriveFileRenameOutline, onRename),
-                Triple("多选", Icons.Default.Checklist, onMultiSelect),
+                Triple("复制", CalmIcons.ContentCopy, onCopy),
+                Triple("移动", CalmIcons.DriveFileMove, onMove),
+                Triple("重命名", CalmIcons.DriveFileRenameOutline, onRename),
+                Triple("多选", CalmIcons.Checklist, onMultiSelect),
                 Triple("删除", Icons.Default.Delete, onDelete),
-                Triple("压缩为 ZIP", Icons.Default.Archive, onCompress),
+                Triple("压缩为 ZIP", CalmIcons.Archive, onCompress),
                 Triple("属性", Icons.Default.Info, onProperties),
                 Triple("分享", Icons.Default.Share, onShare)
             )

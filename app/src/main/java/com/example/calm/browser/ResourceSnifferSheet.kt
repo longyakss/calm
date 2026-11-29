@@ -1,5 +1,7 @@
 package com.example.calm.browser
 
+import com.example.calm.ui.icons.CalmIcons
+
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -10,8 +12,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Download
+
+
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -527,7 +529,7 @@ private fun ImageResourceRow(
                 )
             }
             IconButton(onClick = onDownload) {
-                Icon(Icons.Default.Download, contentDescription = "下载", Modifier.size(20.dp))
+                Icon(CalmIcons.Download, contentDescription = "下载", Modifier.size(20.dp))
             }
         }
     }
@@ -805,7 +807,7 @@ private fun ResourceItemRow(
                     }
                 }
                 TextButton(onClick = onDownload) {
-                    Icon(Icons.Default.Download, contentDescription = null, Modifier.size(18.dp))
+                    Icon(CalmIcons.Download, contentDescription = null, Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("离线下载", fontSize = 12.sp)
                 }
@@ -814,7 +816,7 @@ private fun ResourceItemRow(
                     cm.setPrimaryClip(android.content.ClipData.newPlainText("sniff_url", resource.url))
                     Toast.makeText(context, "下载链接已复制", Toast.LENGTH_SHORT).show()
                 }) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null, Modifier.size(16.dp))
+                    Icon(CalmIcons.ContentCopy, contentDescription = null, Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("复制链接", fontSize = 12.sp)
                 }

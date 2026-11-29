@@ -1,5 +1,7 @@
 package com.example.calm.reader
 
+import com.example.calm.ui.icons.CalmIcons
+
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -314,7 +316,7 @@ fun NovelReaderScreen(
             // 听书开关
             IconButton(onClick = { listening = !listening }) {
                 Icon(
-                    if (listening) Icons.Default.Pause else Icons.Default.Headphones,
+                    if (listening) CalmIcons.Pause else CalmIcons.Headphones,
                     contentDescription = if (listening) "暂停听书" else "开始听书",
                     tint = if (listening) MaterialTheme.colorScheme.primary else Color(style.skin.textColor)
                 )
@@ -595,7 +597,7 @@ private fun SourceRow(title: String, subtitle: String, selected: Boolean, onClic
             .padding(vertical = 6.dp)
     ) {
         Icon(
-            if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+            if (selected) Icons.Default.CheckCircle else CalmIcons.RadioButtonUnchecked,
             contentDescription = null,
             tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
             modifier = Modifier.size(20.dp)

@@ -1,5 +1,7 @@
 package com.example.calm.plugins.ai
 
+import com.example.calm.ui.icons.CalmIcons
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -7,7 +9,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Headphones
+
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -137,7 +139,7 @@ fun AiSummaryDialog(
                         )
                     }
                 ) {
-                    Icon(Icons.Default.Headphones, contentDescription = null, Modifier.size(16.dp))
+                    Icon(CalmIcons.Headphones, contentDescription = null, Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(if (reading) "朗读中（返回即停）" else "朗读摘要", fontSize = 12.sp)
                 }

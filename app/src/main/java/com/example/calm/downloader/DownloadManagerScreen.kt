@@ -1,5 +1,7 @@
 package com.example.calm.downloader
 
+import com.example.calm.ui.icons.CalmIcons
+
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -14,11 +16,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Pause
+
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.VerticalAlignTop
+
+
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -124,7 +126,7 @@ fun DownloadCenterScreen(
                 }
             }
             IconButton(onClick = { showKeepAlive = true }) {
-                Icon(Icons.Default.Shield, contentDescription = "后台保活设置", Modifier.size(20.dp))
+                Icon(CalmIcons.Shield, contentDescription = "后台保活设置", Modifier.size(20.dp))
             }
         }
 
@@ -189,7 +191,7 @@ fun DownloadCenterScreen(
                         DownloadManager.prioritize(selected.toList())
                         selected = emptySet()
                     }) {
-                        Icon(Icons.Default.VerticalAlignTop, contentDescription = null, Modifier.size(16.dp))
+                        Icon(CalmIcons.VerticalAlignTop, contentDescription = null, Modifier.size(16.dp))
                         Text("置顶", fontSize = 12.sp)
                     }
                     IconButton(onClick = { selected = emptySet() }) {
@@ -542,7 +544,7 @@ private fun DownloadItemRow(
                     task.status == DownloadEntity.STATUS_DOWNLOADING
                 ) {
                     IconButton(onClick = onPause) {
-                        Icon(Icons.Default.Pause, contentDescription = "暂停", Modifier.size(20.dp))
+                        Icon(CalmIcons.Pause, contentDescription = "暂停", Modifier.size(20.dp))
                     }
                 }
                 // 继续（暂停/失败）

@@ -1,5 +1,7 @@
 package com.example.calm.plugins
 
+import com.example.calm.ui.icons.CalmIcons
+
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -10,7 +12,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
+
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -473,7 +475,7 @@ fun RssReaderScreen(
                     )
                     if (item.link.isNotBlank()) {
                         IconButton(onClick = { onOpenLink(item.link); readingItem = null }) {
-                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "浏览器打开原文")
+                            Icon(CalmIcons.OpenInNew, contentDescription = "浏览器打开原文")
                         }
                     }
                     TextButton(onClick = { showSettingsLocal = !showSettingsLocal }) {

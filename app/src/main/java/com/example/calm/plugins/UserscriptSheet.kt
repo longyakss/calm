@@ -1,5 +1,7 @@
 package com.example.calm.plugins
 
+import com.example.calm.ui.icons.CalmIcons
+
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -10,8 +12,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.FileOpen
+
+
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -76,11 +78,11 @@ fun UserscriptSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
                 TextButton(onClick = {
                     fileLauncher.launch(arrayOf("*/*"))
                 }) {
-                    Icon(Icons.Default.FileOpen, contentDescription = null, Modifier.size(16.dp))
+                    Icon(CalmIcons.FileOpen, contentDescription = null, Modifier.size(16.dp))
                     Text(".user.js", fontSize = 12.sp)
                 }
                 TextButton(onClick = { showMarket = true }) {
-                    Icon(Icons.Default.CloudDownload, contentDescription = null, Modifier.size(16.dp))
+                    Icon(CalmIcons.CloudDownload, contentDescription = null, Modifier.size(16.dp))
                     Text("市场", fontSize = 12.sp)
                 }
             }

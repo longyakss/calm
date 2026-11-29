@@ -1,13 +1,15 @@
 package com.example.calm.plugins
 
+import com.example.calm.ui.icons.CalmIcons
+
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material.icons.filled.Restore
+
+
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -234,7 +236,7 @@ fun WebTranslateSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
                         onClick = { translate() },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.Translate, contentDescription = null, Modifier.size(18.dp))
+                        Icon(CalmIcons.Translate, contentDescription = null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(if (translated) "重新翻译" else "翻译本页")
                     }
@@ -243,7 +245,7 @@ fun WebTranslateSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
                         onClick = { restore() },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.Restore, contentDescription = null, Modifier.size(18.dp))
+                        Icon(CalmIcons.Restore, contentDescription = null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("恢复原文")
                     }

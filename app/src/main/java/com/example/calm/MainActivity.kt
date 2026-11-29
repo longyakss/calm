@@ -1,5 +1,7 @@
 package com.example.calm
 
+import com.example.calm.ui.icons.CalmIcons
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -188,16 +190,16 @@ data class QuickSite(val name: String, val url: String, val iconChar: String)
 
 // 浏览器右上角三点菜单及工具页面枚举
 enum class SubModule(val title: String, val icon: ImageVector, val needsPage: Boolean = false) {
-    NONE("浏览器", Icons.Default.Public),
-    DOWNLOADS("下载中心", Icons.Default.Download),
-    BOOKMARKS("书签", Icons.Default.Bookmarks),
-    HISTORY("历史记录", Icons.Default.History),
-    RSS("RSS 阅读器", Icons.Default.RssFeed),
-    PASSWORD_VAULT("密码管理器", Icons.Default.Key),
-    MEDIA_SNIFFER("资源嗅探", Icons.Default.Radar, needsPage = true),
-    WEB_DEBUG("网页调试", Icons.Default.Code, needsPage = true),
-    GITHUB_ACCEL("GitHub 辅助访问", Icons.Default.Speed, needsPage = true),
-    APP_LOGS("操作日志", Icons.Default.FactCheck),
+    NONE("浏览器", CalmIcons.Public),
+    DOWNLOADS("下载中心", CalmIcons.Download),
+    BOOKMARKS("书签", CalmIcons.Bookmarks),
+    HISTORY("历史记录", CalmIcons.History),
+    RSS("RSS 阅读器", CalmIcons.RssFeed),
+    PASSWORD_VAULT("密码管理器", CalmIcons.Key),
+    MEDIA_SNIFFER("资源嗅探", CalmIcons.Radar, needsPage = true),
+    WEB_DEBUG("网页调试", CalmIcons.Code, needsPage = true),
+    GITHUB_ACCEL("GitHub 辅助访问", CalmIcons.Speed, needsPage = true),
+    APP_LOGS("操作日志", CalmIcons.FactCheck),
     SETTINGS("设置", Icons.Default.Settings)
 }
 
@@ -547,7 +549,7 @@ fun CalmBrowserShell() {
                                 showAddBookmark = true
                             }) {
                                 Icon(
-                                    if (urlBookmarked) Icons.Default.Star else Icons.Default.StarBorder,
+                                    if (urlBookmarked) Icons.Default.Star else CalmIcons.StarBorder,
                                     contentDescription = "书签",
                                     tint = if (urlBookmarked) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -613,7 +615,7 @@ fun CalmBrowserShell() {
                                     HorizontalDivider()
                                     DropdownMenuItem(
                                         text = { Text("阅读模式") },
-                                        leadingIcon = { Icon(Icons.Default.MenuBook, contentDescription = null) },
+                                        leadingIcon = { Icon(CalmIcons.MenuBook, contentDescription = null) },
                                         onClick = {
                                             showTopMenu = false
                                             showReaderMode = true
@@ -621,7 +623,7 @@ fun CalmBrowserShell() {
                                     )
                                     DropdownMenuItem(
                                         text = { Text("漫画模式") },
-                                        leadingIcon = { Icon(Icons.Default.Image, contentDescription = null) },
+                                        leadingIcon = { Icon(CalmIcons.Image, contentDescription = null) },
                                         onClick = {
                                             showTopMenu = false
                                             showWebComic = true
@@ -629,7 +631,7 @@ fun CalmBrowserShell() {
                                     )
                                     DropdownMenuItem(
                                         text = { Text("双语离线翻译") },
-                                        leadingIcon = { Icon(Icons.Default.Translate, contentDescription = null) },
+                                        leadingIcon = { Icon(CalmIcons.Translate, contentDescription = null) },
                                         onClick = {
                                             showTopMenu = false
                                             showTranslator = true
@@ -637,7 +639,7 @@ fun CalmBrowserShell() {
                                     )
                                     DropdownMenuItem(
                                         text = { Text("批量抓图打包") },
-                                        leadingIcon = { Icon(Icons.Default.Image, contentDescription = null) },
+                                        leadingIcon = { Icon(CalmIcons.Image, contentDescription = null) },
                                         onClick = {
                                             showTopMenu = false
                                             showGrabber = true
@@ -645,7 +647,7 @@ fun CalmBrowserShell() {
                                     )
                                     DropdownMenuItem(
                                         text = { Text("油猴脚本") },
-                                        leadingIcon = { Icon(Icons.Default.Code, contentDescription = null) },
+                                        leadingIcon = { Icon(CalmIcons.Code, contentDescription = null) },
                                         onClick = {
                                             showTopMenu = false
                                             showUserscript = true
@@ -653,7 +655,7 @@ fun CalmBrowserShell() {
                                     )
                                     DropdownMenuItem(
                                         text = { Text(if (adBlockEnabled) "广告屏蔽（开，已拦 ${currentTab?.adBlockedCount ?: 0}）" else "广告屏蔽（关）") },
-                                        leadingIcon = { Icon(Icons.Default.Block, contentDescription = null) },
+                                        leadingIcon = { Icon(CalmIcons.Block, contentDescription = null) },
                                         onClick = {
                                             showTopMenu = false
                                             showAdBlockRules = true
@@ -661,7 +663,7 @@ fun CalmBrowserShell() {
                                     )
                                     DropdownMenuItem(
                                         text = { Text("管理屏蔽规则") },
-                                        leadingIcon = { Icon(Icons.Default.Rule, contentDescription = null) },
+                                        leadingIcon = { Icon(CalmIcons.Rule, contentDescription = null) },
                                         onClick = {
                                             showTopMenu = false
                                             showAdBlockRules = true
@@ -727,7 +729,7 @@ fun CalmBrowserShell() {
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "前进")
                     }
                     IconButton(onClick = { showBottomMoreSheet = true }) {
-                        Icon(Icons.Default.MoreHoriz, contentDescription = "更多")
+                        Icon(CalmIcons.MoreHoriz, contentDescription = "更多")
                     }
                     IconButton(onClick = {
                         activeSubModule = SubModule.NONE
@@ -743,7 +745,7 @@ fun CalmBrowserShell() {
                                 }
                             }
                         ) {
-                            Icon(Icons.Default.Tab, contentDescription = "标签页")
+                            Icon(CalmIcons.Tab, contentDescription = "标签页")
                         }
                     }
                 }
@@ -848,7 +850,7 @@ fun CalmBrowserShell() {
                                     .padding(horizontal = 12.dp, vertical = 10.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.Link,
+                                    CalmIcons.Link,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp)
@@ -956,7 +958,7 @@ fun CalmBrowserShell() {
                         // AI 助手：纯对话，不依赖当前网页
                         ListItem(
                             headlineContent = { Text("AI 助手") },
-                            leadingContent = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
+                            leadingContent = { Icon(CalmIcons.AutoAwesome, contentDescription = null) },
                             modifier = Modifier.clickable {
                                 showBottomMoreSheet = false
                                 showAiChat = true
@@ -1225,13 +1227,13 @@ fun HomePageContent(
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             listOf(
-                Triple("下载", Icons.Default.Download) { onOpenModule(SubModule.DOWNLOADS) },
-                Triple("文件", Icons.Default.Folder) {
+                Triple("下载", CalmIcons.Download) { onOpenModule(SubModule.DOWNLOADS) },
+                Triple("文件", CalmIcons.Folder) {
                     com.example.calm.downloader.DownloadCenterEntry.requestTab(2)
                     onOpenModule(SubModule.DOWNLOADS)
                 },
                 Triple("书签", Icons.Default.Star) { onOpenModule(SubModule.BOOKMARKS) },
-                Triple("RSS", Icons.Default.RssFeed) { onOpenModule(SubModule.RSS) },
+                Triple("RSS", CalmIcons.RssFeed) { onOpenModule(SubModule.RSS) },
                 Triple("设置", Icons.Default.Settings) { onOpenModule(SubModule.SETTINGS) }
             ).forEach { (label, icon, action) ->
                 Column(

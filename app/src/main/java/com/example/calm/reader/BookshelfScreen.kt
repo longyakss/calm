@@ -1,5 +1,7 @@
 package com.example.calm.reader
 
+import com.example.calm.ui.icons.CalmIcons
+
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -7,8 +9,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.MenuBook
+
+
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -181,7 +183,7 @@ fun BookshelfScreen(
                 DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
                     DropdownMenuItem(
                         text = { Text("添加本地电子书") },
-                        leadingIcon = { Icon(Icons.Default.MenuBook, contentDescription = null, Modifier.size(18.dp)) },
+                        leadingIcon = { Icon(CalmIcons.MenuBook, contentDescription = null, Modifier.size(18.dp)) },
                         onClick = {
                             showMoreMenu = false
                             pickMode = "novel"
@@ -189,7 +191,7 @@ fun BookshelfScreen(
                     )
                     DropdownMenuItem(
                         text = { Text("添加本地漫画") },
-                        leadingIcon = { Icon(Icons.Default.Image, contentDescription = null, Modifier.size(18.dp)) },
+                        leadingIcon = { Icon(CalmIcons.Image, contentDescription = null, Modifier.size(18.dp)) },
                         onClick = {
                             showMoreMenu = false
                             pickMode = "comic"
@@ -243,9 +245,9 @@ fun BookshelfScreen(
                     ) {
                         Icon(
                             if (book.type == BookshelfStore.TYPE_COMIC) {
-                                Icons.Default.Image
+                                CalmIcons.Image
                             } else {
-                                Icons.Default.MenuBook
+                                CalmIcons.MenuBook
                             },
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,

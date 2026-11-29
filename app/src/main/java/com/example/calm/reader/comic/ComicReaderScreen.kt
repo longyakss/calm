@@ -1,5 +1,7 @@
 package com.example.calm.reader.comic
 
+import com.example.calm.ui.icons.CalmIcons
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -19,9 +21,9 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.ViewAgenda
+
+
+
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshotFlow
@@ -163,7 +165,7 @@ fun ComicReaderScreen(
                 // 模式切换
                 TextButton(onClick = { mode = if (mode == ComicMode.WEBTOON) ComicMode.PAGED else ComicMode.WEBTOON }) {
                     Icon(
-                        if (mode == ComicMode.WEBTOON) Icons.AutoMirrored.Filled.MenuBook else Icons.Default.ViewAgenda,
+                        if (mode == ComicMode.WEBTOON) CalmIcons.MenuBook else CalmIcons.ViewAgenda,
                         contentDescription = null,
                         Modifier.size(16.dp),
                         tint = Color.White
@@ -179,7 +181,7 @@ fun ComicReaderScreen(
                 if (mode == ComicMode.PAGED) {
                     TextButton(onClick = { rtl = !rtl }) {
                         Icon(
-                            Icons.Default.SwapHoriz,
+                            CalmIcons.SwapHoriz,
                             contentDescription = null,
                             Modifier.size(16.dp),
                             tint = Color.White

@@ -1,5 +1,7 @@
 package com.example.calm.browser
 
+import com.example.calm.ui.icons.CalmIcons
+
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -11,12 +13,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
+
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
+
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Folder
+
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
@@ -105,7 +107,7 @@ fun BookmarkScreen(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.Folder,
+                                    CalmIcons.Folder,
                                     contentDescription = null,
                                     Modifier.size(16.dp),
                                     tint = MaterialTheme.colorScheme.primary
@@ -137,7 +139,7 @@ fun BookmarkScreen(
         DropdownMenu(expanded = true, onDismissRequest = { menuTarget = null }) {
             DropdownMenuItem(
                 text = { Text("后台打开", fontSize = 13.sp) },
-                leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null, Modifier.size(16.dp)) },
+                leadingIcon = { Icon(CalmIcons.Folder, contentDescription = null, Modifier.size(16.dp)) },
                 onClick = {
                     menuTarget = null
                     onOpenBackground(item.url)
@@ -147,7 +149,7 @@ fun BookmarkScreen(
             DropdownMenuItem(
                 text = { Text("新标签页打开", fontSize = 13.sp) },
                 leadingIcon = {
-                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, Modifier.size(16.dp))
+                    Icon(CalmIcons.OpenInNew, contentDescription = null, Modifier.size(16.dp))
                 },
                 onClick = {
                     menuTarget = null
@@ -467,7 +469,7 @@ fun HistoryScreen(onClose: () -> Unit, onOpenUrl: (String) -> Unit) {
                 enabled = history.isNotEmpty(),
                 onClick = { showClearConfirm = true }
             ) {
-                Icon(Icons.Default.DeleteSweep, contentDescription = null, Modifier.size(16.dp))
+                Icon(CalmIcons.DeleteSweep, contentDescription = null, Modifier.size(16.dp))
                 Text("清空", fontSize = 12.sp)
             }
         }

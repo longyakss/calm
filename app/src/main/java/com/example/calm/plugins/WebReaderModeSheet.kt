@@ -1,10 +1,12 @@
 package com.example.calm.plugins
 
+import com.example.calm.ui.icons.CalmIcons
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
+
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -145,7 +147,7 @@ fun WebReaderModeSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
                 )
                 TextButton(onClick = { showAiSummary = true }) {
                     Icon(
-                        Icons.Default.AutoAwesome,
+                        CalmIcons.AutoAwesome,
                         contentDescription = null,
                         Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.primary

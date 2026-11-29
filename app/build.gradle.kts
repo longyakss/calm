@@ -81,7 +81,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended") // 底部导航栏与播放器图标库
+    implementation("androidx.compose.material:material-icons-core") // 常用图标;扩展图标在 ui/icons/ExtraIcons.kt 本地定义
     implementation("androidx.navigation:navigation-compose:2.7.7") // 页面路由跳转
 
     // 3. 网络请求 OkHttp (支撑 NetworkClient 抗弱网与下载器)

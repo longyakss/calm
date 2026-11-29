@@ -1,5 +1,7 @@
 package com.example.calm.media
 
+import com.example.calm.ui.icons.CalmIcons
+
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
@@ -525,7 +527,7 @@ fun CalmVideoPlayerScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     Icon(
-                        Icons.Default.FastForward,
+                        CalmIcons.FastForward,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp)
@@ -594,7 +596,7 @@ fun CalmVideoPlayerScreen(
                         },
                         leadingIcon = {
                             Icon(
-                                Icons.Default.Headphones,
+                                CalmIcons.Headphones,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -688,7 +690,7 @@ fun CalmVideoPlayerScreen(
                                 mediaController?.let { if (it.isPlaying) it.pause() else it.play() }
                             }) {
                                 Icon(
-                                    imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    imageVector = if (isPlaying) CalmIcons.Pause else Icons.Default.PlayArrow,
                                     contentDescription = "播放或暂停",
                                     tint = Color.White,
                                     modifier = Modifier.size(28.dp)
@@ -698,13 +700,13 @@ fun CalmVideoPlayerScreen(
                             IconButton(onClick = {
                                 mediaController?.let { it.seekTo((it.currentPosition - 10_000L).coerceAtLeast(0L)) }
                             }) {
-                                Icon(Icons.Default.Replay10, contentDescription = "快退10秒", tint = Color.White)
+                                Icon(CalmIcons.Replay10, contentDescription = "快退10秒", tint = Color.White)
                             }
                             // 快进 10 秒
                             IconButton(onClick = {
                                 mediaController?.let { it.seekTo(it.currentPosition + 10_000L) }
                             }) {
-                                Icon(Icons.Default.Forward10, contentDescription = "快进10秒", tint = Color.White)
+                                Icon(CalmIcons.Forward10, contentDescription = "快进10秒", tint = Color.White)
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -731,7 +733,7 @@ fun CalmVideoPlayerScreen(
                             // 横竖屏全屏切换
                             IconButton(onClick = { toggleOrientation() }) {
                                 Icon(
-                                    imageVector = if (isLandscape) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                                    imageVector = if (isLandscape) CalmIcons.FullscreenExit else CalmIcons.Fullscreen,
                                     contentDescription = "全屏切换",
                                     tint = Color.White
                                 )
