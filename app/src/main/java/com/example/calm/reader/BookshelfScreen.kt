@@ -56,6 +56,7 @@ data class ShelfBook(
 object BookshelfStore {
     const val TYPE_NOVEL = "novel"
     const val TYPE_COMIC = "comic"
+    const val TYPE_DOC = "doc"   // PDF 等文档（跨格式统一书架，功能清单 #14）
 
     private val Context.bookshelfStore by preferencesDataStore(name = "calm_bookshelf")
     private val KEY_BOOKS = stringPreferencesKey("books_json")
@@ -140,7 +141,7 @@ fun BookshelfScreen(
         .collectAsStateWithLifecycle(initialValue = emptyList())
     var tab by rememberSaveable { mutableIntStateOf(0) } // 0 小说 / 1 漫画
     var showMoreMenu by remember { mutableStateOf(false) }
-    var pickMode by remember { mutableStateOf<String?>(null) } // "novel" | "comic"
+    var pickMode by remember { mutableStateOf<String?>(null) } // "novel" | "comic" | "doc"
     var deleteTarget by remember { mutableStateOf<ShelfBook?>(null) }
     var deleteFilesChecked by remember { mutableStateOf(true) }
 
@@ -190,6 +191,13 @@ fun BookshelfScreen(
                         }
                     )
                     DropdownMenuItem(
+                        text = { Text("添加本地文档(PDF)") },
+                        onClick = {
+                            showMoreMenu = false
+                            pickMode = "doc"
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("添加本地漫画") },
                         leadingIcon = { Icon(CalmIcons.Image, contentDescription = null, Modifier.size(18.dp)) },
                         onClick = {
@@ -204,10 +212,15 @@ fun BookshelfScreen(
         TabRow(selectedTabIndex = tab) {
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("小说") })
             Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("漫画") })
+            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("文档") })
         }
 
         val filtered = books.filter {
-            if (tab == 0) it.type == BookshelfStore.TYPE_NOVEL else it.type == BookshelfStore.TYPE_COMIC
+            when (tab) {
+                0 -> it.type == BookshelfStore.TYPE_NOVEL
+                1 -> it.type == BookshelfStore.TYPE_COMIC
+                else -> it.type == BookshelfStore.TYPE_DOC
+            }
         }
 
         if (filtered.isEmpty()) {
@@ -235,10 +248,11 @@ fun BookshelfScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
-                                if (book.type == BookshelfStore.TYPE_COMIC) {
-                                    onOpenComic(book)
-                                } else {
+                                if (book.type == BookshelfStore.TYPE_NOVEL) {
                                     onOpenNovel(book)
+                                } else {
+                                    // comic 与 doc(PDF) 都走页渲染器,进度均存 lastPosition
+                                    onOpenComic(book)
                                 }
                             }
                             .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -262,10 +276,10 @@ fun BookshelfScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            val progress = if (book.type == BookshelfStore.TYPE_COMIC) {
-                                if (book.lastPosition > 0) "上次读到第 ${book.lastPosition + 1} 页" else "尚未阅读"
-                            } else {
+                            val progress = if (book.type == BookshelfStore.TYPE_NOVEL) {
                                 if (book.lastChapter > 0) "上次读到第 ${book.lastChapter + 1} 章" else "尚未阅读"
+                            } else {
+                                if (book.lastPosition > 0) "上次读到第 ${book.lastPosition + 1} 页" else "尚未阅读"
                             }
                             Text(
                                 text = progress,
@@ -324,10 +338,10 @@ fun BookshelfScreen(
         com.example.calm.files.FilePickerDialog(
             allowDirectories = mode == "comic",
             fileFilter = { file ->
-                if (mode == "novel") {
-                    file.isDirectory || file.extension.lowercase() in setOf("txt", "epub", "umd", "jar", "mobi", "azw3", "docx", "pptx")
-                } else {
-                    file.isDirectory || file.extension.lowercase() in setOf("zip", "cbz", "pdf")
+                when (mode) {
+                    "novel" -> file.isDirectory || file.extension.lowercase() in setOf("txt", "epub", "umd", "jar", "mobi", "azw3", "docx", "pptx")
+                    "doc" -> file.isDirectory || file.extension.lowercase() == "pdf"
+                    else -> file.isDirectory || file.extension.lowercase() in setOf("zip", "cbz")
                 }
             },
             onPicked = { file ->
