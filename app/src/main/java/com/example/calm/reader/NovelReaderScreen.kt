@@ -8,7 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -351,7 +351,14 @@ fun NovelReaderScreen(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
-                    LazyColumn {
+                    // 打开即定位到当前章（功能清单 #13：目录可点击跳转的可用性补全）
+                    val tocListState = rememberLazyListState()
+                    LaunchedEffect(showToc, currentChapter) {
+                        if (showToc && currentChapter in 0 until chapterCount) {
+                            tocListState.scrollToItem(currentChapter)
+                        }
+                    }
+                    LazyColumn(state = tocListState) {
                         items(chapterCount) { index ->
                             Text(
                                 text = chapterTitle(index),

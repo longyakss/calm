@@ -204,12 +204,18 @@ object BookParser {
 
         val chapters = mutableListOf<BookChapter>()
         val hrefs = if (spineIds.isNotEmpty()) spineIds.mapNotNull { manifest[it] } else manifest.values
+        // NCX/nav 目录：href(去片段) → 目录标题（比 <title> 更友好，如「第一章 xxx」）
+        val tocTitles = parseEpubToc(zip, opfBase, opfText, manifest)
         for (href in hrefs) {
-            val entryPath = resolveZipPath(opfBase, href.substringBefore('#'))
+            val plainHref = href.substringBefore('#')
+            val entryPath = resolveZipPath(opfBase, plainHref)
             val bytes = readZipEntry(zip, entryPath) ?: continue
             val (title, content) = extractHtml(bytes)
             if (content.isNotBlank()) {
-                chapters.add(BookChapter(title.ifBlank { "章节 ${chapters.size + 1}" }, content))
+                val name = tocTitles[plainHref]?.takeIf { it.isNotBlank() }
+                    ?: title.takeIf { it.isNotBlank() && it != bookTitle }
+                    ?: "章节 ${chapters.size + 1}"
+                chapters.add(BookChapter(name, content))
             }
         }
         if (chapters.isEmpty()) throw IllegalArgumentException("EPUB 未解析到章节内容")
@@ -1366,6 +1372,59 @@ return ParsedBook(file.nameWithoutExtension, "JAR", chapters)
     private fun attr(tag: String, name: String): String? =
         Regex("$name\\s*=\\s*\"([^\"]*)\"").find(tag)?.groupValues?.get(1)
             ?: Regex("$name\\s*=\\s*'([^']*)'").find(tag)?.groupValues?.get(1)
+
+    /**
+     * EPUB 目录（NCX 2.0 / EPUB3 nav XHTML）→ href → 标题 映射。
+     * 失败静默返回空（目录只是标题增强，不阻断解析）。
+     */
+    private fun parseEpubToc(
+        zip: ZipFile,
+        opfBase: String,
+        opfText: String,
+        manifest: Map<String, String>
+    ): Map<String, String> = runCatching {
+        val titles = mutableMapOf<String, String>()
+        // EPUB2：toc.ncx（manifest 里的 application/x-dtbncx+xml 或根目录 toc.ncx）
+        val ncxHref = Regex("<item\b[^>]*/?>", RegexOption.IGNORE_CASE).findAll(opfText)
+            .firstOrNull { it.value.contains("application/x-dtbncx", ignoreCase = true) }
+            ?.let { attr(it.value, "href") }
+            ?: "toc.ncx"
+        val ncxEntry = resolveZipPath(opfBase, ncxHref)
+        val ncx = readZipEntry(zip, ncxEntry)?.let { String(it, Charsets.UTF_8) }
+        if (ncx != null) {
+            val ncxBase = ncxEntry.substringBeforeLast('/', "")
+            Regex("<navpoint\b[\\s\\S]*?</navpoint>", RegexOption.IGNORE_CASE).findAll(ncx).forEach { np ->
+                val label = Regex("<text[^>]*>([\\s\\S]*?)</text>", RegexOption.IGNORE_CASE)
+                    .find(np.value)?.groupValues?.get(1)?.trim()
+                    ?.replace(Regex("<[^>]+>"), "")
+                val src = Regex("<content\b[^>]*").find(np.value)?.value?.let { attr(it, "src") }
+                if (!label.isNullOrBlank() && src != null) {
+                    titles[resolveZipPath(ncxBase, src.substringBefore('#')).substringAfterLast('/')] = label
+                }
+            }
+        }
+        // EPUB3：nav.xhtml（properties 含 nav 的 manifest 项）
+        val navHref = Regex("<item\b[^>]*/?>", RegexOption.IGNORE_CASE).findAll(opfText)
+            .firstOrNull { it.value.contains("properties=\"[^\"]*nav", ignoreCase = true) }
+            ?.let { attr(it.value, "href") }
+        if (navHref != null) {
+            val navEntry = resolveZipPath(opfBase, navHref)
+            val nav = readZipEntry(zip, navEntry)?.let { String(it, detectCharset(it).charset) }
+            if (nav != null) {
+                val navBase = navEntry.substringBeforeLast('/', "")
+                // toc 区域内的 <a href>…</a>（粗取全部 a 标签即可，重复 key 覆盖无害）
+                Regex("<a\b[^>]*href\\s*=\\s*\"([^\"]+)\"[^>]*>([\\s\\S]*?)</a>", RegexOption.IGNORE_CASE)
+                    .findAll(nav).forEach { m ->
+                        val label = m.groupValues[2].replace(Regex("<[^>]+>"), "").trim()
+                        val src = m.groupValues[1]
+                        if (label.isNotBlank()) {
+                            titles[resolveZipPath(navBase, src.substringBefore('#')).substringAfterLast('/')] = label
+                        }
+                    }
+            }
+        }
+        titles
+    }.getOrDefault(emptyMap())
 
     /** XHTML/HTML → (标题, 纯正文) */
     private fun extractHtml(bytes: ByteArray): Pair<String, String> {
