@@ -173,11 +173,18 @@ fun ResourceSnifferSheet(
                 .heightIn(max = 560.dp)
                 .padding(horizontal = 16.dp)
         ) {
-            Text(
-                text = "资源嗅探",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "资源嗅探",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                // 深度探测常驻标题右侧（原来藏在「链接」Tab 里，语音类页面不好找）
+                TextButton(onClick = { deepProbe() }, enabled = !deepProbeRunning) {
+                    Text(if (deepProbeRunning) "探测中…" else "深度探测", fontSize = 12.sp)
+                }
+            }
             Text(
                 text = tab?.title?.takeIf { it.isNotBlank() } ?: "当前标签页",
                 style = MaterialTheme.typography.bodySmall,
@@ -364,9 +371,6 @@ fun ResourceSnifferSheet(
                 ) {
                     TextButton(onClick = { scanPageLinks() }, enabled = !linkScanning) {
                         Text(if (linkScanning) "扫描中…" else "重新扫描", fontSize = 12.sp)
-                    }
-                    TextButton(onClick = { deepProbe() }) {
-                        Text("深度探测（模拟点击）", fontSize = 12.sp)
                     }
                 }
             }
