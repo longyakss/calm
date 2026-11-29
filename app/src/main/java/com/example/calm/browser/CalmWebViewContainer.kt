@@ -931,6 +931,13 @@ class CalmBridge(
         }
     }
 
+    /** 同步桥废弃提示:每进程每方法只记一次,提示脚本作者迁移到 Async 版(功能清单 #7) */
+    private fun warnSyncBridgeOnce(method: String) {
+        if (syncBridgeWarned.add(method)) {
+            android.util.Log.w("CalmBridge", "同步桥 $method 已废弃,请迁移到 ${method}Async(callbackId, ...)")
+        }
+    }
+
     /** 油猴脚本公共提示接口：CalmBridge.toast("消息") 弹系统 Toast */
     @JavascriptInterface
     fun toast(msg: String) {
@@ -979,7 +986,9 @@ class CalmBridge(
      * 沙箱线程同步执行,限 20MB。**同步版会阻塞页面 JS,脚本请优先用 fetchBinaryAsync**
      */
     @JavascriptInterface
+    @Deprecated("阻塞页面 JS,脚本请迁移 fetchBinaryAsync(功能清单 #7 同步桥异步化收尾)")
     fun fetchBinary(url: String, referer: String): String {
+        warnSyncBridgeOnce("fetchBinary")
         return httpGetBase64(url, referer, "image/*,*/*;q=0.8", DESKTOP_UA)
     }
 
@@ -989,7 +998,9 @@ class CalmBridge(
      * **同步版会阻塞页面 JS,脚本请优先用 fetchHtmlAsync**
      */
     @JavascriptInterface
+    @Deprecated("阻塞页面 JS,脚本请迁移 fetchHtmlAsync(功能清单 #7 同步桥异步化收尾)")
     fun fetchHtml(url: String, referer: String): String {
+        warnSyncBridgeOnce("fetchHtml")
         if (url.isBlank() || url.length > 2000 || !url.startsWith("http")) return "ERR:非法地址"
         // 复用 WebView Cookie(登录态/Cloudflare)
         val cookies = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
@@ -1095,6 +1106,9 @@ class CalmBridge(
     }
 
     companion object {
+        /** 同步桥废弃警告去重(功能清单 #7) */
+        private val syncBridgeWarned = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
         /** 桥接异步任务线程池：限量并发，避免脚本批量抓图时线程爆炸 */
         private val ioPool = java.util.concurrent.Executors.newFixedThreadPool(4) { r ->
             Thread(r, "calm-bridge-io").apply { isDaemon = true }
