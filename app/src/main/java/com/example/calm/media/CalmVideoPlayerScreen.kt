@@ -59,6 +59,9 @@ import androidx.media3.ui.PlayerView
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import android.content.Intent
+import android.net.Uri
+import androidx.media3.common.PlaybackException
 
 /**
  * 清晰度轨道数据模型
@@ -130,6 +133,13 @@ fun CalmVideoPlayerScreen(
     var qualityOptions by remember { mutableStateOf<List<VideoQualityOption>>(emptyList()) }
     var selectedQualityLabel by remember { mutableStateOf("自动") }
 
+    // 播放故障诊断（方案 C）：错误可见 + 降画质重试 + 结构化日志
+    var failure by remember { mutableStateOf<PlaybackDiagnostics.Diagnosis?>(null) }
+    var currentCodec by remember { mutableStateOf<VideoCodec?>(null) }
+    var triedLowerQuality by remember { mutableStateOf(false) }
+    var preflightShown by remember { mutableStateOf(false) }
+    var preflightWarning by remember { mutableStateOf<String?>(null) }
+
     // 1. 绑定 CalmPlaybackService
     DisposableEffect(context) {
         val sessionToken = SessionToken(
@@ -177,6 +187,66 @@ fun CalmVideoPlayerScreen(
 
                 override fun onTracksChanged(tracks: Tracks) {
                     qualityOptions = parseVideoQualities(tracks)
+                    // 打开前预警：拿到真实编码后检查设备能力（每首片源只提示一次）
+                    if (!preflightShown) {
+                        val fmt = runCatching {
+                            tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO }?.let { g ->
+                                (0 until g.length).firstOrNull { g.isTrackSupported(it) }?.let { g.getTrackFormat(it) }
+                            }
+                        }.getOrNull()
+                        val codec = PlaybackDiagnostics.codecOf(fmt)
+                        val warn = PlaybackDiagnostics.preflightWarning(codec, fmt?.height ?: 0)
+                        if (warn != null) {
+                            preflightShown = true
+                            preflightWarning = warn
+                            PlaybackDiagnostics.logFailure(
+                                null,
+                                PlaybackDiagnostics.diagnose(
+                                    PlaybackException("preflight", null,
+                                        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED),
+                                    codec
+                                ),
+                                videoUrl, fmt?.height ?: 0, extra = "preflight"
+                            )
+                        }
+                    }
+                    // 记录当前实际选中的视频编码（用于错误诊断）
+                    currentCodec = runCatching {
+                        tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO }
+                            ?.let { g ->
+                                for (i in 0 until g.length) {
+                                    if (g.isTrackSelected(i)) return@let PlaybackDiagnostics.codecOf(g.getTrackFormat(i))
+                                }
+                                // 没有选中（如后台纯音频模式）时取第一个可用轨
+                                (0 until g.length).firstOrNull { g.isTrackSupported(it) }
+                                    ?.let { PlaybackDiagnostics.codecOf(g.getTrackFormat(it)) }
+                            }
+                    }.getOrNull()
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    val diag = PlaybackDiagnostics.diagnose(error, currentCodec)
+                    PlaybackDiagnostics.logFailure(error, diag, videoUrl)
+                    failure = diag
+
+                    // 自动降画质重试：多码率源才有效，且只试一次
+                    if (diag.suggestLowerQuality && !triedLowerQuality) {
+                        val lower = qualityOptions
+                            .filter { !it.isAuto }
+                            .lastOrNull { it.label != selectedQualityLabel }
+                        if (lower != null) {
+                            triedLowerQuality = true
+                            selectedQualityLabel = lower.label
+                            applyVideoQuality(controller, lower)
+                            PlaybackDiagnostics.logFailure(
+                                error, diag, videoUrl,
+                                extra = "autoRetry -> ${lower.label}"
+                            )
+                            controller.prepare()
+                            controller.play()
+                            failure = null // 重试期间不弹窗
+                        }
+                    }
                 }
             })
         }, ContextCompat.getMainExecutor(context))
@@ -705,6 +775,103 @@ fun CalmVideoPlayerScreen(
         }
     }
 
+    // ================= 打开前预警（编码设备不支持 → 非阻断提示，可手动关闭） =================
+    preflightWarning?.let { warn ->
+        Box(modifier = Modifier.fillMaxSize()) {
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 64.dp, start = 16.dp, end = 16.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)
+                ) {
+                    Text(
+                        warn,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { preflightWarning = null }) {
+                        Text("知道了", fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+
+    // ================= 播放失败提示（方案 C：失败可见 + 可操作出口） =================
+    failure?.let { diag ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { failure = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.padding(24.dp)
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text(diag.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        diag.detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    // 编码/设备能力摘要，方便用户反馈问题时一眼看清
+                    Spacer(Modifier.height(10.dp))
+                    val support = PlaybackDiagnostics.deviceSupport()
+                    Text(
+                        "片源：${diag.codec?.displayName ?: "未知"} · " +
+                            "本机硬解：H.264 ${yn(support.avc)} / H.265 ${yn(support.hevc)} / " +
+                            "HEVC10bit ${yn(support.hevcMain10)} / AV1 ${yn(support.av1)}",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // 重试
+                        OutlinedButton(onClick = {
+                            failure = null
+                            mediaController?.apply { prepare(); play() }
+                        }) { Text("重试") }
+
+                        // 切到较低清晰度（有多码率才显示）
+                        val lower = qualityOptions.filter { !it.isAuto }
+                            .firstOrNull { it.label != selectedQualityLabel }
+                        if (lower != null) {
+                            OutlinedButton(onClick = {
+                                failure = null
+                                selectedQualityLabel = lower.label
+                                applyVideoQuality(mediaController, lower)
+                                mediaController?.apply { prepare(); play() }
+                            }) { Text("切换 ${lower.label}") }
+                        }
+
+                        // 用其他应用打开（仅本地/直链可用）
+                        if (diag.suggestExternal && videoUrl.startsWith("http")) {
+                            Button(onClick = {
+                                failure = null
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(Uri.parse(videoUrl), "video/*")
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                    )
+                                }
+                            }) { Text("外部播放器") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // ================= 弹窗 2：m3u8 清晰度切换面板 =================
     if (showQualitySheet) {
         ModalBottomSheet(onDismissRequest = { showQualitySheet = false }) {
@@ -808,3 +975,7 @@ private fun formatDurationMs(ms: Long): String {
         String.format("%02d:%02d", minutes, seconds)
     }
 }
+
+
+/** 布尔 → 「支持/不支持」的简写，用于错误弹窗里的能力摘要 */
+private fun yn(v: Boolean): String = if (v) "✓" else "✗"

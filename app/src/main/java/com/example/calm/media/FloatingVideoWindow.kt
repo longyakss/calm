@@ -48,6 +48,14 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlin.math.abs
+import androidx.media3.common.C
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.TextButton
 
 /**
  * 网页视频小窗状态（全局）：JS 钩子捕获到网页视频点击后填充，覆盖层自动浮现。
@@ -100,6 +108,8 @@ fun FloatingVideoOverlay(
     val url = FloatingVideo.url ?: return
     val context = LocalContext.current
     val activity = context as? android.app.Activity
+    // 播放失败信息（小窗内可见，title to detail）
+    var lastError by remember(url) { mutableStateOf<Pair<String, String>?>(null) }
 
     // 独立播放器实例：url 变化即重建，关闭即释放
     // embed 模式（YouTube 官方播放器）不需要 ExoPlayer，避免拿页面 URL 当媒体解析
@@ -107,7 +117,17 @@ fun FloatingVideoOverlay(
         if (FloatingVideo.embedUrl != null) null else ExoPlayer.Builder(context).build().apply {
             addListener(object : androidx.media3.common.Player.Listener {
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                    android.util.Log.i("CalmVid", "floating player error: ${error.errorCodeName} ${error.message}")
+                    // 小窗无法弹复杂 UI：记录结构化日志 + 记录一个可见错误，
+                    // 用户可从小窗底部状态看到原因（详见 PlaybackDiagnostics）
+                    val codec = runCatching {
+                        currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO }?.let { g ->
+                            (0 until g.length).firstOrNull { g.isTrackSelected(it) }
+                                ?.let { PlaybackDiagnostics.codecOf(g.getTrackFormat(it)) }
+                        }
+                    }.getOrNull()
+                    val diag = PlaybackDiagnostics.diagnose(error, codec)
+                    PlaybackDiagnostics.logFailure(error, diag, url, extra = "ui=floating")
+                    lastError = diag.title to diag.detail
                 }
                 override fun onPlaybackStateChanged(state: Int) {
                     android.util.Log.i("CalmVid", "floating state=$state")
@@ -222,6 +242,44 @@ fun FloatingVideoOverlay(
                         },
                         modifier = Modifier.fillMaxSize()
                     )
+                    }
+                    // 播放失败提示（方案 C：小窗内可见，附「用其他播放器打开」出口）
+                    lastError?.let { (title, detail) ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.85f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(12.dp)
+                            ) {
+                                Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    detail, color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp,
+                                    textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    TextButton(onClick = {
+                                        lastError = null
+                                        runCatching { player?.apply { prepare(); play() } }
+                                    }) { Text("重试", color = Color(0xFF80CBC4), fontSize = 12.sp) }
+                                    TextButton(onClick = {
+                                        runCatching {
+                                            context.startActivity(
+                                                android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                                                    setDataAndType(android.net.Uri.parse(url), "video/*")
+                                                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                }
+                                            )
+                                        }
+                                    }) { Text("外部播放", color = Color(0xFF80CBC4), fontSize = 12.sp) }
+                                }
+                            }
+                        }
                     }
                     // 手势层（叠加在画面上）
                     Box(
