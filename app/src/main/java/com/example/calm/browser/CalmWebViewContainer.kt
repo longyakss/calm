@@ -608,8 +608,10 @@ private fun createWebView(
             // 油猴脚本：注入匹配当前 URL 的已启用脚本
             // evaluateJavascript 而非 loadUrl("javascript:")：后者按 URL 解析，
             // 脚本里的 %、# 等字符会被转义/截断（大脚本必踩）
+            // 页面即将重注入:清掉上一页的菜单命令(新脚本马上会重新注册)
+            tab.scriptMenuCommands.clear()
             UserscriptManager.scriptsForUrl(userScripts(), url).forEach { script ->
-                runCatching { view.evaluateJavascript(script.code, null) }
+                runCatching { view.evaluateJavascript(GM_MENU_SHIM_JS + script.code, null) }
             }
         }
 
@@ -711,6 +713,18 @@ private fun createWebView(
         "CalmBridge"
     )
 }
+
+/** GM_registerMenuCommand shim(功能清单 #6):脚本回调挂 window,原生菜单点击时触发 */
+private const val GM_MENU_SHIM_JS =
+    "javascript:(function(){" +
+        "if(window.__calmGmMenuReady)return;" +
+        "window.__calmGmMenuReady=true;" +
+        "window.GM_registerMenuCommand=function(label,fn){" +
+        "try{var id='m'+(window.__calmMenuSeq=(window.__calmMenuSeq||0)+1);" +
+        "window['__calmMenuCb_'+id]=fn;" +
+        "CalmBridge.registerMenuCommand(String(label),id);return id;}catch(e){return null;}" +
+        "};" +
+        "})();"
 
 /** 长按输入框轻量化 JS 钩子（contextmenu 兼容安卓长按） */
 private const val INPUT_HOOK_JS =
@@ -929,6 +943,20 @@ class CalmBridge(
         } catch (e: Exception) {
             "保存失败: ${e.message ?: e.javaClass.simpleName}"
         }
+    }
+
+    /**
+     * 脚本菜单命令(功能清单 #6,GM_registerMenuCommand 等价):
+     * 脚本调 CalmBridge.registerMenuCommand(标签, 回调ID),条目进浏览器 ⋮ 菜单;
+     * 点击时原生 evaluateJavascript 调 window['__calmMenuCb_'+id]()
+     */
+    @JavascriptInterface
+    fun registerMenuCommand(label: String, callbackId: String) {
+        if (label.isBlank() || callbackId.isBlank() || callbackId.length > 64) return
+        val cleanLabel = label.take(40)
+        tab.scriptMenuCommands.removeAll { it.second == callbackId }
+        tab.scriptMenuCommands.add(cleanLabel to callbackId)
+        if (tab.scriptMenuCommands.size > 20) tab.scriptMenuCommands.removeAt(0)
     }
 
     /** 同步桥废弃提示:每进程每方法只记一次,提示脚本作者迁移到 Async 版(功能清单 #7) */

@@ -41,6 +41,10 @@ class BrowserTab(val id: Long, val identityId: String = IdentityManager.activeId
     /** 本标签页已拦截的广告请求数（AdBlock 实时统计） */
     var adBlockedCount: Int by mutableIntStateOf(0)
 
+    /** 脚本注册的菜单命令（功能清单 #6 GM_registerMenuCommand 等价）:label to callbackId */
+    val scriptMenuCommands: MutableList<Pair<String, String>> =
+        java.util.concurrent.CopyOnWriteArrayList()
+
     /** WebView 尚未创建时暂存待加载地址 */
     var pendingUrl: String? = null
 

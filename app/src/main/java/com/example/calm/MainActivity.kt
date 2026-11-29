@@ -653,6 +653,22 @@ fun CalmBrowserShell() {
                                             showUserscript = true
                                         }
                                     )
+                                    // 脚本注册的菜单命令(功能清单 #6 GM_registerMenuCommand 等价)
+                                    val scriptMenus = currentTab?.scriptMenuCommands ?: emptyList()
+                                    scriptMenus.forEach { (label, cbId) ->
+                                        DropdownMenuItem(
+                                            text = { Text("脚本·$label") },
+                                            leadingIcon = { Icon(CalmIcons.Code, contentDescription = null) },
+                                            onClick = {
+                                                showTopMenu = false
+                                                val wv = currentTab?.webView
+                                                wv?.evaluateJavascript(
+                                                    "try{(window['__calmMenuCb_'+'$cbId']||function(){})()}catch(e){}",
+                                                    null
+                                                )
+                                            }
+                                        )
+                                    }
                                     DropdownMenuItem(
                                         text = { Text(if (adBlockEnabled) "广告屏蔽（开，已拦 ${currentTab?.adBlockedCount ?: 0}）" else "广告屏蔽（关）") },
                                         leadingIcon = { Icon(CalmIcons.Block, contentDescription = null) },
