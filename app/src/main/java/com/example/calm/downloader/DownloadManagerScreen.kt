@@ -35,6 +35,7 @@ import com.example.calm.files.FileManagerScreen
 import com.example.calm.reader.BookshelfScreen
 import com.example.calm.media.CalmVideoPlayerScreen
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.rememberCoroutineScope
 import java.io.File
 
 /**
@@ -68,9 +69,20 @@ fun DownloadCenterScreen(
     var showImagePreview by remember { mutableStateOf<java.io.File?>(null) }
     var showArchivePreview by remember { mutableStateOf<java.io.File?>(null) }
     var showKeepAlive by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     val tasks by DownloadManager.observeAll()
         .collectAsStateWithLifecycle(initialValue = emptyList())
+    // 闭环「下载 → 书架」：已完成电子书未入架时提示一键加入
+    val shelfPaths by com.example.calm.reader.BookshelfStore.booksFlow(context)
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val ebookExts = setOf("txt", "epub", "umd", "jar", "mobi", "azw3", "docx", "pptx")
+    val shelfSet = shelfPaths.map { it.path }.toSet()
+    val shelfCandidates = tasks.filter {
+        it.status == DownloadEntity.STATUS_COMPLETED && it.localPath.isNotBlank() &&
+            it.fileName.substringAfterLast(".").lowercase() in ebookExts
+    }
+    var shelfIgnored by remember { mutableStateOf(false) }
     // 每秒重组：用 worker 内存直供的实时进度/状态覆盖 Room 值（下载中检测不到状态/完成延迟的修复）
     val liveTasks = tasks.map { t ->
         val live = CalmDownloadWorker.liveProgress[t.id]

@@ -905,6 +905,26 @@ class CalmBridge(
                     context, arrayOf(target.absolutePath), arrayOf(mimeType), null
                 )
             }
+            // 闭环：脚本产出同步到下载中心「已完成」+ 应用日志（此前只返回 "ok"，用户在别处找不到文件）
+            runCatching {
+                com.example.calm.core.LogStore.log(
+                    "脚本保存", "$safeName → ${target.absolutePath}"
+                )
+                kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                com.example.calm.downloader.DownloadDatabase.getInstance(context)
+                    .downloadDao().insert(
+                        com.example.calm.downloader.DownloadEntity(
+                            url = "calm-script://saveFile",
+                            fileName = safeName,
+                            localPath = target.absolutePath,
+                            downloadedBytes = data.size.toLong(),
+                            totalSize = data.size.toLong(),
+                            status = com.example.calm.downloader.DownloadEntity.STATUS_COMPLETED,
+                            supportResume = false
+                        )
+                    )
+                }
+            }.onFailure { android.util.Log.w("CalmBridge", "脚本文件登记失败", it) }
             "ok"
         } catch (e: Exception) {
             "保存失败: ${e.message ?: e.javaClass.simpleName}"

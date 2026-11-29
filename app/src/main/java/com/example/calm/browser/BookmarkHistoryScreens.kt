@@ -513,6 +513,23 @@ fun HistoryScreen(onClose: () -> Unit, onOpenUrl: (String) -> Unit) {
                                 color = MaterialTheme.colorScheme.outline
                             )
                         }
+                        // 稍后读：存进书签「稍后读」分组，书签页按文件夹自动归组
+                        IconButton(onClick = {
+                            scope.launch {
+                                BookmarkHistoryStore.addBookmark(
+                                    context,
+                                    BookmarkItem(
+                                        url = item.url,
+                                        title = item.title.ifBlank { item.url },
+                                        addedAt = System.currentTimeMillis(),
+                                        folder = "稍后读"
+                                    )
+                                )
+                                Toast.makeText(context, "已加入稍后读", Toast.LENGTH_SHORT).show()
+                            }
+                        }) {
+                            Icon(CalmIcons.Bookmarks, contentDescription = "稍后读", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outline)
+                        }
                         IconButton(onClick = {
                             scope.launch { BookmarkHistoryStore.removeHistory(context, item.url) }
                         }) {

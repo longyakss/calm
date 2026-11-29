@@ -55,6 +55,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            isShrinkResources = false // 资源收缩需配合 R8;开 R8 时一并打开
             if (hasSigning) signingConfig = signingConfigs.getByName("release")
         }
     }

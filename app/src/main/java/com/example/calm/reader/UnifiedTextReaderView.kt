@@ -6,6 +6,11 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import android.widget.Toast
 import androidx.compose.foundation.background
 import coil.compose.AsyncImage
 import androidx.compose.foundation.border
@@ -50,6 +55,7 @@ import androidx.compose.foundation.layout.defaultMinSize
  * - resetScrollKey：变化时滚动位置重置回顶部（如切换章节）
  */
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun UnifiedTextReaderView(
     paragraphs: List<String>,
     style: ReaderStyle,
@@ -68,12 +74,19 @@ fun UnifiedTextReaderView(
         }
     }
 
+    // 划词闭环：长按段落浮出操作条（翻译 / AI 解释 / 复制）
+    val readerContext = LocalContext.current
+    val readerScope = rememberCoroutineScope()
+    var barPara by remember { mutableStateOf<String?>(null) }
+    var aiDialogText by remember { mutableStateOf<String?>(null) }
+    var aiDialogMode by remember { mutableStateOf("ai") }
+
     androidx.compose.runtime.key(resetScrollKey) {
+        Box(modifier = modifier.fillMaxSize().background(Color(style.skin.background))) {
         LazyColumn(
             state = listState,
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxSize()
-                .background(Color(style.skin.background))
                 .padding(
                     horizontal = style.horizontalPadding.dp,
                     vertical = 24.dp
@@ -99,28 +112,151 @@ fun UnifiedTextReaderView(
                 } else {
                     para
                 }
-                Text(
-                    text = displayText,
-                    color = Color(style.skin.textColor),
-                    fontSize = style.fontSize.sp,
-                    lineHeight = (style.fontSize * style.lineSpacing).sp,
-                    fontFamily = typeface?.let { FontFamily(it) } ?: FontFamily.Default,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            color = if (highlighted) {
-                                Color(style.skin.textColor).copy(alpha = 0.12f)
-                            } else {
-                                Color.Transparent
-                            },
-                            shape = RoundedCornerShape(6.dp)
+                SelectionContainer {
+                    Text(
+                        text = displayText,
+                        color = Color(style.skin.textColor),
+                        fontSize = style.fontSize.sp,
+                        lineHeight = (style.fontSize * style.lineSpacing).sp,
+                        fontFamily = typeface?.let { FontFamily(it) } ?: FontFamily.Default,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .combinedClickable(
+                                onClick = {},
+                                onLongClick = { barPara = para }
+                            )
+                            .background(
+                                color = if (highlighted) {
+                                    Color(style.skin.textColor).copy(alpha = 0.12f)
+                                } else {
+                                    Color.Transparent
+                                },
+                                shape = RoundedCornerShape(6.dp)
+                            )
+                            .padding(horizontal = 4.dp)
+                            .padding(bottom = style.paragraphSpacing.dp)
+                    )
+                }
+            }
+        }
+        // 划词操作浮条
+        barPara?.let { paraText ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 24.dp)
+                    .background(Color.Black.copy(alpha = 0.85f), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                TextButton(onClick = {
+                    aiDialogText = paraText; aiDialogMode = "translate"; barPara = null
+                }) { Text("翻译", color = Color.White, fontSize = 13.sp) }
+                TextButton(onClick = {
+                    aiDialogText = paraText; aiDialogMode = "ai"; barPara = null
+                }) { Text("AI 解释", color = Color.White, fontSize = 13.sp) }
+                TextButton(onClick = {
+                    val cm = readerContext.getSystemService(Context.CLIPBOARD_SERVICE)
+                            as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("calm", paraText))
+                    Toast.makeText(readerContext, "已复制", Toast.LENGTH_SHORT).show()
+                    barPara = null
+                }) { Text("复制", color = Color.White, fontSize = 13.sp) }
+                TextButton(onClick = { barPara = null }) {
+                    Text("关闭", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+                }
+            }
+        }
+        }
+
+        aiDialogText?.let { sel ->
+            ReaderTextActionDialog(
+                text = sel,
+                mode = aiDialogMode,
+                onDismiss = { aiDialogText = null }
+            )
+        }
+    }
+}
+
+/**
+ * 划词结果弹窗：mode="translate" 先走翻译服务，失败回落 AI 翻译；
+ * mode="ai" 走 AI 流式解释。均可见失败原因（防御性设计）。
+ */
+@Composable
+private fun ReaderTextActionDialog(text: String, mode: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var result by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(true) }
+
+    LaunchedEffect(text, mode) {
+        busy = true; error = null; result = ""
+        if (mode == "translate") {
+            val direct = runCatching { com.example.calm.plugins.translateTextToChinese(text) }
+                .getOrNull()
+            if (direct != null) {
+                result = direct; busy = false
+            } else {
+                // 降级路径：翻译服务失败 → AI 翻译
+                try {
+                    val config = com.example.calm.plugins.ai.AiAssistantManager.loadConfig(context)
+                    result = com.example.calm.plugins.ai.AiAssistantManager.chatStream(
+                        config,
+                        listOf(
+                            "system" to "你是翻译引擎，把用户文本翻译成简体中文，只输出译文。",
+                            "user" to text
                         )
-                        .padding(horizontal = 4.dp)
-                        .padding(bottom = style.paragraphSpacing.dp)
-                )
+                    ) { result = it }
+                    busy = false
+                } catch (e: Exception) {
+                    error = "翻译失败，且未配置 AI 或 AI 也失败：${e.message ?: e.javaClass.simpleName}"
+                    busy = false
+                }
+            }
+        } else {
+            try {
+                val config = com.example.calm.plugins.ai.AiAssistantManager.loadConfig(context)
+                result = com.example.calm.plugins.ai.AiAssistantManager.chatStream(
+                    config,
+                    listOf(
+                        "system" to "你是阅读助手，用简体中文解释用户给出的文本（含义/背景/生词），简洁清晰。",
+                        "user" to text
+                    )
+                ) { result = it }
+                busy = false
+            } catch (e: Exception) {
+                error = "AI 未配置或请求失败：${e.message ?: e.javaClass.simpleName}"
+                busy = false
             }
         }
     }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (mode == "translate") "翻译" else "AI 解释") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                if (busy && result.isEmpty()) {
+                    Text("正在请求…", color = MaterialTheme.colorScheme.outline, fontSize = 14.sp)
+                }
+                if (result.isNotEmpty()) {
+                    SelectionContainer {
+                        Text(result, fontSize = 14.sp, lineHeight = 20.sp)
+                    }
+                }
+                error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                    Text(
+                        "可在 浏览器菜单 → AI 设置 配置模型",
+                        color = MaterialTheme.colorScheme.outline, fontSize = 12.sp
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } }
+    )
 }
 
 /** 自定义字体实时加载（缓存，路径变化才重载；加载失败回退默认字体） */

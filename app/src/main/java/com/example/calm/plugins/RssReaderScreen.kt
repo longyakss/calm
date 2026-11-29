@@ -1,5 +1,6 @@
 package com.example.calm.plugins
 
+import com.example.calm.plugins.ai.AiSummaryDialog
 import com.example.calm.ui.icons.CalmIcons
 
 import android.content.Context
@@ -446,6 +447,7 @@ fun RssReaderScreen(
     // 文章阅读（RSS 场景独立排版）
     readingItem?.let { item ->
         var showSettingsLocal by remember { mutableStateOf(false) }
+        var showAiSummary by remember { mutableStateOf(false) }
         Dialog(
             onDismissRequest = { readingItem = null },
             properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -478,6 +480,9 @@ fun RssReaderScreen(
                             Icon(CalmIcons.OpenInNew, contentDescription = "浏览器打开原文")
                         }
                     }
+                    TextButton(onClick = { showAiSummary = true }) {
+                        Text("AI总结", fontSize = 12.sp)
+                    }
                     TextButton(onClick = { showSettingsLocal = !showSettingsLocal }) {
                         Text("排版", fontSize = 12.sp)
                     }
@@ -488,6 +493,14 @@ fun RssReaderScreen(
                     style = style,
                     modifier = Modifier.weight(1f),
                     resetScrollKey = item.link.ifBlank { item.title }
+                )
+            }
+
+            if (showAiSummary) {
+                AiSummaryDialog(
+                    title = item.title,
+                    paragraphs = item.content.ifBlank { item.summary }.lines().filter { !it.startsWith("{{img:") && it.isNotBlank() },
+                    onDismiss = { showAiSummary = false }
                 )
             }
 
