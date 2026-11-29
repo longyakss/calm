@@ -71,6 +71,9 @@ import androidx.compose.ui.graphics.Brush
 import android.widget.Toast
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.foundation.layout.width
 
 /**
  * 网页视频小窗状态（全局）：JS 钩子捕获到网页视频点击后填充，覆盖层自动浮现。
@@ -82,12 +85,23 @@ object FloatingVideo {
     /** YouTube 等无法直链播放的站点：小窗内嵌 WebView（embed 播放器或移动 watch 页） */
     var embedUrl by mutableStateOf<String?>(null)
 
+    /**
+     * 来源：true = 从网页（嗅探/点击视频）打开，可提供「下载」按钮；
+     * false = 外部 Intent（文件/其他应用分享）打开，无需下载。
+     */
+    var fromWebPage by mutableStateOf(false)
+
+    /** 音频模式：关闭视频轨道渲染，仅播放声音（省电、可后台听） */
+    var audioOnly by mutableStateOf(false)
+
     /** blob:/data: 播放待接管标志：置位后本标签页一旦嗅探到视频直链立即弹小窗 */
     var awaitingBlob by mutableStateOf(false)
 
     fun reset() {
         url = null
         embedUrl = null
+        fromWebPage = false
+        audioOnly = false
     }
 
     /**
@@ -95,6 +109,7 @@ object FloatingVideo {
      * （SABR 流 ExoPlayer 解析不了）；否则用嗅探/轮询到的直链。
      */
     fun popupForPage(tabUrl: String, candidateUrl: String, title: String) {
+        fromWebPage = true
         val videoId = Regex("[?&]v=([A-Za-z0-9_-]{11})").find(tabUrl)?.groupValues?.get(1)
             ?: Regex("/shorts/([A-Za-z0-9_-]{11})").find(tabUrl)?.groupValues?.get(1)
         if (videoId != null) {
@@ -156,6 +171,11 @@ fun FloatingVideoOverlay(
                     android.util.Log.i("CalmVid", "floating state=$state")
                     durationMs = duration.coerceAtLeast(0L)
                     isPlayingNow = isPlaying
+                    // 播完自动重播（小窗是"划走继续看"的辅助视图，停下无意义）
+                    if (state == androidx.media3.common.Player.STATE_ENDED) {
+                        seekTo(0)
+                        play()
+                    }
                 }
 
                 override fun onIsPlayingChanged(playing: Boolean) {
@@ -300,6 +320,26 @@ fun FloatingVideoOverlay(
                         modifier = Modifier.fillMaxSize()
                     )
                     }
+                    // 音频模式：遮住画面（轨道虽已禁用，PlayerView 会残留最后一帧）
+                    if (FloatingVideo.audioOnly) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Default.Headphones,
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.8f),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text("音频播放中", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                            }
+                        }
+                    }
                     // 播放失败提示（方案 C：小窗内可见，附「用其他播放器打开」出口）
                     lastError?.let { (title, detail) ->
                         Box(
@@ -418,6 +458,28 @@ fun FloatingVideoOverlay(
                                         tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(16.dp)
                                     )
                                 }
+                                // 下载（仅网页来源显示：网页视频才有"下载到本地"的意义）
+                                if (FloatingVideo.fromWebPage) {
+                                    IconButton(
+                                        onClick = {
+                                            runCatching {
+                                                com.example.calm.downloader.DownloadManager.enqueueDownload(
+                                                    url = url,
+                                                    fileName = null
+                                                )
+                                            }
+                                            Toast.makeText(context, "已加入下载队列", Toast.LENGTH_SHORT).show()
+                                        },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Download,
+                                            contentDescription = "下载",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
                                 // 解码模式（软解未接入，仅展示当前为系统解码）
                                 TextButton(
                                     onClick = {
@@ -501,17 +563,6 @@ fun FloatingVideoOverlay(
                                     )
                                 )
                                 Text(formatFloatingTime(durationMs), color = Color.White, fontSize = 10.sp)
-                                if (FloatingVideo.embedUrl == null) {
-                                    IconButton(
-                                        onClick = { onExpandFullscreen(url, FloatingVideo.title) },
-                                        modifier = Modifier.size(28.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Fullscreen, contentDescription = "全屏",
-                                            tint = Color.White, modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
                             }
                         }
                     }
@@ -584,6 +635,33 @@ fun FloatingVideoOverlay(
                             .weight(1f)
                             .padding(start = 6.dp)
                     )
+                    // 耳机：切换音频模式（关闭视频轨道渲染，仅播放声音）
+                    if (FloatingVideo.embedUrl == null) {
+                        IconButton(
+                            onClick = {
+                                val p = player ?: return@IconButton
+                                val toAudioOnly = !FloatingVideo.audioOnly
+                                FloatingVideo.audioOnly = toAudioOnly
+                                val params = p.trackSelectionParameters.buildUpon()
+                                    .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, toAudioOnly)
+                                    .build()
+                                p.trackSelectionParameters = params
+                                Toast.makeText(
+                                    context,
+                                    if (toAudioOnly) "已切换为音频播放" else "已恢复视频画面",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Headphones,
+                                contentDescription = if (FloatingVideo.audioOnly) "恢复视频" else "音频播放",
+                                tint = if (FloatingVideo.audioOnly) MaterialTheme.colorScheme.primary else Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                     if (FloatingVideo.embedUrl == null) IconButton(
                         onClick = { onExpandFullscreen(url, FloatingVideo.title) },
                         modifier = Modifier.size(32.dp)

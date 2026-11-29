@@ -1142,6 +1142,8 @@ fun handleWebVideoPlaying(tab: BrowserTab, manager: BrowserTabManager, url: Stri
     } else {
         com.example.calm.media.FloatingVideo.url = url.trim()
         com.example.calm.media.FloatingVideo.title = tab.title
+        // 网页视频：允许小窗内「下载」按钮
+        com.example.calm.media.FloatingVideo.fromWebPage = true
     }
 }
 

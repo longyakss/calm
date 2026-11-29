@@ -1009,6 +1009,7 @@ fun CalmBrowserShell() {
                             com.example.calm.media.FloatingVideo.embedUrl = null
                             com.example.calm.media.FloatingVideo.url = it.url
                             com.example.calm.media.FloatingVideo.title = it.title.ifBlank { "视频" }
+                            com.example.calm.media.FloatingVideo.fromWebPage = true
                         }
                         showSnifferSheet = false
                     }
@@ -1082,6 +1083,7 @@ fun CalmBrowserShell() {
                         com.example.calm.media.FloatingVideo.embedUrl = null
                         com.example.calm.media.FloatingVideo.url = url
                         com.example.calm.media.FloatingVideo.title = ExternalPlay.title ?: "外部播放"
+                        com.example.calm.media.FloatingVideo.fromWebPage = false
                         ExternalPlay.url = null
                     }
                 }
