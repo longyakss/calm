@@ -1426,6 +1426,58 @@ return ParsedBook(file.nameWithoutExtension, "JAR", chapters)
         titles
     }.getOrDefault(emptyMap())
 
+    /**
+     * EPUB 原版排版（功能清单 #11）：把 zip 内条目解到 outDir（保持相对结构），
+     * 返回按 spine 顺序的章节 HTML 相对路径（相对 outDir）。防御性：
+     * 路径穿越条目跳过；单条目 >50MB 跳过；失败返回空列表由调用方给用户提示。
+     */
+    fun extractEpubForWebView(file: File, outDir: File): List<String> = runCatching {
+        val zip = ZipFile(file)
+        val container = readZipEntry(zip, "META-INF/container.xml")
+            ?: return emptyList()
+        val opfPath = Regex("full-path\\s*=\\s*\"([^\"]+)\"")
+            .find(String(container, Charsets.UTF_8))?.groupValues?.get(1)
+            ?: return emptyList()
+        val opfBytes = readZipEntry(zip, opfPath) ?: return emptyList()
+        val opfText = String(opfBytes, detectCharset(opfBytes).charset)
+        val opfBase = opfPath.substringBeforeLast('/', "")
+
+        val manifest = Regex("<item\\b[^>]*/?>", RegexOption.IGNORE_CASE).findAll(opfText)
+            .mapNotNull { tag ->
+                val id = attr(tag.value, "id") ?: return@mapNotNull null
+                val href = attr(tag.value, "href") ?: return@mapNotNull null
+                id to href
+            }.toMap()
+        val spineIds = Regex("<itemref\\b[^>]*>", RegexOption.IGNORE_CASE).findAll(opfText)
+            .mapNotNull { attr(it.value, "idref") }.toList()
+        val spineHrefs = if (spineIds.isNotEmpty()) spineIds.mapNotNull { manifest[it] } else manifest.values
+
+        // 全量解包（跳过 container/mimetype 与可疑路径）
+        outDir.mkdirs()
+        for (header in zip.fileHeaders) {
+            val name = header.fileName
+            if (name.endsWith("/") || name == "mimetype" || name.startsWith("META-INF/")) continue
+            if (name.contains("..")) continue
+            if (header.uncompressedSize > 50L * 1024 * 1024) continue
+            val target = File(outDir, name)
+            if (!target.canonicalPath.startsWith(outDir.canonicalPath)) continue
+            target.parentFile?.mkdirs()
+            runCatching {
+                zip.getInputStream(header).use { ins -> target.outputStream().use { out -> ins.copyTo(out) } }
+            }
+        }
+
+        val files = mutableListOf<String>()
+        for (href in spineHrefs) {
+            val rel = runCatching { java.net.URLDecoder.decode(href.substringBefore('#'), "UTF-8") }
+                .getOrDefault(href.substringBefore('#'))
+            val f = File(outDir, if (opfBase.isEmpty()) rel else "$opfBase/$rel")
+            if (f.exists()) files.add(if (opfBase.isEmpty()) rel else "$opfBase/$rel")
+        }
+        zip.close()
+        files
+    }.getOrDefault(emptyList())
+
     /** XHTML/HTML → (标题, 纯正文) */
     private fun extractHtml(bytes: ByteArray): Pair<String, String> {
         var raw = String(bytes, detectCharset(bytes).charset).trimStart('\uFEFF')

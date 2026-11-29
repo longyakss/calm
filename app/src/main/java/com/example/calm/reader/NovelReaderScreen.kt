@@ -151,6 +151,12 @@ fun NovelReaderScreen(
     val marks by ReaderMarks.marksFlow(context, book.absolutePath)
         .collectAsStateWithLifecycle(initialValue = emptyList())
     var showMarks by remember { mutableStateOf(false) }
+    // 功能清单 #11：EPUB 原版排版(WebView 渲染,保留自带 CSS/字体/图片)
+    var showEpubOriginal by remember { mutableStateOf(false) }
+    if (showEpubOriginal && book.extension.lowercase() == "epub") {
+        EpubReaderScreen(book = book, initialChapter = currentChapter) { showEpubOriginal = false }
+        return
+    }
 
     fun chapterTitle(index: Int): String = fullChapters?.getOrNull(index)?.title
         ?: txtIndex?.chapters?.getOrNull(index)?.title
@@ -306,6 +312,11 @@ fun NovelReaderScreen(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            if (officeExt == "epub") {
+                TextButton(onClick = { showEpubOriginal = !showEpubOriginal }) {
+                    Text(if (showEpubOriginal) "纯文本" else "原版", fontSize = 12.sp)
+                }
+            }
             IconButton(onClick = { showMarks = true }) {
                 Icon(CalmIcons.Checklist, contentDescription = "书签列表", tint = Color(style.skin.textColor))
             }
