@@ -580,7 +580,9 @@ private fun createWebView(
             tab.progress = 100
             tab.canGoBack = view.canGoBack()
             tab.canGoForward = view.canGoForward()
+            tab.autofillPrompting = false
             injectInputHook(view)
+            injectPasswordProbe(view)
             // 历史记录（隐私无痕身份不记录）
             if (url.startsWith("http") && tab.identityId != com.example.calm.identity.IdentityManager.INCOGNITO_ID) {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
@@ -725,6 +727,25 @@ private const val GM_MENU_SHIM_JS =
         "CalmBridge.registerMenuCommand(String(label),id);return id;}catch(e){return null;}" +
         "};" +
         "})();"
+
+/**
+ * 密码表单自动探测(功能清单 #10):页面加载后/聚焦密码框时上报一次,
+ * 原生侧匹配密码库命中才弹填充,不会无脑打扰
+ */
+private fun injectPasswordProbe(view: WebView) {
+    val js = "javascript:(function(){" +
+        "if(window.__calmPwdProbe)return;window.__calmPwdProbe=true;" +
+        "var ping=function(){" +
+        "try{var p=document.querySelector('input[type=password]');" +
+        "if(p&&p.offsetParent!==null)CalmBridge.onPasswordFormDetected(String(location.hostname));}catch(e){}" +
+        "};" +
+        "setTimeout(ping,800);" +
+        "document.addEventListener('focusin',function(e){" +
+        "if(e.target&&e.target.type==='password'){try{CalmBridge.onPasswordFormDetected(String(location.hostname));}catch(e2){}}}" +
+        ",true);" +
+        "})();"
+    runCatching { view.evaluateJavascript(js, null) }
+}
 
 /** 长按输入框轻量化 JS 钩子（contextmenu 兼容安卓长按） */
 private const val INPUT_HOOK_JS =
@@ -942,6 +963,24 @@ class CalmBridge(
             "ok"
         } catch (e: Exception) {
             "保存失败: ${e.message ?: e.javaClass.simpleName}"
+        }
+    }
+
+    /**
+     * 密码表单自动探测回调(功能清单 #10):密码库有该域名条目时,
+     * 走与长按填充相同的授权链路(生物识别/主密码确认后注入)
+     */
+    @JavascriptInterface
+    fun onPasswordFormDetected(hostname: String) {
+        if (hostname.isBlank()) return
+        val hasMatch = runCatching {
+            com.example.calm.vault.PasswordVaultRepository.matchEntries(context, hostname).isNotEmpty()
+        }.getOrDefault(false)
+        if (hasMatch && !tab.autofillPrompting) {
+            tab.autofillPrompting = true
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                onAutofillRequest(hostname, "password")
+            }
         }
     }
 
