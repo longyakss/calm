@@ -145,7 +145,14 @@ case "$cmd" in
         # 返回键到顶还不对（如停在弹窗/阅读器）：冷启动兜底
         A shell am force-stop "$PKG"
         A shell am start -n "$PKG/.MainActivity" >/dev/null
-        sleep 4
+        # 首次启动可能弹系统权限对话框：点掉 Allow/允许 再等主页（最多 12 轮）
+        i=0
+        while [ "$i" -lt 12 ]; do
+            if dump_nodes | awk -F'\t' '$1 ~ /搜索或输入网址/ {found=1} END {exit !found}'; then exit 0; fi
+            C=$(dump_nodes | awk -F'\t' '$1 ~ /^Allow$|^Allow all$|^允许$|^始终允许$/ {print $2" "$3; exit}')
+            if [ -n "$C" ]; then read -r c1 c2 <<< "$C"; A shell input tap "$c1" "$c2"; fi
+            sleep 1; i=$((i + 1))
+        done
         dump_nodes | awk -F'\t' '$1 ~ /搜索或输入网址/ {found=1} END {exit !found}' ;;
     eval)
         # 对当前 WebView 执行 JS（debug 构建 WebDebugBridge），结果进 logcat CalmDebug

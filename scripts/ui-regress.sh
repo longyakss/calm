@@ -29,6 +29,8 @@ ADB="${ADB:-C:/Users/LY/AppData/Local/Android/Sdk/platform-tools/adb.exe}"
 DEV="${CALM_DEV:-127.0.0.1:16416}"
 PKG="com.example.calm"
 APK="$(cd "$HERE/.." && pwd)/app/build/outputs/apk/debug/app-debug.apk"
+# 显式转成 Windows 路径(C:/...)：Git Bash 下 adb install 收到的 $APK 会被 MSYS 转成 /c/ 导致 stat 失败
+APK="$(cygpath -m "$APK" 2>/dev/null || echo "$APK")"
 export MSYS_NO_PATHCONV=1
 A() { "$ADB" -s "$DEV" "$@"; }
 
@@ -90,15 +92,16 @@ open_tab() {
 echo "[2] 下载中心"
 "$UI" tap_desc "更多" 5 >/dev/null || "$UI" tap 960 1031   # 底部「更多」（content-desc 优先，坐标兜底）
 sleep 1
-# 抽屉默认只露出上半部分：先上滑展开，再按文本定位（找不到时再多滑几次）
+# 先直接找，找不到再上滑展开（AVD/MuMu 抽屉展开方式不同，不能无条件先 swipe）
 tap_text() {
     local want="$1" tries="${2:-4}" c
-    "$UI" swipe 584 1000 584 500 400
-    sleep 1
+    # 取屏幕宽度：AVD 1080 / MuMu 1920，半宽用于 swipe 定位
+    local halfw=$("$ADB" -s "$DEV" shell wm size 2>/dev/null | tr -d '\r' | grep -oE '[0-9]+x[0-9]+' | cut -dx -f1 | awk '{print int($1/2)}')
+    [ -z "$halfw" ] && halfw=960
     for _ in $(seq 1 "$tries"); do
         c=$("$UI" find "=$want")
         if [ -n "$c" ]; then read -r cx cy <<< "$c"; "$UI" tap "$cx" "$cy"; return 0; fi
-        "$UI" swipe 584 1000 584 500 400
+        "$UI" swipe "$halfw" 1050 "$halfw" 500 400
         sleep 1
     done
     return 1
@@ -121,7 +124,7 @@ fi
 if ! "$UI" has "下载中" >/dev/null 2>&1; then
     "$UI" start >/dev/null; sleep 1
     "$UI" tap_desc "更多" 5 >/dev/null || "$UI" tap 960 1031; sleep 1
-    tap_text "下载中心" "下载中心重新打开"
+    tap_text "下载中心"
 fi
 if open_tab "文件管理" "全部文件"; then ok "文件管理分类页"; else bad "文件管理分类页未出现"; fi
 C=$( "$UI" find "=下载" )
