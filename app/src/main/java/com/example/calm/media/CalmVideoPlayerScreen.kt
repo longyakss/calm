@@ -759,6 +759,7 @@ fun CalmVideoPlayerScreen(
     // ================= 弹窗 1：倍速选择底部面板 =================
     if (showCastSheet) {
         DlnaCastSheet(
+            context = context,
             mediaUrl = videoUrl,
             current = castingDevice,
             onCastingChanged = { castingDevice = it },
@@ -1009,6 +1010,7 @@ private fun yn(v: Boolean): String = if (v) "✓" else "✗"
 @androidx.compose.material3.ExperimentalMaterial3Api
 @Composable
 private fun DlnaCastSheet(
+    context: android.content.Context,
     mediaUrl: String,
     current: DlnaDevice?,
     onCastingChanged: (DlnaDevice?) -> Unit,
@@ -1022,7 +1024,7 @@ private fun DlnaCastSheet(
     fun scan() {
         scanning = true; status = null; devices = null
         scope.launch {
-            devices = DlnaCaster.discover()
+            devices = DlnaCaster.discover(context)
             scanning = false
             if (devices?.isEmpty() == true) status = "未发现设备：确认手机与电视/盒子在同一 WiFi 且已开启投屏"
         }

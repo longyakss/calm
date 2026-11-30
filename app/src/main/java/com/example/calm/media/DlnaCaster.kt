@@ -28,11 +28,18 @@ object DlnaCaster {
     private const val AVT_SERVICE = "urn:schemas-upnp-org:service:AVTransport:1"
     private const val RCS_SERVICE = "urn:schemas-upnp-org:service:RenderingControl:1"
 
-    /** SSDP 发现 MediaRenderer（阻塞,调用方置于 IO 线程）,最多 3 秒 */
-    suspend fun discover(timeoutMs: Int = 3000): List<DlnaDevice> = withContext(Dispatchers.IO) {
+    /**
+     * SSDP 发现 MediaRenderer（阻塞,调用方置于 IO 线程）,最多 3 秒。
+     * 需持 WiFi 多播锁,否则部分安卓机收不到组播响应。
+     */
+    suspend fun discover(context: android.content.Context, timeoutMs: Int = 3000): List<DlnaDevice> = withContext(Dispatchers.IO) {
         val found = LinkedHashMap<String, DlnaDevice>() // location 去重
         val locations = LinkedHashSet<String>()
         var socket: DatagramSocket? = null
+        val wifi = context.applicationContext.getSystemService(android.content.Context.WIFI_SERVICE)
+                as? android.net.wifi.WifiManager
+        val lock = wifi?.createMulticastLock("calm-dlna")?.apply { setReferenceCounted(false) }
+        runCatching { lock?.acquire() }
         try {
             socket = DatagramSocket().apply { soTimeout = 500; broadcast = true }
             val msg = "M-SEARCH * HTTP/1.1\r\n" +
@@ -59,6 +66,7 @@ object DlnaCaster {
         } catch (_: Exception) {
         } finally {
             runCatching { socket?.close() }
+            runCatching { if (lock?.isHeld == true) lock.release() }
         }
         // 并发解析 description
         val pool = Executors.newFixedThreadPool(4)
