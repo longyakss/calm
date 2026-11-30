@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -98,10 +99,12 @@ object ThemeManager {
             MODE_LIGHT -> false
             else -> systemDark
         }
-        val colorScheme = if (dark) {
-            darkColorScheme(primary = themeColor.darkPrimary)
-        } else {
-            lightColorScheme(primary = themeColor.lightPrimary)
+        // remember：ColorScheme 对象只在暗色/主题色变化时重建。
+        // 否则护眼蒙层 alpha 滑动等任何重组都会 new 一份 ColorScheme，
+        // 进而让整棵 MaterialTheme 内容判定为变化而重组。
+        val colorScheme = remember(dark, themeColor) {
+            if (dark) darkColorScheme(primary = themeColor.darkPrimary)
+            else lightColorScheme(primary = themeColor.lightPrimary)
         }
 
         MaterialTheme(colorScheme = colorScheme) {

@@ -437,11 +437,15 @@ fun ResourceSnifferSheet(
                 3 -> (tab?.sniffed?.filter { it.type == "doc" } ?: emptyList()) +
                     candidateResources.filter { it.type == "doc" }
                 else -> {
-                    val linkCandidates = candidateResources.filter { it.type !in setOf("video", "audio", "image") }
+                    // 原实现用嵌套 none{} 判重：O(scanned × (captured + candidates))。
+                    // 改为先收集已存在 URL 的 Set，再做一次过滤，降为 O(n + m)。
+                    val mediaTypes = setOf("video", "audio", "image")
+                    val linkCandidates = candidateResources.filter { it.type !in mediaTypes }
                     val captured = tab?.sniffed?.filter { it.type == "link" } ?: emptyList()
-                    val scanned = linkResources.filter { lr ->
-                        captured.none { c -> c.url == lr.url } && linkCandidates.none { c -> c.url == lr.url }
-                    }
+                    val existingUrls = HashSet<String>(captured.size + linkCandidates.size)
+                    captured.mapTo(existingUrls) { it.url }
+                    linkCandidates.mapTo(existingUrls) { it.url }
+                    val scanned = linkResources.filterNot { it.url in existingUrls }
                     linkCandidates + scanned + captured
                 }
             }

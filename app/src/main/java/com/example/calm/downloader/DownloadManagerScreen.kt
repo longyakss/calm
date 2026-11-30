@@ -47,6 +47,9 @@ import java.io.File
  * - 进度条、网速与已下载大小、暂停/继续/删除
  * - 点击已完成视频直接调用 CalmVideoPlayerScreen 播放
  */
+/** 可直接加入书架的电子书扩展名（原为函数内联集，每次重组重建） */
+private val EBOOK_EXTS = setOf("txt", "epub", "umd", "jar", "mobi", "azw3", "docx", "pptx")
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DownloadCenterScreen(
@@ -81,31 +84,44 @@ fun DownloadCenterScreen(
     // 闭环「下载 → 书架」：已完成电子书未入架时提示一键加入
     val shelfPaths by com.example.calm.reader.BookshelfStore.booksFlow(context)
         .collectAsStateWithLifecycle(initialValue = emptyList())
-    val ebookExts = setOf("txt", "epub", "umd", "jar", "mobi", "azw3", "docx", "pptx")
-    val shelfSet = shelfPaths.map { it.path }.toSet()
-    val shelfCandidates = tasks.filter {
-        it.status == DownloadEntity.STATUS_COMPLETED && it.localPath.isNotBlank() &&
-            it.fileName.substringAfterLast(".").lowercase() in ebookExts
+    // 书架路径集合只在书架变化时重建（原先每次重组都 map+toSet）
+    val shelfSet = remember(shelfPaths) { shelfPaths.mapTo(HashSet()) { it.path } }
+    val shelfCandidates = remember(tasks, shelfSet) {
+        tasks.filter {
+            it.status == DownloadEntity.STATUS_COMPLETED && it.localPath.isNotBlank() &&
+                it.fileName.substringAfterLast(".").let { ext -> ext.lowercase() in EBOOK_EXTS }
+        }
     }
     var shelfIgnored by remember { mutableStateOf(false) }
-    // 每秒重组：用 worker 内存直供的实时进度/状态覆盖 Room 值（下载中检测不到状态/完成延迟的修复）
-    val liveTasks = tasks.map { t ->
-        val live = CalmDownloadWorker.liveProgress[t.id]
-        val liveStatus = CalmDownloadWorker.liveStatus[t.id]
-        if (live == null && liveStatus == null) t
-        else t.copy(
-            downloadedBytes = live?.first ?: t.downloadedBytes,
-            totalSize = live?.second?.takeIf { it > 0 } ?: t.totalSize,
-            status = liveStatus ?: t.status
-        )
+    // 用 worker 内存直供的实时进度/状态覆盖 Room 值（下载中检测不到状态/完成延迟的修复）。
+    // derivedStateOf：只有合并结果真的变化才产生新 List，避免每次 recomposition 都为
+    // 每个任务 copy 新对象，进而让 LazyColumn 的 itemContent 全量重组。
+    val liveTasks by remember {
+        derivedStateOf {
+            tasks.map { t ->
+                val live = CalmDownloadWorker.liveProgress[t.id]
+                val liveStatus = CalmDownloadWorker.liveStatus[t.id]
+                if (live == null && liveStatus == null) t
+                else t.copy(
+                    downloadedBytes = live?.first ?: t.downloadedBytes,
+                    totalSize = live?.second?.takeIf { it > 0 } ?: t.totalSize,
+                    status = liveStatus ?: t.status
+                )
+            }
+        }
     }
 
-    // 每秒刷新一次网速显示
-    var speedTick by remember { mutableIntStateOf(0) }
+    // 网速刷新：原用顶层 speedTick 计数，导致整页每秒重组。
+    // 改为仅承载「id -> 网速」的 SnapshotStateMap，由行内读取，只有下载中的行会重组。
+    val speedSnapshot = remember { androidx.compose.runtime.mutableStateMapOf<Long, Long>() }
     LaunchedEffect(Unit) {
         while (true) {
             delay(1000)
-            speedTick++
+            for ((id, v) in CalmDownloadWorker.speedMap) {
+                if (speedSnapshot[id] != v) speedSnapshot[id] = v
+            }
+            // 清理已结束的任务，避免 map 无限增长
+            speedSnapshot.keys.retainAll(CalmDownloadWorker.speedMap.keys.toSet())
         }
     }
 
@@ -255,8 +271,8 @@ fun DownloadCenterScreen(
                         )
                     }
                     items(group, key = { it.id }) { task ->
-                        // 读取 speedTick 触发每秒重组，刷新网速显示
-                        val speed = remember(speedTick) { CalmDownloadWorker.speedMap[task.id] ?: 0L }
+                        // 只订阅本行网速：其他行与页面级 UI 不再每秒重组
+                        val speed = speedSnapshot[task.id] ?: 0L
                         DownloadItemRow(
                             task = task,
                             speedBytesPerSec = speed,
