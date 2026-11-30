@@ -138,8 +138,17 @@ else
 fi
 
 echo "[4] 长按文件 → 操作菜单"
-# 取列表里第一个真实文件（带大小信息的行）
+# 取列表里第一个真实文件（带大小信息的行）。列表是懒加载的：先看可见区，
+# 找不到再逐个扩展名向下滑动查找（只 dump 不滚动会漏掉可见区之外的文件）
 FIRST=$("$UI" dump | grep -E "\.(docx|pdf|epub|txt|mp4|zip)" | head -1)
+if [ -z "$FIRST" ]; then
+    for ext in docx pdf epub txt mp4 zip; do
+        if "$UI" scroll_to "\.$ext" 10 >/dev/null 2>&1; then
+            FIRST=$("$UI" dump | grep -E "\.$ext" | head -1)
+            [ -n "$FIRST" ] && break
+        fi
+    done
+fi
 if [ -n "$FIRST" ]; then
     FX=$(echo "$FIRST" | cut -f2); FY=$(echo "$FIRST" | cut -f3)
     FNAME=$(echo "$FIRST" | cut -f1)

@@ -1515,8 +1515,17 @@ private fun savePageOffline(context: android.content.Context, tab: com.example.c
 }
 
 /**
- * 整页截图(功能清单 #5):临时切软件渲染,把 WebView 完整内容画到一张 PNG。
- * 高度上限 20000px 防超长页 OOM;截图后恢复硬件加速。
+ * 整页截图(功能清单 #5)：分段 + PixelCopy。
+ *
+ * 踩过的坑（实测记录）：
+ *  1. `Bitmap.createBitmap(width, contentHeight)` 在 1080×20000 的长页是 86MB 单张，
+ *     加 WebView 自身占用必 OOM。
+ *  2. 改用「软件图层 + 逐屏 scrollTo + draw(canvas)」后实测截出的是**纯白图**
+ *     （三张分片 md5 相同、mean=255）——WebView 在 software layer 下 draw 拿不到内容。
+ *  3. 正解是 PixelCopy：从 Window 的 Surface 拷贝真实像素。
+ *
+ * 实现：串行推进每一屏（scrollTo → 等重排 → PixelCopy → 回调里交后台编码 → 下一屏），
+ * 内存里同时只有 1 张视口高的位图（约 10MB）。
  */
 private fun captureFullPage(context: android.content.Context, tab: com.example.calm.browser.BrowserTab?) {
     val webView = tab?.webView
@@ -1524,30 +1533,109 @@ private fun captureFullPage(context: android.content.Context, tab: com.example.c
         android.widget.Toast.makeText(context, "请先打开网页", android.widget.Toast.LENGTH_SHORT).show()
         return
     }
-    runCatching {
-        val width = webView.width
-        val height = webView.contentHeight.toInt().coerceAtMost(20_000)
-        if (width <= 0 || height <= 0) {
-            android.widget.Toast.makeText(context, "页面尚未渲染完成", android.widget.Toast.LENGTH_SHORT).show()
-            return
-        }
-        webView.setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
-        val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bitmap)
-        webView.draw(canvas)
-        webView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
-
-        val dir = offlineSaveDir(context)
-        dir.mkdirs()
-        val target = java.io.File(dir, "截图_${System.currentTimeMillis()}.png")
-        java.io.FileOutputStream(target).use { out -> bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out) }
-        bitmap.recycle()
-        android.media.MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), arrayOf("image/png"), null)
-        com.example.calm.core.LogStore.log("整页截图", "${target.name} (${target.length() / 1024}KB)")
-        android.widget.Toast.makeText(context, "整页截图已保存(${target.length() / 1024}KB)", android.widget.Toast.LENGTH_SHORT).show()
-    }.onFailure {
-        webView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
-        android.widget.Toast.makeText(context, "截图失败:${it.message ?: it.javaClass.simpleName}", android.widget.Toast.LENGTH_SHORT).show()
-        com.example.calm.core.LogStore.log("整页截图", "失败 ${it.message}")
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) {
+        android.widget.Toast.makeText(context, "系统版本过低，暂不支持整页截图", android.widget.Toast.LENGTH_SHORT).show()
+        return
     }
+    val activity = webView.context as? android.app.Activity
+    val window = activity?.window
+    if (window == null) {
+        android.widget.Toast.makeText(context, "截图需要在应用内打开网页", android.widget.Toast.LENGTH_SHORT).show()
+        return
+    }
+
+    val viewportW = webView.width
+    val viewportH = webView.height
+    val contentH = webView.contentHeight
+    if (viewportW <= 0 || viewportH <= 0 || contentH <= 0) {
+        android.widget.Toast.makeText(context, "页面尚未渲染完成", android.widget.Toast.LENGTH_SHORT).show()
+        return
+    }
+
+    val dir = offlineSaveDir(context)
+    dir.mkdirs()
+    val baseName = "截图_${System.currentTimeMillis()}"
+    val segCount = ((contentH + viewportH - 1) / viewportH).coerceAtLeast(1)
+    val originScrollY = webView.scrollY
+    com.example.calm.core.LogStore.log("整页截图", "开始：$segCount 段，content=${viewportW}x$contentH")
+
+    val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "calm-screenshot-writer").apply { isDaemon = true }
+    }
+    val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    var saved = 0
+    var failed: String? = null
+
+    fun finish() {
+        webView.scrollTo(0, originScrollY)
+        writer.shutdown()
+        val err = failed
+        if (err != null) {
+            android.widget.Toast.makeText(context, "截图失败：$err", android.widget.Toast.LENGTH_SHORT).show()
+            com.example.calm.core.LogStore.log("整页截图", "失败 $err（已保存 $saved/$segCount 段）")
+        } else {
+            android.widget.Toast.makeText(
+                context,
+                if (segCount == 1) "整页截图已保存到「离线保存」" else "已保存 $saved 段截图到「离线保存」",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            com.example.calm.core.LogStore.log("整页截图", "完成 $saved 段 → ${dir.name}/$baseName")
+        }
+        android.media.MediaScannerConnection.scanFile(
+            context,
+            dir.listFiles { f -> f.name.startsWith(baseName) }?.map { it.absolutePath }?.toTypedArray() ?: emptyArray(),
+            arrayOf("image/png"), null
+        )
+    }
+
+    fun captureSegment(i: Int) {
+        if (failed != null || i >= segCount) { finish(); return }
+        webView.scrollTo(0, i * viewportH)
+        // 等滚动后的重排真正绘制完成，再拷贝像素
+        handler.postDelayed({
+            if (failed != null) { finish(); return@postDelayed }
+            val bmp = android.graphics.Bitmap.createBitmap(viewportW, viewportH, android.graphics.Bitmap.Config.ARGB_8888)
+            val loc = IntArray(2).also { webView.getLocationInWindow(it) }
+            val srcRect = android.graphics.Rect(loc[0], loc[1], loc[0] + viewportW, loc[1] + viewportH)
+            try {
+                android.view.PixelCopy.request(
+                    window,
+                    srcRect,
+                    bmp,
+                    { result ->
+                        if (result == android.view.PixelCopy.SUCCESS) {
+                            writer.execute {
+                                try {
+                                    val name = if (segCount == 1) "$baseName.png" else "${baseName}_${i + 1}.png"
+                                    java.io.FileOutputStream(java.io.File(dir, name)).use { out ->
+                                        bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                                    }
+                                } catch (e: Throwable) {
+                                    failed = e.message ?: e.javaClass.simpleName
+                                } finally {
+                                    bmp.recycle()
+                                    handler.post {
+                                        if (failed == null) saved++
+                                        captureSegment(i + 1)
+                                    }
+                                }
+                            }
+                        } else {
+                            bmp.recycle()
+                            failed = "PixelCopy 失败(code=$result)"
+                            handler.post { finish() }
+                        }
+                    },
+                    handler
+                )
+            } catch (e: Throwable) {
+                bmp.recycle()
+                failed = e.message ?: e.javaClass.simpleName
+                finish()
+            }
+        }, 200L)
+    }
+
+    handler.postDelayed({ captureSegment(0) }, 300L)
 }
+
