@@ -1,6 +1,7 @@
 package com.example.calm.browser
 
 import com.example.calm.NetworkClient
+import com.example.calm.core.Formatters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -217,7 +218,7 @@ object DownloadLinkScanner {
             url = url,
             name = name,
             typeLabel = classify(contentType, disposition, url),
-            sizeText = if (contentLength > 0) formatSize(contentLength) else "",
+            sizeText = if (contentLength > 0) Formatters.bytes(contentLength) else "",
             source = "scan"
         )
     }
@@ -266,12 +267,4 @@ object DownloadLinkScanner {
         }
     }
 
-    private fun formatSize(bytes: Long): String {
-        if (bytes <= 0) return ""
-        val units = arrayOf("B", "KB", "MB", "GB")
-        var v = bytes.toDouble()
-        var i = 0
-        while (v >= 1024 && i < units.lastIndex) { v /= 1024; i++ }
-        return if (i == 0) "$bytes B" else String.format("%.1f %s", v, units[i])
-    }
 }

@@ -596,7 +596,10 @@ private fun createWebView(
             // 划词监听注入
             android.util.Log.d("CalmSel", "inject hook ")
             view.evaluateJavascript(TEXT_SELECTION_HOOK_JS, null)
-            android.webkit.WebView.setWebContentsDebuggingEnabled(true)
+            // 仅 debug 构建开启：release 包开着会让 chrome://inspect 可读网页 Cookie/密码
+            if (com.example.calm.BuildConfig.DEBUG) {
+                android.webkit.WebView.setWebContentsDebuggingEnabled(true)
+            }
             // 下载直链捕获注入（点击官网下载按钮瞬间回传直链）
             view.evaluateJavascript(LINK_CAPTURE_HOOK_JS, null)
             // 网页视频强制小窗：拦截 <video> play 事件 → 内置播放器（设置页可关）

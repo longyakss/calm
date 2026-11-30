@@ -7,9 +7,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.calm.identity.IdentityManager
+import com.example.calm.core.ThreadSafeDate
 import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * 嗅探到的资源
@@ -212,8 +211,9 @@ class BrowserTabManager {
     }
 
     companion object {
-        private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-        fun now(): String = timeFormat.format(Date())
+        // 原为共享 SimpleDateFormat：onConsoleMessage(主线程) 与 JS 桥线程并发调用会崩，
+        // 改用 ThreadSafeDate（每线程独立实例）
+        fun now(): String = ThreadSafeDate.nowHhmmss()
     }
 }
 

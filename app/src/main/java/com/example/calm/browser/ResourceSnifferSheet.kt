@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.calm.NetworkClient
+import com.example.calm.core.Formatters
 import coil.compose.AsyncImage
 import com.example.calm.downloader.DownloadManager
 import com.example.calm.downloader.BilibiliResolver
@@ -264,7 +265,7 @@ fun ResourceSnifferSheet(
                                 modifier = Modifier.width(110.dp)
                             )
                             Text(
-                                text = if (opt.size > 0) formatFileSize(opt.size) else "大小探测中",
+                                text = if (opt.size > 0) Formatters.bytes(opt.size, zero = "—") else "大小探测中",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f)
@@ -321,7 +322,7 @@ fun ResourceSnifferSheet(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "B站视频 · ${bili.qualityLabel} · ${formatFileSize(bili.size)}",
+                                text = "B站视频 · ${bili.qualityLabel} · ${Formatters.bytes(bili.size, zero = "—")}",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.outline
                             )
@@ -626,7 +627,7 @@ private suspend fun probeMediaSize(url: String): String = withContext(Dispatcher
     runCatching {
         NetworkClient.okHttpClient.newCall(Request.Builder().url(url).head().build()).execute().use { resp ->
             val len = resp.header("Content-Length")?.toLongOrNull() ?: -1L
-            if (len > 0) formatFileSize(len) else ""
+            if (len > 0) Formatters.bytes(len, zero = "—") else ""
         }
     }.getOrDefault("")
 }
@@ -671,7 +672,7 @@ private suspend fun probeImageMeta(urls: List<String>): Map<String, ImageMeta> =
                                     if (dim != null) {
                                         result[url] = ImageMeta(
                                             dimension = "${dim.first}×${dim.second}",
-                                            size = if (sizeBytes > 0) formatFileSize(sizeBytes) else "—"
+                                            size = if (sizeBytes > 0) Formatters.bytes(sizeBytes, zero = "—") else "—"
                                         )
                                     }
                                 }
@@ -681,7 +682,7 @@ private suspend fun probeImageMeta(urls: List<String>): Map<String, ImageMeta> =
                     if (!result.containsKey(url)) {
                         result[url] = ImageMeta(
                             dimension = "—",
-                            size = if (sizeBytes > 0) formatFileSize(sizeBytes) else "—"
+                            size = if (sizeBytes > 0) Formatters.bytes(sizeBytes, zero = "—") else "—"
                         )
                     }
                 } finally {
@@ -790,13 +791,6 @@ private fun shortPageLabel(pageUrl: String): String {
     }.getOrDefault(pageUrl.take(40))
 }
 
-private fun formatFileSize(bytes: Long): String {    if (bytes <= 0) return "—"
-    val units = arrayOf("B", "KB", "MB", "GB")
-    var v = bytes.toDouble()
-    var i = 0
-    while (v >= 1024 && i < units.lastIndex) { v /= 1024; i++ }
-    return if (i == 0) "$bytes B" else String.format("%.1f %s", v, units[i])
-}
 
 // ================= 链接扫描脚本（含官网安装包增强） =================
 private const val LINK_SCAN_JS =

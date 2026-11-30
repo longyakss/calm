@@ -138,7 +138,10 @@ fun OfficeDocumentReader(
                 factory = { ctx ->
                     WebView(ctx).apply {
                         // 便于用 chrome://inspect / CDP 排查渲染问题
-                        WebView.setWebContentsDebuggingEnabled(true)
+                        // 仅 debug 构建开启（release 暴露 chrome://inspect）
+                        if (com.example.calm.BuildConfig.DEBUG) {
+                            WebView.setWebContentsDebuggingEnabled(true)
+                        }
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.allowFileAccess = true

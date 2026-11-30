@@ -1,6 +1,7 @@
 package com.example.calm.media
 
 import com.example.calm.ui.icons.CalmIcons
+import com.example.calm.core.Formatters
 
 import android.content.Context
 import android.media.AudioManager
@@ -605,7 +606,7 @@ fun FloatingVideoOverlay(
                                         tint = Color.White, modifier = Modifier.size(18.dp)
                                     )
                                 }
-                                Text(formatFloatingTime(positionMs), color = Color.White, fontSize = 10.sp)
+                                Text(Formatters.duration(positionMs, padHour = false), color = Color.White, fontSize = 10.sp)
                                 Slider(
                                     value = if (durationMs > 0) positionMs.toFloat() / durationMs else 0f,
                                     onValueChange = { v ->
@@ -622,7 +623,7 @@ fun FloatingVideoOverlay(
                                         inactiveTrackColor = Color.White.copy(alpha = 0.35f)
                                     )
                                 )
-                                Text(formatFloatingTime(durationMs), color = Color.White, fontSize = 10.sp)
+                                Text(Formatters.duration(durationMs, padHour = false), color = Color.White, fontSize = 10.sp)
                             }
                         }
                     }
@@ -749,13 +750,3 @@ fun FloatingVideoOverlay(
 }
 
 
-/** 小窗时间格式：mm:ss（超过 1 小时用 h:mm:ss） */
-private fun formatFloatingTime(ms: Long): String {
-    if (ms <= 0L) return "00:00"
-    val total = ms / 1000
-    val sec = total % 60
-    val min = (total / 60) % 60
-    val hour = total / 3600
-    return if (hour > 0) String.format("%d:%02d:%02d", hour, min, sec)
-    else String.format("%02d:%02d", min, sec)
-}

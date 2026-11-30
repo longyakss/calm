@@ -1,6 +1,7 @@
 package com.example.calm.downloader
 
 import com.example.calm.ui.icons.CalmIcons
+import com.example.calm.core.Formatters
 
 import android.net.Uri
 import android.widget.Toast
@@ -561,7 +562,7 @@ private fun DownloadItemRow(
             when (task.status) {
                 DownloadEntity.STATUS_COMPLETED -> {
                     Text(
-                        text = "已完成 · ${formatBytes(task.totalSize)}",
+                        text = "已完成 · ${Formatters.bytes(task.totalSize)}",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -591,10 +592,10 @@ private fun DownloadItemRow(
                         "切片 ${task.downloadedBytes}/${task.totalSize} · ${percent}% · ${statusText(task.status)}"
                     } else {
                         val speed = if (task.status == DownloadEntity.STATUS_DOWNLOADING && speedBytesPerSec > 0) {
-                            " · ${formatBytes(speedBytesPerSec)}/s"
+                            " · ${Formatters.bytes(speedBytesPerSec)}/s"
                         } else ""
-                        "${formatBytes(task.downloadedBytes)}/" +
-                            (if (task.totalSize > 0) formatBytes(task.totalSize) else "未知大小") +
+                        "${Formatters.bytes(task.downloadedBytes)}/" +
+                            (if (task.totalSize > 0) Formatters.bytes(task.totalSize) else "未知大小") +
                             " · ${percent}% · ${statusText(task.status)}$speed"
                     }
                     Text(text = detail, fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
@@ -715,17 +716,6 @@ private fun groupByType(tasks: List<DownloadEntity>): Map<String, List<DownloadE
     return ordered
 }
 
-private fun formatBytes(bytes: Long): String {
-    if (bytes <= 0) return "0 B"
-    val units = arrayOf("B", "KB", "MB", "GB", "TB")
-    var value = bytes.toDouble()
-    var index = 0
-    while (value >= 1024 && index < units.lastIndex) {
-        value /= 1024
-        index++
-    }
-    return if (index == 0) "$bytes B" else String.format("%.1f %s", value, units[index])
-}
 
 
 /** 下载中心的进入意图：主页快捷入口可指定初始 Tab（一次性消费） */

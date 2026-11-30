@@ -1,6 +1,7 @@
 package com.example.calm.media
 
 import com.example.calm.ui.icons.CalmIcons
+import com.example.calm.core.Formatters
 
 import android.app.Activity
 import android.content.ComponentName
@@ -653,13 +654,13 @@ fun CalmVideoPlayerScreen(
                                         currentPosition = target
                                         mediaController?.seekTo(target)
                                         seekHintText =
-                                            "${formatDurationMs(target)} / ${formatDurationMs(duration)}"
+                                            "${Formatters.duration(target)} / ${Formatters.duration(duration)}"
                                     }
                                 }
                             }
                     ) {
                         Text(
-                            text = formatDurationMs(currentPosition),
+                            text = Formatters.duration(currentPosition),
                             color = Color.White,
                             fontSize = 12.sp
                         )
@@ -675,7 +676,7 @@ fun CalmVideoPlayerScreen(
                                 .padding(horizontal = 8.dp)
                         )
                         Text(
-                            text = formatDurationMs(duration),
+                            text = Formatters.duration(duration),
                             color = Color.White.copy(alpha = 0.8f),
                             fontSize = 12.sp
                         )
@@ -982,21 +983,6 @@ private fun applyVideoQuality(controller: MediaController?, option: VideoQuality
     player.trackSelectionParameters = paramsBuilder.build()
 }
 
-/**
- * 毫秒格式化为 HH:mm:ss 或 mm:ss
- */
-private fun formatDurationMs(ms: Long): String {
-    if (ms <= 0L) return "00:00"
-    val totalSeconds = ms / 1000
-    val seconds = totalSeconds % 60
-    val minutes = (totalSeconds / 60) % 60
-    val hours = totalSeconds / 3600
-    return if (hours > 0) {
-        String.format("%02d:%02d:%02d", hours, minutes, seconds)
-    } else {
-        String.format("%02d:%02d", minutes, seconds)
-    }
-}
 
 
 /** 布尔 → 「支持/不支持」的简写，用于错误弹窗里的能力摘要 */

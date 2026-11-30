@@ -1,6 +1,7 @@
 package com.example.calm.files
 
 import com.example.calm.ui.icons.CalmIcons
+import com.example.calm.core.Formatters
 
 import android.net.Uri
 import android.os.Build
@@ -727,7 +728,7 @@ fun FileManagerScreen(
                         propRow("名称", p.name)
                         propRow("位置", p.path.substringBeforeLast('/'))
                         propRow("类型", p.mime)
-                        propRow("大小", formatBytes(p.size))
+                        propRow("大小", Formatters.bytes(p.size))
                         if (p.isDir) propRow("包含", "${p.fileCount} 个文件")
                         propRow("修改时间", df.format(Date(p.lastModified)))
                     }
@@ -799,7 +800,7 @@ private fun FileRow(
                 text = if (file.isDirectory) {
                     "文件夹"
                 } else {
-                    "${formatBytes(file.length())} · ${formatDate(file.lastModified())}"
+                    "${Formatters.bytes(file.length())} · ${formatDate(file.lastModified())}"
                 },
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.outline
@@ -937,7 +938,7 @@ internal fun ArchiveBrowserOverlay(
                             )
                         }
                         Text(
-                            text = formatBytes(entry.size),
+                            text = Formatters.bytes(entry.size),
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.outline
                         )
@@ -1348,17 +1349,6 @@ private fun pasteFile(source: File, targetDir: File, mode: PasteMode): Boolean =
 private fun formatDate(ts: Long): String =
     SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(ts))
 
-private fun formatBytes(bytes: Long): String {
-    if (bytes <= 0) return "0 B"
-    val units = arrayOf("B", "KB", "MB", "GB", "TB")
-    var value = bytes.toDouble()
-    var index = 0
-    while (value >= 1024 && index < units.lastIndex) {
-        value /= 1024
-        index++
-    }
-    return if (index == 0) "$bytes B" else String.format("%.1f %s", value, units[index])
-}
 
 // ================= 长按操作菜单 =================
 
@@ -1470,7 +1460,7 @@ internal fun FileActionSheet(
                     Text(file.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         if (file.isDirectory) "文件夹"
-                        else "${formatBytes(file.length())} · ${mimeOf(file.name)}",
+                        else "${Formatters.bytes(file.length())} · ${mimeOf(file.name)}",
                         fontSize = 11.sp, color = MaterialTheme.colorScheme.outline
                     )
                 }

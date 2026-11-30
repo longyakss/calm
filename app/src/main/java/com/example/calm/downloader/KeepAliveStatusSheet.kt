@@ -120,7 +120,7 @@ private const val STATE_ERROR = 2   // 红
 
 /** 电池优化白名单状态 */
 private fun checkBattery(context: Context): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+    // minSdk 26 恒 >= M，原 API 23 兼容分支已删除
     val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     return pm.isIgnoringBatteryOptimizations(context.packageName)
 }

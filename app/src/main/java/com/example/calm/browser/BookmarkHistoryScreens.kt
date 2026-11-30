@@ -1,5 +1,7 @@
 package com.example.calm.browser
 
+import com.example.calm.core.ThreadSafeDate
+
 import com.example.calm.ui.icons.CalmIcons
 
 import android.widget.Toast
@@ -44,7 +46,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val listDateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
 
 /**
  * 书签列表：按文件夹分组展示
@@ -508,7 +509,7 @@ fun HistoryScreen(onClose: () -> Unit, onOpenUrl: (String) -> Unit) {
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                listDateFormat.format(Date(item.visitedAt)),
+                                ThreadSafeDate.ymdHm(item.visitedAt),
                                 fontSize = 10.sp,
                                 color = MaterialTheme.colorScheme.outline
                             )

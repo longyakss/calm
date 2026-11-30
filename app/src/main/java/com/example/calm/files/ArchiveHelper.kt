@@ -19,7 +19,6 @@ object ArchiveHelper {
     val archiveExtensions = setOf("zip", "cbz", "jar", "epub", "rar", "7z")
     val imageExtensions = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp")
     val textExtensions = setOf("txt", "md", "json", "xml", "html", "htm", "log", "ini", "css", "js")
-    val novelExtensions = setOf("txt", "epub", "umd", "jar")
     val videoExtensions = setOf("mp4", "mkv", "webm", "flv", "avi", "mov", "ts")
     val audioExtensions = setOf("mp3", "m4a", "aac", "wav", "ogg", "flac")
 
@@ -66,13 +65,6 @@ object ArchiveHelper {
     fun countImageEntries(entries: List<ArchiveEntry>): Int = entries.count { entry ->
         !entry.isDirectory && entry.path.substringAfterLast('.', "").lowercase() in imageExtensions
     }
-
-    /** 统计文件夹内图片文件数（判定是否为漫画文件夹） */
-    fun countImagesInDir(dir: File): Int = runCatching {
-        dir.listFiles()?.count {
-            it.isFile && it.extension.lowercase() in imageExtensions
-        } ?: 0
-    }.getOrDefault(0)
 
     /** 免解压提取单条目到目标文件（供图片预览/漫画单页读取） */
     fun extractEntry(archive: File, entryPath: String, destFile: File): Boolean = runCatching {

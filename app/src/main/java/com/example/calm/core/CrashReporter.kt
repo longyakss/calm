@@ -89,20 +89,6 @@ object CrashReporter {
         return runCatching { latest.readText() }.getOrNull()
     }
 
-    /** 全部崩溃报告汇总（最多 [MAX_FILES] 份，按时间倒序） */
-    fun allReports(context: Context): List<File> {
-        val dir = File(context.filesDir, "crashes")
-        return dir.listFiles { f -> f.isFile && f.name.startsWith("crash_") }
-            ?.sortedByDescending { it.lastModified() }
-            ?: emptyList()
-    }
-
-    fun clearAll(context: Context) {
-        File(context.filesDir, "crashes").listFiles()?.forEach {
-            runCatching { it.delete() }
-        }
-    }
-
     private fun pruneOldFiles(dir: File) {
         val files = dir.listFiles { f -> f.isFile && f.name.startsWith("crash_") }
             ?.sortedByDescending { it.lastModified() } ?: return

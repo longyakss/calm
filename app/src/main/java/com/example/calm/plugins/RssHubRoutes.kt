@@ -118,9 +118,12 @@ object RssHubRoutes {
 
     /** 网页 URL 匹配候选路由：返回 (候选列表, 已提取的参数值) */
     fun match(url: String): Pair<List<RssHubRouteRule>, MutableMap<String, String>> {
-        val host = runCatching { Uri.parse(url).host?.lowercase() }.getOrDefault("") ?: ""
-        val path = runCatching { Uri.parse(url).path ?: "" }.getOrDefault("")
-        val query = runCatching { Uri.parse(url) }.getOrDefault(Uri.EMPTY)
+        // Uri.parse 对任意字符串都不抛异常（非法输入返回 opaque Uri），无需 runCatching；
+        // getOrDefault("") 已是非空 String，后面的 ?: "" 是死代码
+        val uri = Uri.parse(url)
+        val host = uri.host?.lowercase().orEmpty()
+        val path = uri.path.orEmpty()
+        val query = uri
         val extracted = mutableMapOf<String, String>()
 
         val key = RULES.keys.firstOrNull { host.contains(it) }

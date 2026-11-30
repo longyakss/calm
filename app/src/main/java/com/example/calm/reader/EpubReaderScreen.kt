@@ -19,7 +19,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.example.calm.reader.novel.BookParser
 import com.example.calm.ui.icons.CalmIcons
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -36,7 +35,6 @@ fun EpubReaderScreen(
     onExit: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
 
     // 插图失败兜底 JS 从 assets 加载（P6：消灭字符串常量转义）
     val imageFallbackJs = remember { com.example.calm.core.Assets.loadJs(context, "epub_image_fallback.js") }
@@ -185,7 +183,6 @@ private fun appendFollowingIfShell(wv: WebView, dir: File, chapter: Int) {
         if (n < 0 || n >= 400) return@evaluateJavascript
         val sb = StringBuilder()
         for (i in (chapter + 1)..(chapter + 5)) {
-            if (i < 0) break
             sb.append(chapterHtml(dir, i))
         }
         if (sb.isEmpty()) return@evaluateJavascript
