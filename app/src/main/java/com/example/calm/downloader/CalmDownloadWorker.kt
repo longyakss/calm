@@ -357,28 +357,9 @@ class CalmDownloadWorker(
                     java.io.RandomAccessFile(File(task.localPath), "rw").use { raf ->
                         raf.seek(rangeStart)
                         body.byteStream().use { ins ->
-                            val buf = ByteArray(256 * 1024) // aria2 式写缓冲：大批量落盘减少 I/O 次数
-                            var windowStart = System.currentTimeMillis()
-                            var windowBytes = 0L
-                            while (true) {
-                                if (isStopped) throw IOException("PAUSE_REQUESTED")
-                                val n = ins.read(buf)
-                                if (n == -1) break
-                                raf.write(buf, 0, n)
+                            readInto(raf, ins) { n ->
                                 seg.done += n
-                                windowBytes += n
                                 onChunk(n)
-                                DownloadSpeedLimit.onBytes(n)
-                                // lowest-speed-limit 等价：15 秒窗口增量 <10KB 判定连接停滞，
-                                // 掐断后走重试 + 镜像轮换，不让慢连接拖住整个任务
-                                val now = System.currentTimeMillis()
-                                if (now - windowStart >= 15_000) {
-                                    if (windowBytes < 10 * 1024) {
-                                        throw IOException("连接停滞（${windowBytes}B/15s），换源重试")
-                                    }
-                                    windowStart = now
-                                    windowBytes = 0
-                                }
                             }
                         }
                     }
@@ -601,25 +582,9 @@ class CalmDownloadWorker(
                     java.io.RandomAccessFile(outFile, "rw").use { raf ->
                         raf.seek(done)
                         body.byteStream().use { ins ->
-                            val buf = ByteArray(256 * 1024)
-                            var windowStart = System.currentTimeMillis()
-                            var windowBytes = 0L
-                            while (true) {
-                                if (isStopped) throw IOException("PAUSE_REQUESTED")
-                                val n = ins.read(buf)
-                                if (n == -1) break
-                                raf.write(buf, 0, n)
+                            readInto(raf, ins) { n ->
                                 done += n
-                                windowBytes += n
                                 onProgress(done)
-                                DownloadSpeedLimit.onBytes(n)
-                                val now = System.currentTimeMillis()
-                                if (now - windowStart >= 15_000 && windowBytes < 10 * 1024) {
-                                    throw IOException("连接停滞，换源重试")
-                                }
-                                if (now - windowStart >= 15_000) {
-                                    windowStart = now; windowBytes = 0
-                                }
                             }
                         }
                     }
@@ -749,4 +714,45 @@ class CalmDownloadWorker(
 
     override suspend fun getForegroundInfo(): ForegroundInfo =
         createForegroundInfo("下载任务进行中", 0)
+
+    /**
+     * 从 [ins] 读数据写入 [raf]（调用方已 seek 到起点）。
+     *
+     * 合并自 `downloadSegmentToFile` 与 `downloadSingleFileTo` 里两段几乎相同的 256KB 读循环
+     * （原实现的停滞检测写法不同但语义等价）。
+     *
+     * 顺序契约（**不可调整**）：先写文件，再交给 [onBytes] 累加"已完成字节数"。
+     * 重试续传依赖这个计数器，如果回调放到写之前，续传会重复写入导致文件损坏。
+     *
+     * @param onBytes 每块写入后的回调，参数为本块字节数；限速也在这里统一处理
+     */
+    private fun readInto(
+        raf: java.io.RandomAccessFile,
+        ins: java.io.InputStream,
+        bufferSize: Int = 256 * 1024,
+        onBytes: (Int) -> Unit
+    ) {
+        val buf = ByteArray(bufferSize)
+        var windowStart = System.currentTimeMillis()
+        var windowBytes = 0L
+        while (true) {
+            if (isStopped) throw IOException("PAUSE_REQUESTED")
+            val n = ins.read(buf)
+            if (n == -1) break
+            raf.write(buf, 0, n)
+            onBytes(n)
+            DownloadSpeedLimit.onBytes(n)
+            // lowest-speed-limit 等价：15 秒窗口增量 <10KB 判定连接停滞，
+            // 掐断后走重试 + 镜像轮换，不让慢连接拖住整个任务
+            windowBytes += n
+            val now = System.currentTimeMillis()
+            if (now - windowStart >= 15_000) {
+                if (windowBytes < 10 * 1024) {
+                    throw IOException("连接停滞（${windowBytes}B/15s），换源重试")
+                }
+                windowStart = now
+                windowBytes = 0
+            }
+        }
+    }
 }
