@@ -129,6 +129,9 @@ fun CalmVideoPlayerScreen(
 
     // 弹窗状态
     var showSpeedSheet by remember { mutableStateOf(false) }
+    // 投屏（功能清单 #8 DLNA）
+    var showCastSheet by remember { mutableStateOf(false) }
+    var castingDevice by remember { mutableStateOf<DlnaDevice?>(null) }
     var showQualitySheet by remember { mutableStateOf(false) }
 
     // 清晰度列表与当前选中项
@@ -710,6 +713,14 @@ fun CalmVideoPlayerScreen(
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            // 投屏按钮（DLNA）
+                            TextButton(onClick = { showCastSheet = true }) {
+                                Icon(
+                                    CalmIcons.Cast, contentDescription = "投屏",
+                                    tint = if (castingDevice != null) MaterialTheme.colorScheme.primary else Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                             // 倍速按钮
                             TextButton(onClick = { showSpeedSheet = true }) {
                                 Text(
@@ -746,6 +757,14 @@ fun CalmVideoPlayerScreen(
     }
 
     // ================= 弹窗 1：倍速选择底部面板 =================
+    if (showCastSheet) {
+        DlnaCastSheet(
+            mediaUrl = videoUrl,
+            current = castingDevice,
+            onCastingChanged = { castingDevice = it },
+            onDismiss = { showCastSheet = false }
+        )
+    }
     if (showSpeedSheet) {
         val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f, 2.5f, 3.0f)
         ModalBottomSheet(onDismissRequest = { showSpeedSheet = false }) {
@@ -981,3 +1000,88 @@ private fun formatDurationMs(ms: Long): String {
 
 /** 布尔 → 「支持/不支持」的简写，用于错误弹窗里的能力摘要 */
 private fun yn(v: Boolean): String = if (v) "✓" else "✗"
+
+/**
+ * DLNA 投屏面板（功能清单 #8）：自动发现局域网 MediaRenderer，
+ * 选择后把当前视频直链推送到设备播放；已投屏时显示「停止投屏」。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@androidx.compose.material3.ExperimentalMaterial3Api
+@Composable
+private fun DlnaCastSheet(
+    mediaUrl: String,
+    current: DlnaDevice?,
+    onCastingChanged: (DlnaDevice?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var devices by remember { mutableStateOf<List<DlnaDevice>?>(null) }
+    var scanning by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+
+    fun scan() {
+        scanning = true; status = null; devices = null
+        scope.launch {
+            devices = DlnaCaster.discover()
+            scanning = false
+            if (devices?.isEmpty() == true) status = "未发现设备：确认手机与电视/盒子在同一 WiFi 且已开启投屏"
+        }
+    }
+
+    LaunchedEffect(Unit) { if (current == null) scan() }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+            Text("投屏到设备", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                "DLNA 推流：把视频地址直接交给电视盒子播放（手机可后台）",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
+            )
+            current?.let { dev ->
+                Button(onClick = {
+                    scope.launch {
+                        DlnaCaster.stop(dev)
+                        onCastingChanged(null)
+                        status = null
+                        devices = null
+                    }
+                }) { Text("停止投屏(${dev.friendlyName})") }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
+                TextButton(onClick = { scan() }, enabled = !scanning) {
+                    Text(if (scanning) "搜索中…" else "重新搜索")
+                }
+                status?.let {
+                    Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                }
+            }
+            devices?.forEach { dev ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            scope.launch {
+                                status = "正在投屏到 ${dev.friendlyName}…"
+                                val err = DlnaCaster.cast(dev, mediaUrl, dev.friendlyName)
+                                if (err == null) {
+                                    onCastingChanged(dev)
+                                    status = "已投屏到 ${dev.friendlyName}，可在电视上播放"
+                                } else {
+                                    status = err
+                                }
+                            }
+                        }
+                        .padding(vertical = 14.dp)
+                ) {
+                    Icon(CalmIcons.Cast, contentDescription = null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(dev.friendlyName, fontSize = 14.sp)
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
