@@ -38,6 +38,9 @@ fun EpubReaderScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    // 插图失败兜底 JS 从 assets 加载（P6：消灭字符串常量转义）
+    val imageFallbackJs = remember { com.example.calm.core.Assets.loadJs(context, "epub_image_fallback.js") }
+
     var extractError by remember { mutableStateOf<String?>(null) }
     // spine 用普通可变持有：它只在整书解包完成时写一次，
     // 放进 Compose 状态会导致 update 块读取状态、触发整列 when 重组、WebView 反复重建
@@ -142,7 +145,7 @@ fun EpubReaderScreen(
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     super.onPageFinished(view, url)
                                     // 插图失败兜底：损坏/缺失也显示可见占位（失败可见）
-                                    view?.evaluateJavascript(EPUB_IMAGE_FALLBACK_JS, null)
+                                    view?.evaluateJavascript(imageFallbackJs, null)
                                 }
                             }
                         }.also { webView = it }
@@ -234,22 +237,3 @@ internal fun registerSpine(dir: File, rels: List<String>) {
 }
 
 /** 插图加载失败兜底：把损坏/缺失的 <img> 替换成可见占位与文件名 */
-private const val EPUB_IMAGE_FALLBACK_JS =
-    "javascript:(function(){" +
-        "if(window.__calmImgFallback)return;window.__calmImgFallback=true;" +
-        "window.showImgError=function(im){" +
-        "try{if(im.dataset.calmErr)return;im.dataset.calmErr='1';" +
-        "var span=document.createElement('span');" +
-        "span.style.cssText='display:inline-block;padding:8px 12px;border:1px dashed #c66;" +
-        "color:#c66;font-size:13px;border-radius:4px;margin:6px 0;';" +
-        "var src=im.getAttribute('src')||'';" +
-        "var name=src.split('/').pop();" +
-        "try{name=decodeURIComponent(name);}catch(e2){}" +
-        "span.textContent='[插图加载失败]'+(name?': '+name:'');" +
-        "if(im.parentNode){im.parentNode.replaceChild(span,im);}" +
-        "}catch(e){}};" +
-        "document.querySelectorAll('img').forEach(function(im){" +
-        "if(im.complete&&im.naturalWidth===0)showImgError(im);" +
-        "else im.addEventListener('error',function(){showImgError(im);});" +
-        "});" +
-        "})();"

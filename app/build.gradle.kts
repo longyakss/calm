@@ -62,6 +62,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true // WebDebugBridge 用 BuildConfig.DEBUG 门控（release 不编译进来）
     }
 }
 kotlin {

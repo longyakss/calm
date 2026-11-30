@@ -18,6 +18,8 @@
 #   ./adb-ui.sh tap_desc "下一章" [秒]   # 同上，按 content-desc 找（图标按钮）
 #   ./adb-ui.sh scroll_to "xx.epub" [N]  # 在列表里向下滑动直到文本出现（最多 N 次，默认 8）
 #   ./adb-ui.sh reset                   # 连按返回直到回到浏览器主页（每次脚本开头调用）
+#   ./adb-ui.sh eval document.title    # 对当前 WebView 执行 JS，结果写 logcat CalmDebug（debug 构建）
+#   ./adb-ui.sh jseval document.title  # 同上，并立即打印返回结果（阻塞等待）
 #
 # 设备可用 CALM_DEV 覆盖（默认 MuMu 实例 1: 127.0.0.1:16416）
 
@@ -145,6 +147,14 @@ case "$cmd" in
         A shell am start -n "$PKG/.MainActivity" >/dev/null
         sleep 4
         dump_nodes | awk -F'\t' '$1 ~ /搜索或输入网址/ {found=1} END {exit !found}' ;;
+    eval)
+        # 对当前 WebView 执行 JS（debug 构建 WebDebugBridge），结果进 logcat CalmDebug
+        A shell am broadcast -a com.example.calm.DEBUG_JS --es js "$1" >/dev/null 2>&1 ;;
+    jseval)
+        # 同上，并立即抓回结果：广播后短暂等待，然后 grep CalmDebug tag 的 result=
+        A shell am broadcast -a com.example.calm.DEBUG_JS --es js "$1" >/dev/null 2>&1
+        sleep 1
+        A logcat -d -s CalmDebug 2>/dev/null | grep -oE 'result=.*$' | tail -1 ;;
     shot)    A exec-out screencap -p > "$1" ;;
     start)
         A shell am force-stop "$PKG"

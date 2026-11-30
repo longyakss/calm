@@ -68,6 +68,7 @@ import com.example.calm.browser.SniffedResource
 import com.example.calm.browser.TabSwitcherSheet
 import com.example.calm.browser.WebDebugSheet
 import com.example.calm.core.ThemeManager
+import com.example.calm.core.WebDebugBridge
 import com.example.calm.downloader.DownloadCenterScreen
 import com.example.calm.downloader.DownloadManager
 import com.example.calm.identity.IdentityManager
@@ -146,6 +147,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         com.example.calm.plugins.GithubProxyManager.init(this)
         com.example.calm.core.LogStore.init(this)
         com.example.calm.browser.VideoPlayPolicy.init(this)
+        com.example.calm.core.WebDebugBridge.install(this) // debug 期 WebView 可观测性（P5）
         com.example.calm.core.LogStore.log(this, "App", "应用启动")
         kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
             com.example.calm.identity.IdentityManager.load(this@MainActivity)
@@ -242,6 +244,7 @@ fun CalmBrowserShell() {
     var isHomePage by remember { mutableStateOf(true) }
     var searchInput by remember { mutableStateOf("") }
     val manager = remember { BrowserTabManager() }
+    WebDebugBridge.register(manager) // 登记给 debug 广播桥（进程级静态持有，无重组开销）
     val currentTab = manager.currentTab()
 
     // 菜单与子模块弹窗状态
