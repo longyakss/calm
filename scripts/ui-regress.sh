@@ -24,6 +24,7 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 UI="$HERE/adb-ui.sh"
+CRASH="$HERE/crash-watch.sh"
 ADB="${ADB:-C:/Users/LY/AppData/Local/Android/Sdk/platform-tools/adb.exe}"
 DEV="${CALM_DEV:-127.0.0.1:16416}"
 PKG="com.example.calm"
@@ -58,6 +59,8 @@ fi
 echo "[0] 连接 $DEV"
 "$ADB" connect "$DEV" >/dev/null 2>&1
 A get-state >/dev/null 2>&1 || { echo "设备未连接"; exit 1; }
+"$UI" reset >/dev/null 2>&1 || { echo "无法回到浏览器主页（reset 失败）"; exit 1; }
+"$CRASH" --start >/dev/null 2>&1 || echo "  ⚠ 崩溃监控未启动（不影响本次回归，但崩溃不会被捕获）"
 
 echo "[1] 冷启动 → 主页"
 "$UI" start
@@ -77,7 +80,7 @@ open_tab() {
         if [ -n "$c" ]; then read -r cx cy <<< "$c"; "$UI" tap "$cx" "$cy"; sleep 1.5; fi
         if "$UI" has "$expect" >/dev/null 2>&1; then return 0; fi
         "$UI" start >/dev/null; sleep 1
-        "$UI" tap 960 1031; sleep 1
+        "$UI" tap_desc "更多" 5 >/dev/null || "$UI" tap 960 1031; sleep 1
         tap_text "下载中心" >/dev/null 2>&1 || true
         sleep 1
     done
@@ -85,7 +88,7 @@ open_tab() {
 }
 
 echo "[2] 下载中心"
-"$UI" tap 960 1031            # 底部「更多」
+"$UI" tap_desc "更多" 5 >/dev/null || "$UI" tap 960 1031   # 底部「更多」（content-desc 优先，坐标兜底）
 sleep 1
 # 抽屉默认只露出上半部分：先上滑展开，再按文本定位（找不到时再多滑几次）
 tap_text() {
@@ -110,14 +113,14 @@ if "$UI" has "去授权" >/dev/null 2>&1; then
     # 兜底：若弹窗仍出现，点「去授权」后直接回桌面再重启应用
     "$UI" key 4; sleep 1
     "$UI" start >/dev/null; sleep 1
-    "$UI" tap 960 1031; sleep 1
+    "$UI" tap_desc "更多" 5 >/dev/null || "$UI" tap 960 1031; sleep 1
     tap_text "下载中心" >/dev/null 2>&1 || true
     sleep 1
 fi
 # 文件管理是下载中心里的一个 Tab：先确保仍在下载中心，再点 Tab
 if ! "$UI" has "下载中" >/dev/null 2>&1; then
     "$UI" start >/dev/null; sleep 1
-    "$UI" tap 960 1031; sleep 1
+    "$UI" tap_desc "更多" 5 >/dev/null || "$UI" tap 960 1031; sleep 1
     tap_text "下载中心" "下载中心重新打开"
 fi
 if open_tab "文件管理" "全部文件"; then ok "文件管理分类页"; else bad "文件管理分类页未出现"; fi
@@ -171,7 +174,11 @@ C=$( "$UI" find "=文件管理" ); [ -n "$C" ] && { read -r c1 c2 <<< "$C"; "$UI
 sleep 1
 COORD=$( "$UI" find "=下载" )
 [ -n "$COORD" ] && { read -r c1 c2 <<< "$COORD"; "$UI" tap "$c1" "$c2"; sleep 1.5; }
+# 列表懒加载：先在可见区找，找不到再向下滑动找（P3），避免「文件在下面没滑到」误判为不存在
 DOC=$("$UI" dump | grep -E "\.docx" | head -1)
+if [ -z "$DOC" ] && "$UI" scroll_to "\.docx" 8 >/dev/null 2>&1; then
+    DOC=$("$UI" dump | grep -E "\.docx" | head -1)
+fi
 if [ -n "$DOC" ]; then
     DX=$(echo "$DOC" | cut -f2); DY=$(echo "$DOC" | cut -f3)
     "$UI" tap "$DX" "$DY"
@@ -183,6 +190,12 @@ if [ -n "$DOC" ]; then
     "$UI" key 4; sleep 1
 else
     bad "下载目录没有 docx 文件"
+fi
+
+echo
+echo "[崩溃检查]"
+if "$CRASH" --check 2>&1 | sed 's/^/  /'; then :; else
+    bad "回归期间发生崩溃/ANR（见上方堆栈）"
 fi
 
 echo
