@@ -27,7 +27,7 @@ data class ReaderMark(
 
 object ReaderMarks {
 
-    private fun keyOf(bookPath: String): String {
+    fun keyOf(bookPath: String): String {
         val digest = java.security.MessageDigest.getInstance("SHA-1")
             .digest(bookPath.toByteArray()).joinToString("") { "%02x".format(it) }
         return "marks_$digest"
@@ -56,7 +56,7 @@ object ReaderMarks {
         }
     }
 
-    private fun parse(json: String?): List<ReaderMark> = runCatching {
+    fun parse(json: String?): List<ReaderMark> = runCatching {
         val arr = JSONArray(json ?: "[]")
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
@@ -70,7 +70,7 @@ object ReaderMarks {
         }
     }.getOrDefault(emptyList())
 
-    private fun encode(list: List<ReaderMark>): String {
+    fun encode(list: List<ReaderMark>): String {
         val arr = JSONArray()
         list.take(200).forEach { m ->
             arr.put(JSONObject().apply {

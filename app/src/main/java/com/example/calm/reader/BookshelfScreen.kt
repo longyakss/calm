@@ -14,6 +14,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +83,21 @@ object BookshelfStore {
         }
     }
 
+    /** 整体替换(云端恢复用):按 path 合并,云端进度更新者优先 */
+    suspend fun replaceAll(context: Context, books: List<ShelfBook>) {
+        context.applicationContext.bookshelfStore.edit { prefs ->
+            val local = decode(prefs[KEY_BOOKS])
+            val byPath = local.associateBy { it.path }.toMutableMap()
+            books.forEach { remote ->
+                val cur = byPath[remote.path]
+                byPath[remote.path] = if (cur == null || remote.lastChapter * 100000 + remote.lastPosition >
+                    cur.lastChapter * 100000 + cur.lastPosition
+                ) remote else cur
+            }
+            prefs[KEY_BOOKS] = encode(byPath.values.toList())
+        }
+    }
+
     /** 更新阅读进度 */
     suspend fun updateProgress(context: Context, path: String, lastChapter: Int, lastPosition: Int) {
         context.applicationContext.bookshelfStore.edit { prefs ->
@@ -91,7 +108,7 @@ object BookshelfStore {
         }
     }
 
-    private fun encode(books: List<ShelfBook>): String {
+    fun encode(books: List<ShelfBook>): String {
         val array = JSONArray()
         books.forEach { b ->
             array.put(
@@ -107,7 +124,7 @@ object BookshelfStore {
         return array.toString()
     }
 
-    private fun decode(json: String?): List<ShelfBook> = runCatching {
+    fun decode(json: String?): List<ShelfBook> = runCatching {
         val array = JSONArray(json ?: "[]")
         (0 until array.length()).map { i ->
             val o = array.getJSONObject(i)
@@ -141,6 +158,7 @@ fun BookshelfScreen(
         .collectAsStateWithLifecycle(initialValue = emptyList())
     var tab by rememberSaveable { mutableIntStateOf(0) } // 0 小说 / 1 漫画
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showCloudSync by remember { mutableStateOf(false) }
     var pickMode by remember { mutableStateOf<String?>(null) } // "novel" | "comic" | "doc"
     var deleteTarget by remember { mutableStateOf<ShelfBook?>(null) }
     var deleteFilesChecked by remember { mutableStateOf(true) }
@@ -182,6 +200,14 @@ fun BookshelfScreen(
                     Icon(Icons.Default.MoreVert, contentDescription = "更多")
                 }
                 DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("进度云同步(WebDAV)") },
+                        leadingIcon = { Icon(CalmIcons.CloudDownload, contentDescription = null, Modifier.size(18.dp)) },
+                        onClick = {
+                            showMoreMenu = false
+                            showCloudSync = true
+                        }
+                    )
                     DropdownMenuItem(
                         text = { Text("添加本地电子书") },
                         leadingIcon = { Icon(CalmIcons.MenuBook, contentDescription = null, Modifier.size(18.dp)) },
@@ -334,6 +360,13 @@ fun BookshelfScreen(
     }
 
     // 添加本地电子书 / 漫画（内嵌文件选择器）
+    if (showCloudSync) {
+        CloudSyncSheet(
+            context = context,
+            onDismiss = { showCloudSync = false }
+        )
+    }
+
     pickMode?.let { mode ->
         com.example.calm.files.FilePickerDialog(
             allowDirectories = mode == "comic",
@@ -359,5 +392,113 @@ fun BookshelfScreen(
             },
             onDismiss = { pickMode = null }
         )
+    }
+}
+
+/**
+ * 进度云同步面板（功能清单 #4）：WebDAV 配置 + 上传/拉取。
+ * 上传 = 书架 + 书签/划线 + 阅读排版；拉取 = 降级合并（本地进度更新者优先）。
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun CloudSyncSheet(context: android.content.Context, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val saved by CloudSync.configFlow(context).collectAsState(initial = WebDavConfig())
+    var url by remember { mutableStateOf("") }
+    var user by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    var dir by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    var lastSync by remember { mutableStateOf("") }
+
+    LaunchedEffect(saved) {
+        if (saved.url.isNotBlank() && url.isBlank()) {
+            url = saved.url; user = saved.user; pass = saved.pass; dir = saved.dir
+        }
+    }
+    LaunchedEffect(Unit) {
+        CloudSync.lastSyncFlow(context).collect { lastSync = it }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+            Text("阅读进度云同步", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                "通过 WebDAV 备份书架、书签与阅读排版(Nextcloud/坚果云/群晖均可)",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+            )
+            OutlinedTextField(
+                value = url, onValueChange = { url = it }, singleLine = true,
+                label = { Text("WebDAV 地址") },
+                placeholder = { Text("https://dav.example.com/remote.php/dav/files/用户名/") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(modifier = Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = user, onValueChange = { user = it }, singleLine = true,
+                    label = { Text("账号") }, modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = pass, onValueChange = { pass = it }, singleLine = true,
+                    label = { Text("密码") }, modifier = Modifier.weight(1f)
+                )
+            }
+            OutlinedTextField(
+                value = dir, onValueChange = { dir = it }, singleLine = true,
+                label = { Text("远程目录") },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            )
+            Row(modifier = Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    enabled = !busy && url.isNotBlank(),
+                    onClick = {
+                        scope.launch {
+                            busy = true; result = null
+                            result = runCatching {
+                                val cfg = WebDavConfig(url, user, pass, dir.ifBlank { "calm" })
+                                CloudSync.saveConfig(context, cfg)
+                                CloudSync.push(context, cfg)
+                            }.getOrElse { "上传失败:" + (it.message ?: it.javaClass.simpleName) }
+                            busy = false
+                        }
+                    }
+                ) { Text(if (busy) "处理中…" else "上传") }
+                OutlinedButton(
+                    enabled = !busy && url.isNotBlank(),
+                    onClick = {
+                        scope.launch {
+                            busy = true; result = null
+                            result = runCatching {
+                                val cfg = WebDavConfig(url, user, pass, dir.ifBlank { "calm" })
+                                CloudSync.saveConfig(context, cfg)
+                                CloudSync.pullAndMerge(context, cfg)
+                            }.getOrElse { "拉取失败:" + (it.message ?: it.javaClass.simpleName) }
+                            busy = false
+                        }
+                    }
+                ) { Text("拉取合并") }
+            }
+            result?.let {
+                Text(
+                    it,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 10.dp),
+                    color = if (it.contains("失败")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                )
+            }
+            if (lastSync.isNotBlank()) {
+                Text(
+                    "上次同步:$lastSync",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 24.dp)
+                )
+            } else {
+                Spacer(Modifier.height(24.dp))
+            }
+        }
     }
 }
