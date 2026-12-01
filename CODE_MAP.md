@@ -9,9 +9,9 @@
 
 | 功能模块 | 核心文件 | 关键函数 / 标识 |
 |---|---|---|
-| 应用入口 / 主路由 | `MainActivity.kt` | `CalmBrowserShell()`、`SubModule` 枚举（:192）、主 `when` 路由（:764~891）、`BackHandler`（:341） |
+| 应用入口 / 主路由 | `MainActivity.kt` | `CalmBrowserShell()`、`SubModule` 枚举（:194）、主 `when` 路由（:764~891）、`BackHandler`（:341） |
 | 主页 / 搜索 | `MainActivity.kt` | `HomePageContent()`（:1202）、`openUrlOrSearch()`（:378）、`checkClipboardLink()`（:396） |
-| 网页 ⋮ 菜单 | `MainActivity.kt` | :562~688（复制/分享链接、嗅探、调试、二维码、阅读/漫画模式、翻译、批量抓图、油猴、广告屏蔽、桌面版） |
+| 网页 ⋮ 菜单 | `MainActivity.kt` | :562~688（复制/分享链接、嗅探、调试、阅读/漫画模式、翻译、批量抓图、油猴、广告屏蔽、桌面版） |
 | 底部「更多」抽屉 | `MainActivity.kt` | :893~991（身份胶囊 :908、设置 :944、AI 助手 :963、其余 SubModule :972） |
 | 底部五键栏 | `MainActivity.kt` | :706~757（返回/前进/更多/主页/标签页） |
 | 外部 Intent 入口 | `MainActivity.kt` | `ExternalWeb`(:91)、`ExternalPlay`、`ExternalBook`、分发 :140~190 |
@@ -53,8 +53,6 @@
 | 强制内置播放器策略 | `browser/VideoPlayPolicy.kt` | `applyForceInternalPlayer()`、`forceInternalPlayer` |
 | 网页调试 | `browser/WebDebugSheet.kt` | `WebDebugSheet()`、Console 捕获在 `CalmWebViewContainer.onConsoleMessage`(:653) |
 | 链接清洗 | `browser/UrlCleaner.kt` | `clean()`、`isDirty()` |
-| 二维码生成 | `browser/QrCodeDialog.kt` | `QrCodeDialog()`、`generateQrBitmap()`、`saveQrImage()` |
-| 扫码 | `browser/QrScannerScreen.kt` | `QrScannerScreen()`、`decodeFrame()` |
 | GitHub 加速 | `plugins/GithubDirect.kt` / `plugins/GitHubAccelScreen.kt` | `GithubProxyServer`(:79)、`GithubProxyManager.enable/disable/applyWebViewProxy`、`GithubDns`、`GithubIpPool`；界面 `GitHubAccelScreen()` |
 
 ---
@@ -151,7 +149,7 @@
 | 设置页 | `core/SettingsScreen.kt` | `SettingsScreen()`(:56) |
 | 操作日志 | `core/AppLog.kt` / `core/AppLogScreen.kt` | `LogStore.log/observeAll/clearAll`、`AppLogScreen()` |
 | **崩溃上报** | `core/CrashReporter.kt` | `install()`（全局 handler）、`latestReport()`、`allReports()`、`clearAll()` |
-| **外部输入防御** | `core/SafeIO.kt` | `attempt()`（带退避的重试上限）、`userMessage()`（统一错误文案）、`looksLikeBlockedPage()`（反爬识别） |
+| **外部输入防御** | 规则见 `ARCHITECTURE.md` §8.5（三条硬规则强制）；原 `core/SafeIO.kt` 已于 2026-12-01 删除，落地在各模块（下载 Worker 镜像轮换 / ScriptMarket 三级镜像 / RSS 实例容错） |
 | **免责声明文案** | `core/Disclaimer.kt` | `DISCLAIMER_TEXT`（设置页 + 脚本市场共用） |
 | **主页快捷条** | `MainActivity.kt` | `HomePageContent(onOpenModule=...)` |
 | **下载中心进入意图** | `downloader/DownloadManagerScreen.kt` | `DownloadCenterEntry.requestTab()/consumeInitialTab()` |

@@ -17,7 +17,7 @@
 | JVM | 17（Temurin） |
 | 入口 Activity | `MainActivity`（singleTask） |
 | Application | `CalmApp`（注册 Coil ImageLoader） |
-| 代码规模 | 约 73 个 .kt 文件，约 18,700 行 |
+| 代码规模 | 86 个 .kt 文件，约 25,400 行（2026-12-01 实测） |
 
 ---
 
@@ -25,7 +25,11 @@
 
 ```
 4. Calm/
-├── calm/                          # 主工程（单模块 :app）
+├── calm/                          # ★本仓库 = 主工程（单模块 :app）
+│   ├── AGENTS.md                  # 项目工作约定（dsh 自动加载）
+│   ├── AI-分工守则.md             # 模型分级与红线（轻量模型护栏）
+│   ├── ARCHITECTURE.md / CODE_MAP.md / DEV_LOG.md
+│   ├── TESTING.md / RELEASE.md / Calm-开发方案.md / Calm-踩坑经验.md / 通用发布提示词.md 等
 │   ├── app/src/main/java/com/example/calm/
 │   │   ├── MainActivity.kt         # 唯一 Activity + 全部路由/弹层
 │   │   ├── CalmApp.kt              # Application + 图片 Referer 拦截器
@@ -48,10 +52,8 @@
 │   ├── scripts.json                # 远程清单
 │   └── scripts/*.user.js           # 脚本本体
 ├── ClashHelper/                    # 独立小工程
-├── calm-旧版备份/                   # 旧版参考实现 + 正式签名文件（release.keystore）
-├── ARCHITECTURE.md / CODE_MAP.md / DEV_LOG.md
-├── AGENTS.md                       # 项目工作约定
-└── Calm-开发方案.md / Calm-踩坑经验.md / 通用发布提示词.md
+├── calm-旧版备份/                   # 旧版参考实现 + 正式签名文件（release.keystore）★只读
+└── archive/                        # 历史一次性补丁脚本 ★只读
 ```
 
 ---
@@ -89,7 +91,6 @@ DownloadManager.init → ThemeManager.init → GithubProxyManager.init → LogSt
 | SETTINGS | 设置 | false | 底部更多 |
 | MEDIA_SNIFFER | 资源嗅探 | **true** | 网页 ⋮ 菜单（弹 Sheet） |
 | WEB_DEBUG | 网页调试 | **true** | 网页 ⋮ 菜单（弹 Sheet） |
-| QR_CODE | 生成二维码 | **true** | 网页 ⋮ 菜单（弹 Dialog） |
 | GITHUB_ACCEL | GitHub 辅助访问 | **true** | 设置页 / 整页路由 |
 
 规则：`needsPage=false` → 底部「更多」抽屉，整页跳转；`needsPage=true` → 网页内 ⋮ 菜单，弹出面板（GITHUB_ACCEL 例外，走整页）。
@@ -151,7 +152,7 @@ else           → CalmWebViewContainer(manager)
 | isYtMerge | Boolean | YouTube 双流合并任务标记 |
 | httpReferer | String | 下载 Referer |
 
-迁移：MIGRATION_3_4 / 4_5 / 5_6，另配 `fallbackToDestructiveMigration`。
+迁移：MIGRATION_3_4 / 4_5 / 5_6；**无** `fallbackToDestructiveMigration`（2026-11-29 已移除：缺迁移宁可崩溃也不清数据，后续加列必须配 Migration）。
 
 #### ② `calm_app_log.db` — 操作日志表（version 1）
 
@@ -325,7 +326,7 @@ OpenAI 兼容接口（Ollama 同此路径）：配置 baseUrl/apiKey/model/系�
 | 主题 | 8 套主题色、深色模式（跟随系统/亮/暗）、防蓝光护眼遮罩 |
 | 操作日志 | Room 记录，保留 24h，设置页可查看 |
 | **崩溃上报** | `CrashReporter` 全局捕获未处理异常 → 写 `filesDir/crashes/`（堆栈+设备+版本）+ LogStore；日志页可一键复制完整报告 |
-| **防御性设计** | `SafeIO` 统一三条规则（失败可见 / 降级路径 / 重试上限）；Office 阅读器渲染 15 秒超时给「重试/返回」 |
+| **防御性设计** | 三条硬规则（失败可见 / 降级路径 / 重试上限）强制，落地在各模块（下载 Worker 镜像轮换 / ScriptMarket 三级镜像 / RSS 实例容错）；Office 阅读器渲染 15 秒超时给「重试/返回」 |
 | **免责声明** | 设置页「关于」+ 脚本市场（`core/Disclaimer.kt` 统一文案） |
 | 外部打开 | `用 Calm 打开` 网页/音视频/电子书 |
 | 油猴脚本分发 | `calm-scripts` 仓库（GitHub Pages + jsDelivr），含清单 `scripts.json`；**app 侧尚未接入远程清单拉取** |
@@ -390,7 +391,7 @@ OpenAI 兼容接口（Ollama 同此路径）：配置 baseUrl/apiKey/model/系�
 | 项 | 说明 | 备注 |
 |---|---|---|
 | **视频 H265/HEVC** | ✅ **方案 C 已实施**（2026-11-29）：设备编码能力探测 + 片源编码识别 + 错误分类 + 可读提示 + 自动降画质重试 + 结构化日志。**仍无软解**：设备不支持时只能提示用户切画质/换播放器。 | 软解方案见 §8.3.1；是否上线取决于日志统计的失败占比 |
-| **防御性设计（持续要求）** | 凡是「解析外部文件 / 抓外部网页 / 加载外部媒体」的入口，都必须具备：① 失败可见（用户能看到原因）② 降级路径 ③ 重试上限。**新增任何功能都要先过这一关**，详见 8.6。 | 已提供 `core/SafeIO.kt` 统一实现 |
+| **防御性设计（持续要求）** | 凡是「解析外部文件 / 抓外部网页 / 加载外部媒体」的入口，都必须具备：① 失败可见（用户能看到原因）② 降级路径 ③ 重试上限。**新增任何功能都要先过这一关**，详见 8.6。 | `SafeIO.kt` 已于 2026-12-01 删除，规则落地在各模块（见 §8.5.2） |
 | **包体积优化** | ✅ 图标子集化已完成（2026-11-29）：移除 material-icons-extended，换 core + 本地 `ui/icons/CalmIcons.kt`（58 个官方 path 数据，生成脚本抓取），**release APK 85MB → 76.9MB**。剩余大头：ML Kit ~30MB（必须保留）、Media3 ~10MB | 高风险剩余项仅 R8（`isMinifyEnabled=false`，需逐模块 keep 规则 + 全量回归）；`isShrinkResources` 需与 R8 同开（build.gradle 已注明） |
 | **material-icons-extended 图标** | 尚未决定是清理还是保留。清理收益 5-8MB，代价是每个新图标要单独引入 | 暂缓，等功能稳定后再定 |
 | **单元测试扩充** | 现有 8 JVM + 5 设备用例，仅覆盖 `BookParser`。未覆盖的高风险区：`CalmDownloadWorker` 断点续传、`M3u8Downloader` 解密合并、`ArchiveHelper` 解压、`AiAssistantManager` SSE 流 | 建议只在「出过 bug 的地方」补回归测试，不追求覆盖率 |
@@ -434,18 +435,12 @@ OpenAI 兼容接口（Ollama 同此路径）：配置 baseUrl/apiKey/model/系�
 
 #### 8.5.2 落地工具
 
-`core/SafeIO.kt` 已提供：
-
-```kotlin
-// 带指数退避的重试（默认 3 次上限）
-SafeIO.attempt("章节抓取", maxAttempts = 3, backoffMs = 500) { fetchChapter(url) }
-
-// 统一的用户可读错误文案（自动附加网络/权限/404 等建议）
-SafeIO.userMessage("打开文档", error)
-
-// 反爬占位页识别（内容加载失败 / 阅读器升级 / 人机验证 / Cloudflare）
-SafeIO.looksLikeBlockedPage(html)
-```
+> **2026-12-01 更新**：原统一工具 `core/SafeIO.kt`（attempt / userMessage / looksLikeBlockedPage）已于第 1 批 Code Review 删除——全项目零引用死代码。三条规则的落地方式是各模块自己的实现：
+> - **重试上限 + 退避**：下载 Worker 镜像轮换（`CalmDownloadWorker`）、`ScriptMarket` 三级镜像回退
+> - **失败可见**：各解析/网络入口的用户可读错误提示（`RssReaderScreen` 实例容错等）
+> - **反爬/占位页识别**：各抓取入口内联判断
+>
+> 新增功能按 §8.5.3 自检清单逐条落实，**不要引用已删除的 `SafeIO.kt`**。
 
 崩溃类问题的兜底见 `core/CrashReporter.kt`（全局捕获 → 文件 + 日志页一键导出）。
 
@@ -464,7 +459,7 @@ SafeIO.looksLikeBlockedPage(html)
 #### 8.5.4 待补的部分
 
 - [ ] WebView 页面加载失败（白屏）时显示内联错误 + 重试按钮
-- [ ] 现有抓图/下载路径逐步迁移到 `SafeIO.attempt`
+- [ ] 现有抓图/下载路径逐步补上重试上限（参考下载 Worker 镜像轮换的做法）
 - [ ] 读图/读文档解码失败时给「用其他应用打开」出口
 
 ### 8.6 明确不做

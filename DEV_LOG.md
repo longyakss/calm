@@ -9,6 +9,25 @@
 > **写什么**：为什么这样改（决策依据）、踩到的坑与解法、影响到的其他模块。
 > **不写**：逐行 diff（git 里有）、纯状态同步。
 
+## 2026-12-01｜安全护栏改造 + dsh 迁移准备（无业务代码改动）
+
+**背景**：用户不懂代码；主力开发后续转移到本机 dsh CLI（标准模式），hy4 flash 经 dsh-workbuddy-connect 接入只做边缘工作。审计发现文档过期（引用已删的 SafeIO.kt）、自动 commit 无门禁、CI 无静态检查、toml 版本陷阱等隐患，本次全部堵上。
+
+**做了什么**
+- 收尾第 4 批重构遗留：`ReaderMarks` 迁到 `JsonListStore` 动态 key 工厂（commit `bb94ee1`），testDebugUnitTest 全绿后提交，打首个安全标签 `safe-2026-12-01`
+- 项目文档从工作区根目录迁入仓库根（commit `2b42f30`）：dsh 按 .git 定位自动加载仓库根 AGENTS.md；文档从此有 git 版本，改错可回退
+- `AGENTS.md` 重写：① commit 门禁改为「单测全绿才 commit，失败停下报告」② 新增禁区节（`../calm-旧版备份/`、`../ClashHelper/`、`../archive/`、keystore 一律只读）③ 新增会话环境分工表（dsh 接触不到 MuMu/签名，验证以编译+单测为准）④ 修正 SafeIO 引用、文件数 86
+- 新增 `AI-分工守则.md`：flash 级模型允许/禁止清单、主力模型流程、共同红线、workbuddy-connect 版本匹配备忘、故障回退（`git reset --hard safe-<标签>`）
+- `ARCHITECTURE.md` 过期校正：代码规模 86 文件/25.4k 行、删 QR_CODE 行、修正 §3.1「fallbackToDestructiveMigration」前后矛盾（实际已移除）、§8.5 SafeIO 落地方式改为各模块实现；`CODE_MAP.md` 删二维码两行、SafeIO 行改写、SubModule 行号 192→194
+- `libs.versions.toml` 顶部加警告（[libraries] 未接入 build.gradle.kts）并把版本同步为实际值，消除弱模型照 catalog 改版本的陷阱
+- 修复 `Calm-踩坑经验.md` 里的真实 NUL 字节（正是本文件自己记载的「heredoc 把 \0 写成真 NUL」坑的真实再现），还原为字面 `\0`，原文件备份 `.bak`
+- 根目录 4 个一次性 patch_*.py 移入 `archive/`
+- CI 加 `lintDebug` 步骤（暂 continue-on-error 只出报告）
+
+**踩坑**：本地 lintDebug 有 **7 个存量错误**未清理（Manifest AppLinkUrlError ×1、WebDebugBridge 广播未声明 RECEIVER_NOT_EXPORTED ×1、MainActivity dispatchKeyEvent RestrictedApi ×3、media3 UnstableApi @OptIn 缺失 ×2），故 CI 先只出报告不挂构建。**存量清零后把 continue-on-error 去掉升级为硬门禁**（可列为第 4 批后续项）。
+
+**验证**：testDebugUnitTest 强制重跑全绿；git status 干净；提交序列 `bb94ee1` → `2b42f30` → 文档修订 → toml 同步 → CI lint。
+
 ## 2026-11-30｜剩余计划项 #4 云同步、#8 投屏 + EPUB 原版排版修复
 
 **做了什么**
