@@ -1,19 +1,22 @@
+# ⚠️ 重要：本文件只有 [plugins] 真正被 app/build.gradle.kts 引用；
+# [libraries] / [versions] 未被接入，实际依赖版本硬编码在 app/build.gradle.kts。
+# 改版本请直接改 app/build.gradle.kts，并同步更新下方数值（2026-12-01 已按实际版本对齐）。
 [versions]
 agp = "8.13.2"
 kotlin = "2.0.21"
 ksp = "2.0.21-1.0.28"
-coreKtx = "1.15.0"
-lifecycleRuntimeKtx = "2.8.7"
-activityCompose = "1.9.3"
-composeBom = "2024.11.00"
-navigationCompose = "2.8.4"
-media3 = "1.5.0"
+coreKtx = "1.13.1"
+lifecycleRuntimeKtx = "2.8.4"
+activityCompose = "1.9.1"
+composeBom = "2024.08.00"
+navigationCompose = "2.7.7"
+media3 = "1.4.1"
 okhttp = "4.12.0"
 room = "2.6.1"
 coil = "2.7.0"
 zip4j = "2.11.5"
 mlkitTranslate = "17.0.3"
-workManager = "2.10.0"
+workManager = "2.9.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
