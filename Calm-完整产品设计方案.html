@@ -1,0 +1,2557 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calm · 完整产品设计方案 v5.4</title>
+<style>
+:root{
+  --primary:#1976D2;
+  --primary-soft:#E3F2FD;
+  --text:#212121;
+  --text2:#5F6368;
+  --line:#E0E0E0;
+  --bg:#FAFAFA;
+  --surface:#FFFFFF;
+  --code-bg:#1E1E1E;
+  --code-fg:#E8E8E8;
+}
+*{box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{
+  margin:0;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  color:var(--text);
+  background:var(--bg);
+  line-height:1.75;
+  font-size:15px;
+}
+.layout{display:flex;align-items:flex-start;}
+
+/* Sidebar */
+.sidebar{
+  position:sticky;top:0;
+  width:260px;flex:0 0 260px;
+  height:100vh;overflow-y:auto;
+  background:var(--surface);
+  border-right:1px solid var(--line);
+  padding:20px 0 40px;
+}
+.sidebar .brand{
+  padding:0 20px 16px;
+  border-bottom:1px solid var(--line);
+  margin-bottom:12px;
+}
+.sidebar .brand h1{
+  font-size:20px;margin:0 0 4px;letter-spacing:.5px;
+  font-weight:700;
+}
+.sidebar .brand span{font-size:12px;color:var(--text2);}
+.sidebar nav a{
+  display:block;
+  padding:7px 20px;
+  font-size:13.5px;
+  color:var(--text2);
+  text-decoration:none;
+  border-left:3px solid transparent;
+  transition:.15s;
+}
+.sidebar nav a:hover{background:var(--primary-soft);color:var(--primary);}
+.sidebar nav a.active{
+  color:var(--primary);
+  background:var(--primary-soft);
+  border-left-color:var(--primary);
+  font-weight:600;
+}
+.sidebar nav .group{
+  padding:14px 20px 6px;
+  font-size:11px;
+  letter-spacing:1.2px;
+  color:#9AA0A6;
+  text-transform:uppercase;
+}
+
+/* Main */
+main{
+  flex:1;min-width:0;
+  padding:40px 48px 120px;
+  max-width:1080px;
+}
+.hero{
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:14px;
+  padding:32px 36px;
+  margin-bottom:36px;
+}
+.hero h1{
+  margin:0 0 8px;
+  font-size:32px;
+  letter-spacing:1px;
+}
+.hero .sub{color:var(--text2);font-size:15px;margin-bottom:20px;}
+.badges{display:flex;flex-wrap:wrap;gap:8px;}
+.badge{
+  font-size:12px;
+  padding:4px 12px;
+  border-radius:999px;
+  background:var(--primary-soft);
+  color:var(--primary);
+  font-weight:600;
+}
+.badge.gray{background:#F1F3F4;color:var(--text2);}
+
+h2.sec{
+  font-size:23px;
+  margin:56px 0 18px;
+  padding-bottom:10px;
+  border-bottom:2px solid var(--line);
+  scroll-margin-top:20px;
+}
+h2.sec .num{
+  display:inline-block;
+  min-width:34px;
+  color:var(--primary);
+  font-weight:700;
+}
+h3{
+  font-size:17px;
+  margin:32px 0 12px;
+  padding-left:12px;
+  border-left:4px solid var(--primary);
+}
+h4{font-size:15px;margin:22px 0 10px;color:var(--text2);}
+
+/* Table */
+table{
+  width:100%;
+  border-collapse:collapse;
+  margin:14px 0 22px;
+  font-size:13.5px;
+  background:var(--surface);
+  border-radius:10px;
+  overflow:hidden;
+  box-shadow:0 1px 3px rgba(0,0,0,.06);
+}
+th,td{
+  padding:9px 12px;
+  text-align:left;
+  border-bottom:1px solid var(--line);
+  vertical-align:top;
+}
+th{
+  background:#F5F7F9;
+  font-weight:600;
+  color:var(--text);
+  white-space:nowrap;
+}
+tbody tr:last-child td{border-bottom:none;}
+tbody tr:hover{background:#F8FAFC;}
+td code,th code{
+  font-family:"SFMono-Regular",Consolas,monospace;
+  font-size:12.5px;
+  background:#F1F3F4;
+  padding:1px 5px;
+  border-radius:4px;
+}
+
+/* Code / mockup */
+pre{
+  background:var(--code-bg);
+  color:var(--code-fg);
+  padding:16px 18px;
+  border-radius:10px;
+  overflow-x:auto;
+  font-family:"SFMono-Regular",Consolas,"Courier New",monospace;
+  font-size:12.5px;
+  line-height:1.5;
+  margin:14px 0 22px;
+}
+pre.mock{
+  background:#FAFBFC;
+  color:#2B2B2B;
+  border:1px solid var(--line);
+  line-height:1.35;
+}
+p{margin:10px 0;}
+ul,ol{margin:10px 0 18px;padding-left:26px;}
+li{margin:5px 0;}
+blockquote{
+  margin:16px 0;
+  padding:12px 18px;
+  background:#FFF8E1;
+  border-left:4px solid #FFC107;
+  border-radius:0 8px 8px 0;
+  color:#5D4037;
+  font-size:14px;
+}
+.lead{
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:10px;
+  padding:16px 20px;
+  margin:16px 0;
+  font-size:14px;
+  color:var(--text2);
+}
+.tag{
+  display:inline-block;
+  font-size:11.5px;
+  padding:1px 8px;
+  border-radius:6px;
+  font-weight:600;
+  white-space:nowrap;
+}
+.tag.h{background:#FFEBEE;color:#C62828;}
+.tag.m{background:#FFF8E1;color:#EF6C00;}
+.tag.l{background:#E8F5E9;color:#2E7D32;}
+
+footer{
+  margin-top:70px;
+  padding-top:24px;
+  border-top:1px solid var(--line);
+  color:#9AA0A6;
+  font-size:12.5px;
+}
+footer p{margin:4px 0;}
+
+@media (max-width:900px){
+  .sidebar{display:none;}
+  main{padding:24px 18px 80px;}
+  .hero{padding:22px;}
+  .hero h1{font-size:24px;}
+}
+</style>
+</head>
+<body>
+<div class="layout">
+
+<aside class="sidebar">
+  <div class="brand">
+    <h1>Calm</h1>
+    <span>完整产品设计方案 · v5.4</span>
+  </div>
+  <nav id="toc">
+    <div class="group">概览</div>
+    <a href="#s1">1. 产品概述</a>
+    <a href="#s2">2. UI/UX 设计规范</a>
+    <a href="#s3">3. 图标规范</a>
+    <div class="group">功能</div>
+    <a href="#s4">4. 功能模块清单</a>
+    <div class="group">界面</div>
+    <a href="#s5">5. 页面布局设计</a>
+    <div class="group">技术</div>
+    <a href="#s6">6. 数据存储结构</a>
+    <a href="#s7">7. 技术架构</a>
+    <a href="#s8">8. 关键技术实现</a>
+    <a href="#s9">9. APK 体积预估</a>
+    <div class="group">管理</div>
+    <a href="#s10">10. 开发计划</a>
+    <a href="#s11">11. 性能与质量指标</a>
+    <a href="#s12">12. 风险与合规</a>
+    <div class="group">附录</div>
+    <a href="#s13">13. 免责声明</a>
+    <a href="#s14">14. 功能统计</a>
+    <a href="#s15">15. 待确认事项</a>
+    <a href="#s16">16. 附录</a>
+  </nav>
+</aside>
+
+<main>
+
+<div class="hero">
+  <h1>Calm</h1>
+  <div class="sub">安卓全能型混合工具箱 — 完整产品设计方案</div>
+  <div class="badges">
+    <span class="badge">版本 v5.4</span>
+    <span class="badge">功能总数 264 项</span>
+    <span class="badge">APK ~180-220MB</span>
+    <span class="badge">开发周期 6-8 个月</span>
+    <span class="badge gray">暂不上架</span>
+    <span class="badge gray">Material Design 3</span>
+  </div>
+</div>
+
+<div class="lead">
+  <strong>文档说明：</strong>本文档将「浏览器 + 下载器 + 文件管理 + 播放器 + 阅读器」五大能力整合为一款安卓 App 的完整需求与设计方案，
+  涵盖产品定位、UI/UX 规范、图标规范、264 项功能清单、页面布局、数据存储、技术架构、关键实现、体积预估、开发计划与风险提示。
+  文档可作为开发排期、技术评审与外包交付的依据。
+</div>
+
+<!-- ============ 1 ============ -->
+<h2 class="sec" id="s1"><span class="num">一</span>产品概述</h2>
+
+<h3>1.1 产品定义</h3>
+<table>
+  <tbody>
+    <tr><th style="width:160px">App 名称</th><td>Calm</td></tr>
+    <tr><th>产品定位</th><td>安卓全能型混合工具箱</td></tr>
+    <tr><th>核心功能</th><td>浏览器 + 下载器 + 文件管理 + 播放器 + 阅读器</td></tr>
+    <tr><th>设计理念</th><td>聚合 + 易用 + 稳定，功能求全但交互求简</td></tr>
+    <tr><th>目标用户</th><td>轻度极客、普通用户、小说阅读爱好者</td></tr>
+    <tr><th>参考产品</th><td>Alook Browser、Via Browser、MT 管理器、Aix 下载器</td></tr>
+    <tr><th>上架计划</th><td>暂不上架，底线为「不被告」</td></tr>
+    <tr><th>最低 Android</th><td>API 24（Android 7.0）</td></tr>
+    <tr><th>推荐 Android</th><td>API 28+</td></tr>
+  </tbody>
+</table>
+
+<h3>1.2 核心价值主张</h3>
+<table>
+  <thead><tr><th style="width:110px">价值</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td><strong>全</strong></td><td>一个 App 集成浏览器、下载、文件管理、播放、阅读五大功能</td></tr>
+    <tr><td><strong>简</strong></td><td>界面简洁，操作直观，功能虽多但不杂乱</td></tr>
+    <tr><td><strong>稳</strong></td><td>注重后台稳定性，多窗口不崩溃，下载不中断</td></tr>
+    <tr><td><strong>美</strong></td><td>Material Design 3 设计语言，支持主题色定制</td></tr>
+  </tbody>
+</table>
+
+<h3>1.3 构建配置确认</h3>
+<table>
+  <thead><tr><th style="width:180px">配置项</th><th>确认值</th></tr></thead>
+  <tbody>
+    <tr><td>CPU 架构</td><td>全架构（arm64-v8a + armeabi-v7a + x86 + x86_64）</td></tr>
+    <tr><td>FFmpeg</td><td>裁剪版（h264 / hevc / aac / mp3 / opus / vorbis）</td></tr>
+    <tr><td>语言包</td><td>初期内置简体中文 + 英语，其他语言按需下载</td></tr>
+    <tr><td>本地翻译</td><td>仅做适配，默认不加载，由用户自行下载</td></tr>
+    <tr><td>主体 APK</td><td>约 180-220 MB</td></tr>
+  </tbody>
+</table>
+
+<h3>1.4 五大闭环</h3>
+<pre>闭环一：浏览 → 嗅探 → 下载 → 管理 → 查看
+  网页浏览 → 点击嗅探 → 四分类面板（图片/音频/视频/下载链接）
+  → 图片：新建标签页预览 → 标记/拖拽批量选 → 单图直下 / 多图询问压缩
+  → 进入下载器 → 自动分类存储 → 文件管理查看
+
+闭环二：多窗口 → 弹出播放 → 后台播放
+  多标签浏览 → 视频弹出小窗 → 最小化/熄屏继续播放
+  → 系统媒体控制中心可操作（华为适配）→ 播放器内可下载
+
+闭环三：文件 → 查看器 → 编辑 → 回存
+  下载/导入 → 自动分类 → 点击查看（图/视/音/文/PDF/压缩包）
+  → 修改后覆盖或另存
+
+闭环四：导入小说 → 书架 → 规则净化 → TTS 听书
+  导入（txt/epub/mobi/azw3/umd/jar/pdf）→ 书架 → 分章
+  → 净化（临时替换）/ 修改（落盘替换，进度不变）→ TTS 后台朗读
+
+闭环五：浏览网页 → 翻译 / 阅读模式 / 广告拦截
+  网页 → 一键翻译（在线 + 本地选装）→ 阅读模式净化排版
+  → 广告规则实时预览调整</pre>
+
+<!-- ============ 2 ============ -->
+<h2 class="sec" id="s2"><span class="num">二</span>UI / UX 设计规范</h2>
+
+<h3>2.1 设计原则</h3>
+<pre>Calm UI 设计原则
+├── 克制   减少不必要的视觉元素，保持界面清爽
+├── 层次   通过阴影、间距、色彩建立清晰的视觉层次
+├── 一致   相同功能使用相同的交互方式和视觉表现
+├── 反馈   每个操作都有即时的视觉或触觉反馈
+└── 可预测 用户能预判操作结果，减少学习成本</pre>
+
+<h3>2.2 设计语言</h3>
+<table>
+  <thead><tr><th style="width:160px">元素</th><th>规范</th></tr></thead>
+  <tbody>
+    <tr><td>设计系统</td><td>Material Design 3</td></tr>
+    <tr><td>图标类型</td><td>线性图标（Line Icons）</td></tr>
+    <tr><td><strong>图标颜色</strong></td><td><strong>#000000（纯黑色）</strong>，不使用灰色 / 主题色 / 彩色 / emoji</td></tr>
+    <tr><td>图标粗细</td><td>2dp（标准）/ 1.5dp（紧凑）</td></tr>
+    <tr><td>图标来源</td><td>Material Symbols Outlined / 自定义 SVG</td></tr>
+    <tr><td>圆角</td><td>小组件 8dp，卡片 12dp，FAB 16dp，对话框 28dp</td></tr>
+    <tr><td>阴影</td><td>卡片 2dp，FAB 6dp，底部导航 8dp</td></tr>
+    <tr><td>间距</td><td>基于 4dp 网格：8dp / 16dp / 24dp / 32dp</td></tr>
+    <tr><td>字体</td><td>系统默认字体，阅读器支持自定义导入</td></tr>
+  </tbody>
+</table>
+
+<h3>2.3 主题色（可自定义）</h3>
+<table>
+  <thead><tr><th>主题</th><th>主色</th><th>强调色</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>静谧蓝（默认）</td><td><code>#1976D2</code></td><td><code>#2196F3</code></td><td>稳重专业</td></tr>
+    <tr><td>翡翠绿</td><td><code>#2E7D32</code></td><td><code>#4CAF50</code></td><td>清新自然</td></tr>
+    <tr><td>琥珀橙</td><td><code>#E65100</code></td><td><code>#FF9800</code></td><td>活力温暖</td></tr>
+    <tr><td>玫瑰红</td><td><code>#C62828</code></td><td><code>#F44336</code></td><td>热情醒目</td></tr>
+    <tr><td>薰衣草紫</td><td><code>#6A1B9A</code></td><td><code>#9C27B0</code></td><td>优雅神秘</td></tr>
+    <tr><td>巧克力棕</td><td><code>#3E2723</code></td><td><code>#795548</code></td><td>沉稳复古</td></tr>
+    <tr><td>薄荷绿</td><td><code>#00695C</code></td><td><code>#26A69A</code></td><td>清凉舒爽</td></tr>
+    <tr><td>樱花粉</td><td><code>#AD1457</code></td><td><code>#EC407A</code></td><td>温柔可爱</td></tr>
+    <tr><td>自定义</td><td colspan="2">HSV 滑块选色，实时预览</td><td>自动计算强调色</td></tr>
+  </tbody>
+</table>
+
+<h4>基础色板</h4>
+<table>
+  <thead><tr><th>用途</th><th>浅色模式</th><th>深色模式</th></tr></thead>
+  <tbody>
+    <tr><td>背景色</td><td><code>#FAFAFA</code></td><td><code>#121212</code></td></tr>
+    <tr><td>表面色</td><td><code>#FFFFFF</code></td><td><code>#1E1E1E</code></td></tr>
+    <tr><td>卡片色</td><td><code>#FFFFFF</code></td><td><code>#2D2D2D</code></td></tr>
+    <tr><td>分割线</td><td><code>#E0E0E0</code></td><td><code>#424242</code></td></tr>
+    <tr><td>主要文字</td><td><code>#212121</code></td><td><code>#FFFFFF</code></td></tr>
+    <tr><td>次要文字</td><td><code>#757575</code></td><td><code>#B0B0B0</code></td></tr>
+    <tr><td>禁用文字</td><td><code>#9E9E9E</code></td><td><code>#616161</code></td></tr>
+  </tbody>
+</table>
+
+<h4>功能色</h4>
+<table>
+  <thead><tr><th>功能</th><th>颜色</th><th>用途</th></tr></thead>
+  <tbody>
+    <tr><td>成功</td><td><code>#4CAF50</code></td><td>操作成功</td></tr>
+    <tr><td>警告</td><td><code>#FF9800</code></td><td>警告提示</td></tr>
+    <tr><td>错误</td><td><code>#F44336</code></td><td>错误提示</td></tr>
+    <tr><td>信息</td><td><code>#2196F3</code></td><td>信息提示</td></tr>
+  </tbody>
+</table>
+
+<h3>2.4 字体层级</h3>
+<table>
+  <thead><tr><th>层级</th><th>规格</th><th>用途</th></tr></thead>
+  <tbody>
+    <tr><td>标题 1</td><td>28sp / Bold</td><td>页面大标题</td></tr>
+    <tr><td>标题 2</td><td>24sp / SemiBold</td><td>页面小标题</td></tr>
+    <tr><td>标题 3</td><td>20sp / Medium</td><td>卡片标题</td></tr>
+    <tr><td>正文</td><td>16sp / Regular</td><td>主要内容</td></tr>
+    <tr><td>正文 2</td><td>14sp / Regular</td><td>辅助内容</td></tr>
+    <tr><td>按钮</td><td>14sp / Medium</td><td>按钮文字</td></tr>
+    <tr><td>标注</td><td>12sp / Regular</td><td>时间戳、标签</td></tr>
+    <tr><td>阅读器</td><td>12-32sp / 可调</td><td>小说阅读</td></tr>
+  </tbody>
+</table>
+
+<h3>2.5 交互动效</h3>
+<table>
+  <thead><tr><th>场景</th><th>时长</th><th>缓动</th></tr></thead>
+  <tbody>
+    <tr><td>按钮点击反馈</td><td>150ms</td><td>ease-out</td></tr>
+    <tr><td>页面切换</td><td>300ms</td><td>ease-in-out</td></tr>
+    <tr><td>菜单展开 / 收起</td><td>250ms</td><td>ease-in-out</td></tr>
+    <tr><td>状态切换淡入淡出</td><td>200ms</td><td>linear</td></tr>
+    <tr><td>FAB 出现</td><td>400ms</td><td>overshoot</td></tr>
+    <tr><td>播放器弹出</td><td>350ms</td><td>ease-out</td></tr>
+    <tr><td>下载弹窗滑入</td><td>250ms</td><td>ease-out</td></tr>
+  </tbody>
+</table>
+
+<h3>2.6 手势交互</h3>
+<table>
+  <thead><tr><th>手势</th><th>场景</th><th>行为</th></tr></thead>
+  <tbody>
+    <tr><td>点击</td><td>按钮 / 列表项</td><td>触发操作</td></tr>
+    <tr><td>长按</td><td>列表项 / 图片 / 链接 / 文字</td><td>弹出上下文菜单</td></tr>
+    <tr><td>滑动</td><td>列表项</td><td>显示快捷操作</td></tr>
+    <tr><td>捏合</td><td>图片 / 网页</td><td>缩放</td></tr>
+    <tr><td>上下滑动</td><td>阅读器（下滑模式）</td><td>翻页</td></tr>
+    <tr><td>左右滑动</td><td>阅读器（侧滑模式）</td><td>翻页</td></tr>
+    <tr><td>拖拽翻动</td><td>阅读器（仿真模式）</td><td>模拟实体书翻页</td></tr>
+    <tr><td>双击</td><td>视频播放器</td><td>暂停 / 播放、前进后退</td></tr>
+  </tbody>
+</table>
+
+<h3>2.7 反馈机制</h3>
+<table>
+  <thead><tr><th>类型</th><th>形式</th><th>场景</th></tr></thead>
+  <tbody>
+    <tr><td>Toast</td><td>底部短提示（2 秒）</td><td>操作成功 / 失败</td></tr>
+    <tr><td>Snackbar</td><td>底部带操作按钮</td><td>可撤销的操作</td></tr>
+    <tr><td>Dialog</td><td>模态对话框</td><td>确认危险操作</td></tr>
+    <tr><td>BottomSheet</td><td>底部弹出面板</td><td>选择列表 / 配置</td></tr>
+    <tr><td>Loading</td><td>骨架屏 / 进度指示</td><td>加载中状态</td></tr>
+    <tr><td>震动</td><td>短震动（可选）</td><td>下载完成 / 操作成功</td></tr>
+  </tbody>
+</table>
+
+<!-- ============ 3 ============ -->
+<h2 class="sec" id="s3"><span class="num">三</span>图标规范</h2>
+
+<blockquote>
+<strong>核心规则：</strong>所有按钮图标统一使用 <code>#000000</code>（纯黑色）线性图标；
+不使用灰色、不使用主题色、不使用彩色图标、不使用 emoji。
+<strong>唯一例外：</strong>权限状态指示器（红 / 黄 / 绿小圆点）。
+</blockquote>
+
+<h3>3.1 图标尺寸</h3>
+<table>
+  <thead><tr><th>使用场景</th><th>尺寸</th><th>线条粗细</th></tr></thead>
+  <tbody>
+    <tr><td>底部导航</td><td>24dp</td><td>2dp</td></tr>
+    <tr><td>工具栏</td><td>20-24dp</td><td>2dp</td></tr>
+    <tr><td>列表项 / 设置项</td><td>24dp</td><td>2dp</td></tr>
+    <tr><td>播放器控制</td><td>24-48dp</td><td>2dp</td></tr>
+    <tr><td>输入框前后缀</td><td>20dp</td><td>2dp</td></tr>
+    <tr><td>次要信息</td><td>16dp</td><td>1.5dp</td></tr>
+  </tbody>
+</table>
+
+<h3>3.2 底部导航图标</h3>
+<table>
+  <thead><tr><th>位置</th><th>图标</th><th>含义</th></tr></thead>
+  <tbody>
+    <tr><td>首页</td><td style="font-size:18px">⌂</td><td>主页</td></tr>
+    <tr><td>下载</td><td style="font-size:18px">↓</td><td>下载管理</td></tr>
+    <tr><td>文件</td><td style="font-size:18px">🗀</td><td>文件管理</td></tr>
+    <tr><td>书架</td><td style="font-size:18px">▤</td><td>书架 / 阅读</td></tr>
+  </tbody>
+</table>
+
+<h3>3.3 浏览器图标</h3>
+<table>
+  <thead><tr><th>功能</th><th>图标</th><th>功能</th><th>图标</th></tr></thead>
+  <tbody>
+    <tr><td>后退</td><td>←</td><td>书签</td><td>☆</td></tr>
+    <tr><td>前进</td><td>→</td><td>已加书签</td><td>★</td></tr>
+    <tr><td>刷新</td><td>↻</td><td>菜单</td><td>⋮</td></tr>
+    <tr><td>停止</td><td>⊗</td><td>搜索</td><td>⌕</td></tr>
+    <tr><td>主页</td><td>⌂</td><td>关闭</td><td>✕</td></tr>
+    <tr><td>分享</td><td>↗</td><td>标签页</td><td>▣</td></tr>
+    <tr><td>下载</td><td>↓</td><td>资源嗅探</td><td>⇩</td></tr>
+    <tr><td>阅读模式</td><td>▤</td><td>广告拦截</td><td>⛊</td></tr>
+    <tr><td>翻译</td><td>⊕</td><td>二维码</td><td>▦</td></tr>
+    <tr><td>历史</td><td>◷</td><td>隐身</td><td>◑</td></tr>
+    <tr><td>夜间模式</td><td>◐</td><td>设置</td><td>⚙</td></tr>
+    <tr><td>复制</td><td>⧉</td><td>粘贴</td><td>⎘</td></tr>
+  </tbody>
+</table>
+
+<h3>3.4 下载管理器图标</h3>
+<table>
+  <thead><tr><th>功能</th><th>图标</th><th>功能</th><th>图标</th></tr></thead>
+  <tbody>
+    <tr><td>下载中</td><td>↓</td><td>继续</td><td>▷</td></tr>
+    <tr><td>完成</td><td>✓</td><td>删除</td><td>⌫</td></tr>
+    <tr><td>失败</td><td>✕</td><td>打开</td><td>🗀</td></tr>
+    <tr><td>暂停</td><td>❚❚</td><td>重试</td><td>↻</td></tr>
+    <tr><td>设置</td><td>⚙</td><td>清空</td><td>⌫</td></tr>
+  </tbody>
+</table>
+
+<h3>3.5 文件管理器图标</h3>
+<table>
+  <thead><tr><th>类型 / 功能</th><th>图标</th><th>类型 / 功能</th><th>图标</th></tr></thead>
+  <tbody>
+    <tr><td>文件夹</td><td>🗀</td><td>解压</td><td>⧈</td></tr>
+    <tr><td>图片</td><td>▨</td><td>重命名</td><td>✎</td></tr>
+    <tr><td>视频</td><td>▷</td><td>复制</td><td>⧉</td></tr>
+    <tr><td>音频</td><td>♪</td><td>移动</td><td>↔</td></tr>
+    <tr><td>文档</td><td>▤</td><td>分享</td><td>↗</td></tr>
+    <tr><td>PDF</td><td>▥</td><td>新建</td><td>+</td></tr>
+    <tr><td>压缩包</td><td>⧈</td><td>全选</td><td>☑</td></tr>
+    <tr><td>其他</td><td>◇</td><td>排序</td><td>↕</td></tr>
+    <tr><td>网格视图</td><td>▦</td><td>列表视图</td><td>☰</td></tr>
+    <tr><td>属性</td><td>ⓘ</td><td>隐藏文件</td><td>◑</td></tr>
+  </tbody>
+</table>
+
+<h3>3.6 书架 / 阅读器图标</h3>
+<table>
+  <thead><tr><th>功能</th><th>图标</th><th>功能</th><th>图标</th></tr></thead>
+  <tbody>
+    <tr><td>添加书籍</td><td>+</td><td>上一章</td><td>◀</td></tr>
+    <tr><td>目录</td><td>☰</td><td>下一章</td><td>▶</td></tr>
+    <tr><td>书签</td><td>⚑</td><td>亮度</td><td>☀</td></tr>
+    <tr><td>听书</td><td>♪</td><td>夜间</td><td>◐</td></tr>
+    <tr><td>设置</td><td>⚙</td><td>净化</td><td>✧</td></tr>
+    <tr><td>字体</td><td>Aa</td><td>替换</td><td>↔</td></tr>
+    <tr><td>收藏</td><td>☆</td><td>已收藏</td><td>★</td></tr>
+  </tbody>
+</table>
+
+<h3>3.7 播放器图标</h3>
+<table>
+  <thead><tr><th>功能</th><th>图标</th><th>功能</th><th>图标</th></tr></thead>
+  <tbody>
+    <tr><td>播放</td><td>▷</td><td>画质</td><td>HD</td></tr>
+    <tr><td>暂停</td><td>❚❚</td><td>下载</td><td>↓</td></tr>
+    <tr><td>后退</td><td>◀</td><td>字幕</td><td>CC</td></tr>
+    <tr><td>前进</td><td>▶</td><td>锁定</td><td>⊙</td></tr>
+    <tr><td>后退 N 秒</td><td>↺</td><td>解锁</td><td>⊘</td></tr>
+    <tr><td>前进 N 秒</td><td>↻</td><td>全屏</td><td>⛶</td></tr>
+    <tr><td>音量</td><td>◖</td><td>小窗</td><td>▭</td></tr>
+    <tr><td>静音</td><td>◗</td><td>比例</td><td>⛯</td></tr>
+    <tr><td>亮度</td><td>☀</td><td>投屏</td><td>⊞</td></tr>
+    <tr><td>菜单</td><td>⋮</td><td>速度</td><td>1x</td></tr>
+    <tr><td>分享</td><td>↗</td><td>上一集</td><td>⏮</td></tr>
+    <tr><td>返回</td><td>←</td><td>下一集</td><td>⏭</td></tr>
+  </tbody>
+</table>
+
+<h3>3.8 设置图标</h3>
+<table>
+  <thead><tr><th>功能</th><th>图标</th><th>功能</th><th>图标</th></tr></thead>
+  <tbody>
+    <tr><td>主题</td><td>◈</td><td>脚本</td><td>▱</td></tr>
+    <tr><td>深色模式</td><td>◐</td><td>阅读器</td><td>▤</td></tr>
+    <tr><td>搜索引擎</td><td>⌕</td><td>皮肤</td><td>◈</td></tr>
+    <tr><td>书签</td><td>☆</td><td>播放器</td><td>▷</td></tr>
+    <tr><td>广告拦截</td><td>⛊</td><td>密码管理</td><td>⊘</td></tr>
+    <tr><td>隐私</td><td>⛊</td><td>清除数据</td><td>⌫</td></tr>
+    <tr><td>防杀</td><td>⚡</td><td>自动更新</td><td>↻</td></tr>
+    <tr><td>关于</td><td>ⓘ</td><td>返回</td><td>←</td></tr>
+    <tr><td>更多</td><td>⋮</td><td>电池</td><td>▮</td></tr>
+    <tr><td>自启动</td><td>▲</td><td>无障碍</td><td>♿</td></tr>
+    <tr><td>通知</td><td>◔</td><td>检测</td><td>⌕</td></tr>
+    <tr><td>复制</td><td>⧉</td><td>帮助</td><td>?</td></tr>
+  </tbody>
+</table>
+
+<h3>3.9 状态图标</h3>
+<table>
+  <thead><tr><th>状态</th><th>图标</th><th>颜色</th></tr></thead>
+  <tbody>
+    <tr><td>成功</td><td>✓</td><td><code>#4CAF50</code></td></tr>
+    <tr><td>失败</td><td>✕</td><td><code>#F44336</code></td></tr>
+    <tr><td>警告</td><td>⚠</td><td><code>#FF9800</code></td></tr>
+    <tr><td>等待</td><td>◷</td><td><code>#757575</code></td></tr>
+    <tr><td>选中</td><td>☑</td><td><code>#000000</code></td></tr>
+    <tr><td>未选中</td><td>☐</td><td><code>#757575</code></td></tr>
+    <tr><td>展开</td><td>▾</td><td><code>#757575</code></td></tr>
+    <tr><td>收起</td><td>▸</td><td><code>#757575</code></td></tr>
+    <tr><td>权限正常</td><td>●</td><td><code>#4CAF50</code>（绿）</td></tr>
+    <tr><td>权限警告</td><td>●</td><td><code>#FFC107</code>（黄）</td></tr>
+    <tr><td>权限异常</td><td>●</td><td><code>#F44336</code>（红）</td></tr>
+  </tbody>
+</table>
+<!-- ============ 4 ============ -->
+<h2 class="sec" id="s4"><span class="num">四</span>功能模块清单（264 项）</h2>
+
+<div class="lead">
+图例：<span class="tag h">高</span> 核心必备　<span class="tag m">中</span> 重要增强　<span class="tag l">低</span> 可选 / 备选
+</div>
+
+<h3>4.1 浏览器核心（35 项）</h3>
+<table>
+  <thead><tr><th style="width:80px">编号</th><th>功能</th><th style="width:70px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>BR-001</td><td>日志系统（记录操作日志，支持时间戳筛选，保留最近 24 小时）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-002</td><td>日志一键复制（每条日志独立复制按钮，无内容时禁用）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-003</td><td>启动时检查日志时间戳，自动清理过期日志（失败不阻塞启动）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-004</td><td>多窗口管理（限制 8-10 个标签，WebViewPool 复用，崩溃后记录 URL 可恢复）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-005</td><td>浏览器夜间模式（独立于系统，设置持久化，CSS 变量注入）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-006</td><td>隐身模式（不记录浏览历史 / 下载历史 / Cookie）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-007</td><td>二维码扫描（扫码打开链接 / 保存信息）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-008</td><td>资源嗅探（本地代理拦截请求，提取资源 URL）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-009</td><td>资源四分类展示（图片 / 音频 / 视频 / 下载链接）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-010</td><td>图片批量选择（新建标签页列出全部图片，点击标记，拖拽批量标记）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-011</td><td>图片打包下载（单图直下；多图询问是否压缩；压缩按网页名打包，不压缩则新建文件夹存放）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-012</td><td>视频嗅探（B 站 playurl 解析；YouTube 走 yt-dlp 或等效方案）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-013</td><td>音频资源嗅探下载（常规直链下载）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-014</td><td>漫画打包下载（多网页章节批量抓图并打包 ZIP / CBZ）</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>BR-015</td><td>小说打包下载（站点识别 → 章节抓取 → txt/epub/azw3）</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>BR-016</td><td>Greasy Fork 脚本兼容（Tampermonkey 脚本，危险权限需用户确认）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-017</td><td>广告拦截（规则屏蔽，支持预览屏蔽效果后调整）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-018</td><td>广告规则管理（自定义规则，同网站规则合并显示，优化视觉）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-019</td><td>广告规则导入（剪贴板 / 文件，重复规则提示合并或覆盖）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-020</td><td>误杀恢复（一键恢复被屏蔽元素）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-021</td><td>阅读模式（正文提取 + 排版净化，失败可手动选区）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-022</td><td>网页翻译（在线翻译 + 本地翻译选装）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>BR-023</td><td>网页视频弹出播放（小窗模式，参考 Alook）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-024</td><td>播放器清晰度调节（按网页原始数据加载对应按钮）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-025</td><td>播放器下载按钮</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-026</td><td>按域名禁用：弹出播放 / 资源嗅探 / 翻译</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>BR-027</td><td>Cookie 下载（导出当前网页 Cookie，HttpOnly 需提示）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>BR-028</td><td>GitHub 访问辅助（可开关，可整体移除）</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>BR-029</td><td>书签导入（HTML 标准格式）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-030</td><td>书签导出（HTML 标准格式）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-031</td><td>书签管理（增删改 / 排序 / 文件夹分类）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>BR-032</td><td>主页定制（快速访问 / 书签 / 搜索框 / 空白 / 自定义布局与背景）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>BR-033</td><td>跳转 App 弹窗提示（可配置信任名单）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>BR-034</td><td>网页调试（Chrome DevTools 协议，Debug 版启用）</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>BR-035</td><td>设为系统默认浏览器</td><td><span class="tag m">中</span></td></tr>
+  </tbody>
+</table>
+
+<h3>4.2 搜索栏增强（12 项）</h3>
+<table>
+  <thead><tr><th style="width:80px">编号</th><th>功能</th><th style="width:70px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>SB-001</td><td>点击搜索栏时检测剪贴板（无权限静默跳过）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>SB-002</td><td>独立网址识别（完整 URL）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>SB-003</td><td>文本内含网址识别（正则提取第一条）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>SB-004</td><td>搜索栏下方浮出提示：是否打开该网站</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>SB-005</td><td>提示框操作：打开链接 / 复制链接 / 忽略</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>SB-006</td><td>点击空白区域关闭提示框；开始输入时自动隐藏</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>SB-007</td><td>输入时在键盘上方显示搜索引擎图标栏（横滑）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>SB-008</td><td>点击引擎图标即用该引擎搜索</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>SB-009</td><td>记住上次使用的搜索引擎</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>SB-010</td><td>搜索建议 / 历史记录（可关闭）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>SB-011</td><td>语音搜索</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>SB-012</td><td>扫码搜索</td><td><span class="tag m">中</span></td></tr>
+  </tbody>
+</table>
+
+<h3>4.3 下载管理器（15 项）</h3>
+<table>
+  <thead><tr><th style="width:80px">编号</th><th>功能</th><th style="width:70px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>DL-001</td><td>多线程下载（1-16 线程可调，触发限流自动降级）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>DL-002</td><td>下载确认弹窗（触发下载时页面弹出）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>DL-003</td><td>弹窗内调节线程数（下载开始前有效）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>DL-004</td><td>弹窗内重命名（禁止特殊字符）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>DL-005</td><td>弹窗内复制链接</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>DL-006</td><td>弹窗内选择下载器（内置 / 系统）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>DL-007</td><td>点击弹窗空白区域关闭</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>DL-008</td><td>最小分段三档预设（小 / 中 / 大，支持自定义数值）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>DL-009</td><td>后台下载稳定性（前台 Service + 通知保活，尽量不掉速）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>DL-010</td><td>恶劣网络断线重连（自动重试，超限暂停并通知）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>DL-011</td><td>断点续传（RandomAccessFile 任意位置写入）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>DL-012</td><td>限速设置（全局 / 单任务，默认不限速，0 = 不限）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>DL-013</td><td>按类型自动分类存储到 Download 下不同目录</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>DL-014</td><td>下载队列管理（暂停 / 恢复 / 删除 / 排序，删除时询问是否删文件）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>DL-015</td><td>下载历史（按时间 / 类型筛选，可清空）</td><td><span class="tag m">中</span></td></tr>
+  </tbody>
+</table>
+
+<h3>4.4 防杀设置（14 项）</h3>
+<table>
+  <thead><tr><th style="width:80px">编号</th><th>功能</th><th style="width:70px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>PS-001</td><td>防杀设置一级入口（设置项内）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PS-002</td><td>权限状态总览（红 / 黄 / 绿点，进入页面自动刷新）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PS-003</td><td>电池白名单引导 + 状态检测</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PS-004</td><td>自启动引导 + 状态检测（按品牌跳转）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PS-005</td><td>无障碍服务引导 + 状态检测（<strong>明确标注非必须</strong>）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PS-006</td><td>无障碍非必须说明（不开启不影响下载 / 播放等核心功能）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PS-007</td><td>通知权限状态检测</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PS-008</td><td>状态指示器规范（绿 = 正常 / 黄 = 警告 / 红 = 异常，12dp 圆点）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PS-009</td><td>一键检测并逐项引导授权</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PS-010</td><td>权限说明（? 图标点击弹出用途说明）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>PS-011</td><td>品牌适配（华为 / 小米 / OPPO / vivo / 三星 / 一加 / 通用）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>PS-012</td><td>复制诊断信息（一键复制当前权限状态）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>PS-013</td><td>权限设置快捷跳转</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>PS-014</td><td>后台服务运行状态显示</td><td><span class="tag m">中</span></td></tr>
+  </tbody>
+</table>
+
+<h4>权限状态定义</h4>
+<table>
+  <thead><tr><th>权限项</th><th>绿（正常）</th><th>黄（警告）</th><th>红（异常）</th></tr></thead>
+  <tbody>
+    <tr><td>电池优化</td><td>在白名单</td><td>智能限制</td><td>未在白名单</td></tr>
+    <tr><td>自启动</td><td>已授权</td><td>未知</td><td>未授权</td></tr>
+    <tr><td>无障碍</td><td>已开启</td><td>—</td><td>未开启（非必须）</td></tr>
+    <tr><td>通知</td><td>已授权</td><td>仅重要通知</td><td>未授权</td></tr>
+  </tbody>
+</table>
+
+<h4>品牌跳转适配</h4>
+<table>
+  <thead><tr><th>品牌</th><th>自启动入口</th><th>电池白名单入口</th></tr></thead>
+  <tbody>
+    <tr><td>华为 / 荣耀</td><td>设置 → 应用 → 应用启动管理</td><td>设置 → 电池 → 应用启动管理</td></tr>
+    <tr><td>小米 / 红米</td><td>设置 → 应用设置 → 应用启动管理</td><td>设置 → 电池与性能 → 应用电池管理</td></tr>
+    <tr><td>OPPO</td><td>设置 → 应用 → 应用启动管理</td><td>设置 → 电池 → 省电策略</td></tr>
+    <tr><td>vivo</td><td>设置 → 应用与权限 → 应用管理 → 自启动</td><td>设置 → 电池 → 高耗电提醒</td></tr>
+    <tr><td>三星</td><td>设置 → 应用程序 → 自动运行</td><td>设置 → 设备维护 → 电池</td></tr>
+    <tr><td>一加</td><td>设置 → 应用 → 应用启动管理</td><td>设置 → 电池 → 电池优化</td></tr>
+    <tr><td>其他</td><td colspan="2">通用引导（跳转系统设置主页）</td></tr>
+  </tbody>
+</table>
+
+<h3>4.5 播放器（20 项）</h3>
+<table>
+  <thead><tr><th style="width:80px">编号</th><th>功能</th><th style="width:70px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>PL-001</td><td>独立播放器（Media3 ExoPlayer）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PL-002</td><td>正常弹出为小窗模式（可拖动、捏合缩放、可全屏）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PL-003</td><td>清晰度调节（按原始数据生成可选档位）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PL-004</td><td>播放器内下载按钮</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PL-005</td><td>FFmpeg 集成（裁剪版：转码 / 合并 / 截取）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PL-006</td><td>音视频分离（提取音频轨道）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PL-007</td><td>后台播放（熄屏持续）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PL-008</td><td>媒体控制中心 / 播控卡片兼容（华为重点适配）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PL-009</td><td>手势控制进度（中间区域上下滑）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PL-010</td><td>播放进度记忆</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PL-011</td><td><strong>音量调节（右侧 1/3 区域上下滑）</strong></td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PL-012</td><td><strong>亮度调节（左侧 1/3 区域上下滑，不改系统亮度）</strong></td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PL-013</td><td><strong>音量 / 亮度指示器（边缘进度条 + 百分比，2 秒后消失）</strong></td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PL-014</td><td>亮度记忆（按网站域名）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>PL-015</td><td>双击锁定（防误触）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>PL-016</td><td>倍速播放（0.5x - 3x）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PL-017</td><td>画中画模式（Android 8.0+）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>PL-018</td><td>投屏（DLNA / Chromecast）</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>PL-019</td><td>截图 / GIF 录制</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>PL-020</td><td>字幕支持（srt / ass / vtt，可选轨道与样式）</td><td><span class="tag m">中</span></td></tr>
+  </tbody>
+</table>
+
+<h3>4.6 书架 / 小说阅读器（26 项）</h3>
+<table>
+  <thead><tr><th style="width:80px">编号</th><th>功能</th><th style="width:70px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>NR-001</td><td>多格式支持（txt / epub / mobi / azw3 / <strong>umd</strong> / <strong>jar</strong> / pdf）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>NR-002</td><td>书架界面（封面网格 / 列表，进度显示，名称 / 最近阅读 / 添加时间排序）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>NR-003</td><td>阅读器皮肤选择（共用皮肤库，设置独立）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>NR-004</td><td>字体选择（系统字体 + 内置字体包）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>NR-005</td><td>自定义字体导入（TTF / OTF）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>NR-006</td><td>文字大小调节（12-32sp）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>NR-007</td><td>段落间距调节（0.5-2.0 倍）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>NR-008</td><td>行间距调节（1.0-2.5 倍）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>NR-009</td><td>首行缩进开关（2 字符宽度）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>NR-010</td><td>行首对标（首行对齐屏幕边缘）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>NR-011</td><td>自动章节识别（失败可手动分章）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>NR-012</td><td>阅读进度保存（异常退出同样保存）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>NR-013</td><td><strong>下滑翻页</strong></td><td><span class="tag h">高</span></td></tr>
+    <tr><td>NR-014</td><td><strong>侧滑覆盖翻页</strong></td><td><span class="tag h">高</span></td></tr>
+    <tr><td>NR-015</td><td><strong>仿真翻页</strong>（模拟实体书翻动）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>NR-016</td><td>翻页方向设置（从左到右 / 从右到左）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>NR-017</td><td>翻页动画速度调节</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>NR-018</td><td>净化规则 · 入口 1（仅播放 / 显示时替换，不修改原文件）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>NR-019</td><td>修改规则 · 入口 2（实际替换文本，<strong>不触发书架重新载入，阅读进度不变，尽量无感</strong>）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>NR-020</td><td>净化规则转替换（二次确认；净化规则页也提供替换按钮）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>NR-021</td><td>正则替换支持（语法错误提示）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>NR-022</td><td>TTS 听书（系统 / 第三方 App / 网络 API 多引擎）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>NR-023</td><td>听书后台播放（熄屏持续，华为适配）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>NR-024</td><td>书签（添加备注）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>NR-025</td><td>书籍导入（文件管理 / 浏览器）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>NR-026</td><td>删除书籍（可选是否删除源文件）</td><td><span class="tag m">中</span></td></tr>
+  </tbody>
+</table>
+
+<h3>4.7 TTS 模块（10 项）</h3>
+<table>
+  <thead><tr><th style="width:80px">编号</th><th>功能</th><th style="width:70px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>TTS-001</td><td>系统 TTS 调用（讯飞 / 华为内置等）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>TTS-002</td><td>第三方 TTS 应用调用（Intent / TTS Service 方式）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>TTS-003</td><td>网络 TTS API 调用（Azure / 百度等，可自定义）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>TTS-004</td><td>引擎选择（当前引擎 + 可用引擎列表）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>TTS-005</td><td>引擎详细设置（语速 / 音调 / 音色）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>TTS-006</td><td>引擎可用性检测（扫描已安装引擎）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>TTS-007</td><td>引擎下载 / 安装引导</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>TTS-008</td><td>全局语速调节</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>TTS-009</td><td>全局音调调节</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>TTS-010</td><td>音色选择（男声 / 女声等）</td><td><span class="tag m">中</span></td></tr>
+  </tbody>
+</table>
+
+<h3>4.8 主题与皮肤（14 项）</h3>
+<table>
+  <thead><tr><th style="width:80px">编号</th><th>功能</th><th style="width:70px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>TH-001</td><td>主题色选择（8 套预设）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>TH-002</td><td>主题色实时预览（导航 / 按钮 / 进度条 / Tab 等）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>TH-003</td><td>自定义主题色（HSV 选色 + RGB 显示）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>TH-004</td><td>外观模式（跟随系统 / 浅色 / 深色）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>TH-005</td><td>皮肤主题库共用（小说阅读器与网页阅读模式共享皮肤）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>TH-006</td><td>预置皮肤 8 套</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>TH-007</td><td>创建自定义皮肤（背景 / 文字 / 强调色）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>TH-008</td><td>编辑皮肤</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>TH-009</td><td>删除皮肤（预置不可删）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>TH-010</td><td><strong>阅读器皮肤与排版设置（独立存储）</strong></td><td><span class="tag h">高</span></td></tr>
+    <tr><td>TH-011</td><td><strong>网页阅读模式皮肤与排版设置（独立存储）</strong></td><td><span class="tag h">高</span></td></tr>
+    <tr><td>TH-012</td><td>皮肤导入 / 导出（JSON 分享）</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>TH-013</td><td>恢复默认皮肤</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>TH-014</td><td>皮肤预览（实时效果）</td><td><span class="tag h">高</span></td></tr>
+  </tbody>
+</table>
+
+<h3>4.9 视频设置（10 项）</h3>
+<table>
+  <thead><tr><th style="width:80px">编号</th><th>功能</th><th style="width:70px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>VS-001</td><td>独立播放器总开关</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>VS-002</td><td>长按倍速（1.5x / 2x / 3x / 自定义）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>VS-003</td><td>双击两侧前进 / 后退时间（5 / 10 / 15 / 30 秒）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>VS-004</td><td>是否允许后台播放</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>VS-005</td><td>是否自动替换网页播放器</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>VS-006</td><td>禁用自动替换播放名单</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>VS-007</td><td>下拉收缩为小窗</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>VS-008</td><td>文件管理内自动播放下一项</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>VS-009</td><td>清晰度记忆（按网站）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>VS-010</td><td>播放模式设置（默认画质 / 自动播放）</td><td><span class="tag m">中</span></td></tr>
+  </tbody>
+</table>
+
+<h3>4.10 阅读设置（10 项）</h3>
+<table>
+  <thead><tr><th style="width:80px">编号</th><th>功能</th><th style="width:70px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>RS-001</td><td>网页阅读模式开关</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>RS-002</td><td>皮肤主题库入口</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>RS-003</td><td>小说阅读器皮肤设置入口</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>RS-004</td><td>网页阅读模式皮肤设置入口</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>RS-005</td><td>阅读模式按站点规则</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>RS-006</td><td>阅读模式快捷键 / 手势配置</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>RS-007</td><td>书架皮肤选择入口</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>RS-008</td><td>净化 / 修改规则入口</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>RS-009</td><td>书架界面设置入口</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>RS-010</td><td>位置假返回设置入口</td><td><span class="tag m">中</span></td></tr>
+  </tbody>
+</table>
+
+<h3>4.11 隐私设置（11 项）</h3>
+<table>
+  <thead><tr><th style="width:80px">编号</th><th>功能</th><th style="width:70px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>PV-001</td><td>隐私设置一级入口</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PV-002</td><td>隐身模式入口</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PV-003</td><td>清除浏览数据（历史 / Cookie / 缓存 / 密码，分类选择）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PV-004</td><td>地理位置权限控制（询问 / 允许 / 禁止 / 伪造）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>PV-005</td><td>摄像头权限控制</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>PV-006</td><td>麦克风权限控制</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>PV-007</td><td>剪贴板访问权限控制</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>PV-008</td><td>Do Not Track / 阻止第三方 Cookie</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>PV-009</td><td><strong>位置权限假返回（仿小米空返回）</strong></td><td><span class="tag m">中</span></td></tr>
+    <tr><td>PV-010</td><td>伪造位置总开关</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>PV-011</td><td>伪造位置值设置（默认纬度 39.9042 / 经度 116.4074，可修改 / 重置）</td><td><span class="tag m">中</span></td></tr>
+  </tbody>
+</table>
+
+<h3>4.12 密码管理器（10 项）</h3>
+<table>
+  <thead><tr><th style="width:80px">编号</th><th>功能</th><th style="width:70px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>PM-001</td><td>密码管理器一级入口</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PM-002</td><td>进入需密码验证（错误次数锁定）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PM-003</td><td>主密码设置（强度校验）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PM-004</td><td>生物识别解锁（指纹 / 面容）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>PM-005</td><td><strong>内容单独加密存储（AES-256-GCM + Android Keystore）</strong></td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PM-006</td><td>添加条目（分类 / 标题 / 网站 / 用户名 / 密码 / 备注）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PM-007</td><td>编辑 / 删除条目（删除需确认）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>PM-008</td><td>密码搜索</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>PM-009</td><td>密码生成器（长度 / 复杂度可调）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>PM-010</td><td>加密导出备份（需再次验证）</td><td><span class="tag m">中</span></td></tr>
+  </tbody>
+</table>
+
+<h3>4.13 翻译模块（22 项）</h3>
+<table>
+  <thead><tr><th style="width:80px">编号</th><th>功能</th><th style="width:70px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>TR-001</td><td>Google 翻译</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>TR-002</td><td>DeepL 翻译</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>TR-003</td><td>百度翻译（需 API Key）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>TR-004</td><td>有道翻译（需 API Key）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>TR-005</td><td>自定义翻译 API（地址 / 密钥 / 参数模板）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>TR-006</td><td>API 密钥管理</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>TR-007</td><td>默认翻译引擎选择</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>TR-008</td><td>翻译缓存（离线可查看）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>TR-009</td><td>缓存管理（查看 / 清空）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>TR-010</td><td>翻译历史</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>TR-011</td><td>源语言自动检测</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>TR-012</td><td>源 / 目标语言双向选择</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>LT-001</td><td>本地翻译入口（显示下载状态）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>LT-002</td><td>翻译库列表（大小 / 支持语言 / 质量标注）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>LT-003</td><td>自研轻量翻译适配（约 50MB，选装）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>LT-004</td><td>Argos Translate 适配（约 100MB，选装）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>LT-005</td><td>LibreTranslate 适配（约 200MB，选装）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>LT-006</td><td>翻译库下载管理（进度 / 取消 / 删除）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>LT-007</td><td>离线翻译开关（优先本地）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>LT-008</td><td>翻译库切换</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>LT-009</td><td>翻译库更新检测</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>LT-010</td><td>翻译库体积显示（下载前提示）</td><td><span class="tag h">高</span></td></tr>
+  </tbody>
+</table>
+
+<h3>4.14 搜索引擎管理（9 项）</h3>
+<table>
+  <thead><tr><th style="width:80px">编号</th><th>功能</th><th style="width:70px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>SE-001</td><td>设置默认搜索引擎</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>SE-002</td><td>引擎列表展示</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>SE-003</td><td>添加自定义引擎（名称 + URL 模板）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>SE-004</td><td>删除引擎（预置不可删）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>SE-005</td><td>编辑引擎（名称 / URL / 图标）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>SE-006</td><td>拖拽排序</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>SE-007</td><td>URL 校验（必须含 <code>{query}</code>，http(s) 开头）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>SE-008</td><td>恢复默认引擎列表</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>SE-009</td><td>配置导入 / 导出（JSON）</td><td><span class="tag m">中</span></td></tr>
+  </tbody>
+</table>
+
+<h4>预置搜索引擎</h4>
+<table>
+  <thead><tr><th>名称</th><th>URL 模板</th><th style="width:80px">可删除</th></tr></thead>
+  <tbody>
+    <tr><td>百度</td><td><code>https://www.baidu.com/s?wd={query}</code></td><td>否</td></tr>
+    <tr><td>Google</td><td><code>https://www.google.com/search?q={query}</code></td><td>否</td></tr>
+    <tr><td>必应</td><td><code>https://www.bing.com/search?q={query}</code></td><td>否</td></tr>
+    <tr><td>搜狗</td><td><code>https://www.sogou.com/web?query={query}</code></td><td>否</td></tr>
+    <tr><td>360 搜索</td><td><code>https://www.so.com/s?q={query}</code></td><td>否</td></tr>
+    <tr><td>DuckDuckGo</td><td><code>https://duckduckgo.com/?q={query}</code></td><td>是</td></tr>
+    <tr><td>Yandex</td><td><code>https://yandex.com/search/?text={query}</code></td><td>是</td></tr>
+    <tr><td>知乎</td><td><code>https://www.zhihu.com/search?q={query}</code></td><td>是</td></tr>
+    <tr><td>微博</td><td><code>https://s.weibo.com/weibo?q={query}</code></td><td>是</td></tr>
+    <tr><td>B 站</td><td><code>https://search.bilibili.com/all?keyword={query}</code></td><td>是</td></tr>
+  </tbody>
+</table>
+
+<h3>4.15 文件管理器（20 项）</h3>
+<table>
+  <thead><tr><th style="width:80px">编号</th><th>功能</th><th style="width:70px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>FM-001</td><td>目录浏览（列表 / 网格切换，面包屑导航）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>FM-002</td><td>图片查看器（缩放 / 平移 / 幻灯片，大图降采样）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>FM-003</td><td>视频播放器（调用独立播放器，支持手势）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>FM-004</td><td>音频播放器（后台播放，播控中心可操作）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>FM-005</td><td>文本查看器（txt / md / json / xml / html / <strong>umd</strong> / <strong>jar</strong>，大文件分页）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>FM-006</td><td>PDF 查看器（缩放，加密 PDF 需密码）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>FM-007</td><td>表格查看器（xls / xlsx / csv）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>FM-008</td><td>视频当音频播放（仅播音频轨）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>FM-009</td><td>后台音频播放（熄屏持续，华为适配）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>FM-010</td><td>媒体中心 / 播控卡片可检测（MediaSession，华为重点）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>FM-011</td><td>压缩包预览（zip / rar / 7z 内部文件列表）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>FM-012</td><td>压缩包内图片快速提取 / 打包下载</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>FM-013</td><td>文件搜索（名称 / 类型 / 大小 / 时间）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>FM-014</td><td>文件操作（复制 / 移动 / 重命名 / 删除 / 分享，含进度）</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>FM-015</td><td>指定类型打开（强制用内置查看器指定方式）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>FM-016</td><td>自动播放下一项（可开关）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>FM-017</td><td>排序方式（名称 / 大小 / 时间 / 类型）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>FM-018</td><td>隐藏文件显示开关</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>FM-019</td><td>常用目录书签</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>FM-020</td><td>最近文件</td><td><span class="tag m">中</span></td></tr>
+  </tbody>
+</table>
+
+<h3>4.16 定制功能（15 项）</h3>
+<table>
+  <thead><tr><th style="width:80px">编号</th><th>功能</th><th style="width:70px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>CF-001</td><td>工具栏定制入口</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>CF-002</td><td>工具栏图标编辑（添加 / 移除 / 拖拽重排）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>CF-003</td><td>工具栏位置（顶部 / 底部）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>CF-004</td><td>快捷工具行为配置</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>CF-005</td><td>菜单定制入口</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>CF-006</td><td>页面菜单项定制</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>CF-007</td><td>长按菜单入口</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>CF-008</td><td>长按图片菜单定制</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>CF-009</td><td>长按链接菜单定制</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>CF-010</td><td>长按文字菜单定制</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>CF-011</td><td>主页定制入口</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>CF-012</td><td>主页布局选择（快速访问 / 书签 / 空白 / 自定义）</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>CF-013</td><td>主页快捷方式配置</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>CF-014</td><td>主页背景 / 壁纸配置</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>CF-015</td><td>搜索引擎定制入口</td><td><span class="tag h">高</span></td></tr>
+  </tbody>
+</table>
+
+<h3>4.17 AI 接口（5 项）</h3>
+<table>
+  <thead><tr><th style="width:80px">编号</th><th>功能</th><th style="width:70px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>AI-001</td><td>AI 接口配置入口</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>AI-002</td><td>API 配置（OpenAI 格式：地址 / 密钥 / 模型 / 测试连接）</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>AI-003</td><td>网页摘要</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>AI-004</td><td>网页 / 文本翻译</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>AI-005</td><td>选中文字智能问答</td><td><span class="tag l">低</span></td></tr>
+  </tbody>
+</table>
+
+<h3>4.18 小说打包下载（10 项）</h3>
+<table>
+  <thead><tr><th style="width:80px">编号</th><th>功能</th><th style="width:70px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>NB-001</td><td>小说站点识别</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>NB-002</td><td>章节列表提取（多规则适配）</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>NB-003</td><td>章节正文抓取（1-3 秒随机延迟，UA 轮换）</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>NB-004</td><td>多线程抓取（触发限流自动降速）</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>NB-005</td><td>打包格式选择（txt / epub / azw3）</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>NB-006</td><td>打包进度显示（章节数 / 预估时间）</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>NB-007</td><td>断点续抓（不重复抓已下载章节）</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>NB-008</td><td>书名自动识别</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>NB-009</td><td>封面获取（失败用默认封面）</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>NB-010</td><td>元数据写入（书名 / 作者 / 简介，epub / azw3）</td><td><span class="tag l">低</span></td></tr>
+  </tbody>
+</table>
+
+<h3>4.19 网盘解析（3 项）</h3>
+<table>
+  <thead><tr><th style="width:80px">编号</th><th>功能</th><th style="width:70px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>CP-001</td><td>常见网盘链接识别（百度 / 阿里 / 蓝奏等）</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>CP-002</td><td>解析接口调用（由脚本实现，App 不内置接口）</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>CP-003</td><td>直链下载（失效提示重试）</td><td><span class="tag l">低</span></td></tr>
+  </tbody>
+</table>
+
+<h3>4.20 RSS（3 项）</h3>
+<table>
+  <thead><tr><th style="width:80px">编号</th><th>功能</th><th style="width:70px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>RS-001</td><td>RSS 订阅管理（支持 OPML 导入）</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>RS-002</td><td>内容聚合（定时刷新）</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>RS-003</td><td>离线阅读缓存</td><td><span class="tag l">低</span></td></tr>
+  </tbody>
+</table>
+<!-- ============ 5 ============ -->
+<h2 class="sec" id="s5"><span class="num">五</span>页面布局设计</h2>
+
+<div class="lead">
+以下为关键页面的线框示意。所有图标在实际渲染中均为 <code>#000000</code> 纯黑色线性图标，此处以字符替代表示位置。
+</div>
+
+<h3>5.1 整体架构</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│                        状态栏                                │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│                      内容区域                                │
+│                    （Fragment / 页面）                       │
+│                                                             │
+├─────────────────────────────────────────────────────────────┤
+│      ⌂           ↓           🗀           ▤                 │
+│     首页        下载         文件        书架                │
+│      ○           ○           ○           ●                  │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<h3>5.2 首页 / 浏览器</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│  ←    ⌕  搜索或输入网址              ☆    ⋮               │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  快速访问（可定制）                                          │
+│  ┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐            │
+│  │  ⊕  │ │  ▷  │ │  ▤  │ │  ◇  │ │  ⚙  │ │  +  │            │
+│  │Google│ │ B站 │ │知乎 │ │微信 │ │设置 │ │添加 │            │
+│  └─────┘ └─────┘ └─────┘ └─────┘ └─────┘ └─────┘            │
+│                                                             │
+│  最近浏览                                                    │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ⊕  示例网站                    example.com          │     │
+│  │      刚刚访问                                        │     │
+│  └─────────────────────────────────────────────────────┘     │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ⊕  另一个网站                  anotherexample.com   │     │
+│  │      10 分钟前                                       │     │
+│  └─────────────────────────────────────────────────────┘     │
+│                                                             │
+│                                        ┌───┐                 │
+│                                        │ + │ ← 新标签页 FAB  │
+│                                        └───┘                 │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<h3>5.3 浏览器工具栏（默认 10 个常用项，可定制）</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│                                                             │
+│  ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐          │
+│  │ ←│ │ →│ │ ↻│ │ ⌂│ │ ☆│ │ ↓│ │ ▤│ │ ⛊│ │ ⊕│ │ ⋮│          │
+│  └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘          │
+│  后退 前进 刷新 主页 书签 下载 阅读 广告 翻译 菜单            │
+│                                                             │
+│  图标颜色：#000000（纯黑线条）                                │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<h3>5.4 搜索栏剪贴板检测 → 引擎栏</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│  ←    ⌕  搜索或输入网址              ☆    ⋮               │
+│                        ↓ 点击搜索栏时读取剪贴板              │
+├ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─┤
+│  ⧉  检测到剪贴板内容：                                       │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ↗ https://example.com/long/url                     │     │
+│  │      是否打开该网站？                                │     │
+│  │                                                     │     │
+│  │  [ 打开链接 ]   [ 复制链接 ]   [ 忽略 ]              │     │
+│  └─────────────────────────────────────────────────────┘     │
+└ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─┘
+                        ↓ 开始输入后提示框隐藏，显示引擎栏
+┌─────────────────────────────────────────────────────────────┐
+│  ┌────┐ ┌──────┐ ┌────┐ ┌────┐ ┌────┐ ┌──────┐ ┌────┐        │
+│  │百度│ │Google│ │必应│ │搜狗│ │360 │ │ Duck │ │ ⋯ │        │
+│  └────┘ └──────┘ └────┘ └────┘ └────┘ └──────┘ └────┘        │
+│  ──────────────────────────────────────────────────────      │
+│  键盘区域（引擎栏位于键盘正上方，可横滑）                     │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<p><strong>交互规则：</strong>点击提示框外部或「忽略」即关闭；点击「打开链接」直接在当前页跳转；纯文本中提取到多个链接时默认取第一个，并允许切换。</p>
+
+<h3>5.5 下载页面</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│  ←  下载管理                          ⚙      ⌫             │
+├─────────────────────────────────────────────────────────────┤
+│  [ 全部 ]  [ 进行中 ]  [ 已完成 ]  [ 失败 ]                  │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  进行中                                                      │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ▷  视频文件.mp4                                     │     │
+│  │  ████████████░░░░░░░░░░░░░░  45%   12.5MB / 28MB     │     │
+│  │  线程：8   速度：2.5MB/s              ❚❚      ✕      │     │
+│  └─────────────────────────────────────────────────────┘     │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ▨  图片打包.zip                                     │     │
+│  │  ░░░░░░░░░░░░░░░░░░░░░░░░░░  等待中                  │     │
+│  │                                        ❚❚      ✕    │     │
+│  └─────────────────────────────────────────────────────┘     │
+│                                                             │
+│  已完成                                                      │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ▤  文档.pdf                                   ✓     │     │
+│  │  25.6MB   今天 15:30                   🗀      ⌫     │     │
+│  └─────────────────────────────────────────────────────┘     │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<h3>5.6 下载确认弹窗（重点）</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│                                                             │
+│  即将开始下载                                                │
+│                                                             │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ▷  视频标题.mp4                                     │     │
+│  │      https://example.com/video.mp4                   │     │
+│  └─────────────────────────────────────────────────────┘     │
+│                                                             │
+│  文件名： 视频标题.mp4                          ✎ 编辑       │
+│                                                             │
+│  线程数：  8                                        ─●─      │
+│           1              16                                 │
+│                                                             │
+│  保存位置：/storage/emulated/0/Download/Videos              │
+│                                                             │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐       │
+│  │  ⧉ 复制链接  │  │  系统下载器  │  │  内置下载器  │       │
+│  └──────────────┘  └──────────────┘  └──────●───────┘       │
+│                                                             │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │                     开始下载                         │     │
+│  └─────────────────────────────────────────────────────┘     │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │                       取消                           │     │
+│  └─────────────────────────────────────────────────────┘     │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
+          点击弹窗外部空白区域即可关闭（不产生下载任务）</pre>
+
+<h3>5.7 文件管理</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│  ←  文件管理              ⌕      ⋮      ☰                  │
+├─────────────────────────────────────────────────────────────┤
+│  🗀 Download  /  Pictures  /  Documents  /  ...             │
+├─────────────────────────────────────────────────────────────┤
+│  [ ▨ 图片 ] [ ▷ 视频 ] [ ♪ 音频 ] [ ▤ 文档 ] [ ⧈ 压缩 ]     │
+├─────────────────────────────────────────────────────────────┤
+│  🗀 图片                                                     │
+│  ┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐                            │
+│  │ ▨   │ │ ▨   │ │ ▨   │ │ ▨   │                            │
+│  │IMG 1│ │IMG 2│ │IMG 3│ │IMG 4│                            │
+│  └─────┘ └─────┘ └─────┘ └─────┘                            │
+│                                                             │
+│  🗀 视频                                                     │
+│  ┌─────┐ ┌─────┐                                            │
+│  │ ▷   │ │ ▷   │                                            │
+│  │video│ │video│                                            │
+│  └─────┘ └─────┘                                            │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<h3>5.8 书架</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│  ←  书架                    ⌕     ↗     ⚙      ◈            │
+├─────────────────────────────────────────────────────────────┤
+│  [ 最近阅读 ]  [ 全部书籍 ]  [ 收藏 ]  [ 文件夹 ]            │
+├─────────────────────────────────────────────────────────────┤
+│  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐            │
+│  │ ┌─────────┐ │ │ ┌─────────┐ │ │ ┌─────────┐ │            │
+│  │ │   ▤     │ │ │ │   ▤     │ │ │ │   ▤     │ │            │
+│  │ └─────────┘ │ │ └─────────┘ │ │ └─────────┘ │            │
+│  │  书名        │ │  书名        │ │  书名        │            │
+│  │  进度 45%    │ │  进度 100%   │ │  进度 12%    │            │
+│  └─────────────┘ └─────────────┘ └─────────────┘            │
+│  ┌─────────────┐ ┌─────────────┐ ┌───────────┐              │
+│  │ ┌─────────┐ │ │ ┌─────────┐ │ │     +     │              │
+│  │ │   ▤     │ │ │ │   ▤     │ │ │   导入    │              │
+│  │ └─────────┘ │ │ └─────────┘ │ │           │              │
+│  │  书名        │ │  书名        │ │           │              │
+│  │  进度 78%    │ │  进度 33%    │ │           │              │
+│  └─────────────┘ └─────────────┘ └───────────┘              │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<h3>5.9 阅读器</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│  ← 返回          书名                 ⏮   ☰   ⚙             │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│      《第一章 穿越》                                          │
+│                                                             │
+│    阳光透过树叶的缝隙洒落在地面上，形成斑驳的光影。           │
+│    少年站在山崖边，望着远方的云海，心中充满了对未             │
+│    来的期待。                                                 │
+│                                                             │
+│    “这是哪里？”他喃喃自语。                                   │
+│                                                             │
+│    就在这时，一道金光从天而降，将他笼罩其中。                 │
+│                                                             │
+│    当他再次睁开眼睛时，发现自己已经身处一个陌生的             │
+│    世界。这里的一切都和原来的世界不同，建筑风格奇异，         │
+│    人们穿着古装，空气中弥漫着一种奇特的气息。                 │
+│                                                             │
+├─────────────────────────────────────────────────────────────┤
+│      ◀              ●                  ▶                     │
+│    上一页         进度 35%           下一页                   │
+│                                                             │
+│    ☀ ████░░░░░          ◖ ██████░░                          │
+│                                                             │
+│    ☰ 目录    ♪ 听书    ⚑ 书签    ◐ 夜间                     │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<h3>5.10 阅读器设置</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│  ←  阅读器设置                                               │
+├─────────────────────────────────────────────────────────────┤
+│  当前皮肤：护眼绿                        [ 更改皮肤 ▾ ]      │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  背景 #E8F5E9    文字 #1B5E20                        │     │
+│  └─────────────────────────────────────────────────────┘     │
+├─────────────────────────────────────────────────────────────┤
+│  排版设置                                                    │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  字体                                                │     │
+│  │  ┌───────────────────────────────────────────────┐   │     │
+│  │  │ 系统默认  思源黑体  思源宋体  楷体   + 导入    │   │     │
+│  │  └───────────────────────────────────────────────┘   │     │
+│  │                                                      │     │
+│  │  文字大小    A ──────●─────────────── A               │     │
+│  │                     18sp                             │     │
+│  │  行间距      ═══●═══════════════════════              │     │
+│  │                     1.5 倍                            │     │
+│  │  段落间距    ═════════●═════════════════              │     │
+│  │                     1.0 倍                            │     │
+│  │                                                      │     │
+│  │  ☑ 首行缩进（2 字符）                                 │     │
+│  │  ☑ 首行对齐屏幕边缘                                   │     │
+│  └─────────────────────────────────────────────────────┘     │
+├─────────────────────────────────────────────────────────────┤
+│  翻页设置                                                    │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ○ 下滑翻页                                          │     │
+│  │  ● 侧滑覆盖                                          │     │
+│  │  ○ 仿真翻页                                          │     │
+│  │                                                      │     │
+│  │  翻页方向    ○ 从左到右      ● 从右到左               │     │
+│  │  动画速度    慢 ──────────●─────────── 快             │     │
+│  └─────────────────────────────────────────────────────┘     │
+├─────────────────────────────────────────────────────────────┤
+│  预览                                                        │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │    《示例章节》                                       │     │
+│  │                                                      │     │
+│  │    这是正文内容的预览显示。这里是一段示例文本，        │     │
+│  │    用于展示当前的排版效果。文字大小、行间距、          │     │
+│  │    段落间距都会实时反映在这里。                        │     │
+│  │                                                      │     │
+│  │        这是第二段的开头，带有首行缩进。                │     │
+│  └─────────────────────────────────────────────────────┘     │
+│                                                             │
+│  [ 保存为预设 ]                                              │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<h3>5.11 皮肤主题库（共用）</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│  ←  皮肤主题库                          [ + ] [ ↗ ] [ ⤓ ]   │
+├─────────────────────────────────────────────────────────────┤
+│  ☀ 浅色皮肤                                                  │
+│                                                             │
+│  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐            │
+│  │  默认白天    │ │  护眼绿      │ │  羊皮纸      │            │
+│  │  #FFF8E1    │ │  #E8F5E9    │ │  #F5F0E1    │            │
+│  │  ✓ 当前      │ │             │ │             │            │
+│  └─────────────┘ └─────────────┘ └─────────────┘            │
+│  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐            │
+│  │  小说模式    │ │  纯白        │ │  + 创建皮肤  │            │
+│  │  #F5E6D3    │ │  #FFFFFF    │ │             │            │
+│  └─────────────┘ └─────────────┘ └─────────────┘            │
+│                                                             │
+│  ◐ 深色皮肤                                                  │
+│  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐            │
+│  │  夜间护眼    │ │  深夜模式    │ │  纯黑        │            │
+│  │  #1A1A1A    │ │  #000000    │ │  #000000    │            │
+│  │             │ │  ✓ 阅读模式  │ │             │            │
+│  └─────────────┘ └─────────────┘ └─────────────┘            │
+└─────────────────────────────────────────────────────────────┘
+   皮肤库共用；小说阅读器与网页阅读模式的排版参数各自独立存储</pre>
+
+<h3>5.12 播放器 · 全屏</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│  ←  返回                 视频标题                    ⋮       │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│                                                             │
+│                                                             │
+│                     视频播放区域                             │
+│                                                             │
+│                                                             │
+│                                                             │
+├─────────────────────────────────────────────────────────────┤
+│  00:45:30  ═══════════════●═══════════════════  01:32:15     │
+│                                                             │
+│  ◀    ↺    ❚❚   ↻    ▷    HD ▾   CC   ↓    ⛶    ▭    ✕   │
+│  后退 退10 暂停 进10 播放 画质 字幕 下载 全屏 小窗 关闭        │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<h3>5.13 播放器 · 小窗（默认弹出形态）</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│  ┌───────────────────────────────────────────────────────┐   │
+│  │  ▷  ══════════●══════════   ◖ 75%   ← 可拖动标题栏   │   │
+│  │     视频标题          10:30 / 45:20                   │   │
+│  ├───────────────────────────────────────────────────────┤   │
+│  │                                                       │   │
+│  │                                                       │   │
+│  │                    视频播放画面                        │   │
+│  │                                                       │   │
+│  │                                                       │   │
+│  ├───────────────────────────────────────────────────────┤   │
+│  │  ❚❚  │  HD ▾  │  ↓  │  ⛶  │  ▭  │  ✕   ← 控制栏    │   │
+│  └───────────────────────────────────────────────────────┘   │
+│                                                             │
+│  默认尺寸：宽度 = 屏宽 × 0.6，高度 = 宽度 × 9/16              │
+│  可拖动至四角 / 可捏合缩放 / 可全屏 / 可下拉收缩              │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<h3>5.14 播放器 · 手势分区与指示器</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│  ┌────────────┐                              ┌────────────┐  │
+│  │            │                              │            │  │
+│  │  左侧 1/3  │                              │  右侧 1/3  │  │
+│  │            │        视频画面              │            │  │
+│  │ 上下滑动： │                              │ 上下滑动： │  │
+│  │  调节亮度  │                              │  调节音量  │  │
+│  │            │                              │            │  │
+│  │ ☀ ████░░  │                              │ ◖ ██████  │  │
+│  │  亮度 60%  │                              │  音量 75%  │  │
+│  └────────────┘                              └────────────┘  │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │                   中间 1/3                          │     │
+│  │              上下滑动：调节进度                       │     │
+│  └─────────────────────────────────────────────────────┘     │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<table>
+  <thead><tr><th>指示器属性</th><th>规格</th></tr></thead>
+  <tbody>
+    <tr><td>位置</td><td>屏幕左右两侧边缘，垂直居中</td></tr>
+    <tr><td>宽度 / 高度</td><td>4dp / 屏高 40%</td></tr>
+    <tr><td>背景</td><td><code>#333333</code>（50% 透明）</td></tr>
+    <tr><td>进度色</td><td>亮度：黄色 / 音量：蓝色</td></tr>
+    <tr><td>数值</td><td>进度条旁显示百分比</td></tr>
+    <tr><td>动画</td><td>出现淡入 200ms，消失淡出 500ms</td></tr>
+  </tbody>
+</table>
+
+<h3>5.15 设置页</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│  ←  设置                                                     │
+├─────────────────────────────────────────────────────────────┤
+│  外观                                                        │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ◈ 主题色设置                                  ●     │     │
+│  │  ◐ 深色模式                                          │     │
+│  └─────────────────────────────────────────────────────┘     │
+│  浏览器                                                      │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ⌕ 搜索引擎管理                                      │     │
+│  │  ☆ 书签与历史                                        │     │
+│  │  ⛊ 广告拦截                                          │     │
+│  │  ▱ 脚本管理                                          │     │
+│  │  ◐ 浏览器夜间模式                                     │     │
+│  └─────────────────────────────────────────────────────┘     │
+│  下载                                                        │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ↓ 下载设置                                    ⚙     │     │
+│  │  🗀 保存位置                                          │     │
+│  └─────────────────────────────────────────────────────┘     │
+│  阅读                                                        │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ▤ 阅读器设置                                  ⚙     │     │
+│  │  ◈ 皮肤主题库                                  ⚙     │     │
+│  │  ✎ 文本替换规则                                       │     │
+│  └─────────────────────────────────────────────────────┘     │
+│  视频                                                        │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ▷ 播放器设置                                  ⚙     │     │
+│  └─────────────────────────────────────────────────────┘     │
+│  隐私与安全                                                  │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ⊘ 密码管理器                                  ⊘     │     │
+│  │  ⛊ 隐私设置                                          │     │
+│  │  ⌫ 清除数据                                          │     │
+│  └─────────────────────────────────────────────────────┘     │
+│  系统                                                        │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ⚡ 防杀设置（后台保护）                        ●     │     │
+│  │  ↻ 自动更新                                          │     │
+│  │  ⓘ 关于                                              │     │
+│  └─────────────────────────────────────────────────────┘     │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<h3>5.16 主题设置</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│  ←  主题设置                                                 │
+├─────────────────────────────────────────────────────────────┤
+│  外观模式                                                    │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ○ 跟随系统      ○ 浅色模式      ● 深色模式          │     │
+│  └─────────────────────────────────────────────────────┘     │
+├─────────────────────────────────────────────────────────────┤
+│  主题色                                                      │
+│  ┌───┐ ┌───┐ ┌───┐ ┌───┐ ┌───┐ ┌───┐                        │
+│  │ ● │ │   │ │   │ │   │ │   │ │   │                        │
+│  │蓝 │ │绿 │ │橙 │ │红 │ │紫 │ │棕 │                        │
+│  └───┘ └───┘ └───┘ └───┘ └───┘ └───┘                        │
+│  ┌───┐ ┌───┐ ┌───┐ ┌───┐                                    │
+│  │   │ │   │ │   │ │ + │                                    │
+│  │薄荷│ │粉 │ │自定│ │自定│                                    │
+│  └───┘ └───┘ └───┘ └───┘                                    │
+├─────────────────────────────────────────────────────────────┤
+│  预览                                                        │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ┌───────────────────────────────────────────────┐   │     │
+│  │  │  ⌂    ↓    🗀    ▤                            │   │     │
+│  │  │  ═══  ═══  ═══  ═══                          │   │     │
+│  │  │   ●    ○    ○    ○                           │   │     │
+│  │  └───────────────────────────────────────────────┘   │     │
+│  │  [ 主要操作 ]   [ 次要操作 ]   ✓ 已选中               │     │
+│  │  ════════════░░░░░░  进度条                          │     │
+│  │  ┌───┐ ┌───┐ ┌───┐ ┌───┐                            │     │
+│  │  │Tab│ │Tab│ │Tab│ │Tab│                            │     │
+│  │  └───┘ └───┘ └───┘ └───┘                            │     │
+│  └─────────────────────────────────────────────────────┘     │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<h3>5.17 防杀设置</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│  ←  防杀设置                                                 │
+├─────────────────────────────────────────────────────────────┤
+│  ⚠ 为保证后台下载 / 播放稳定，请确保以下权限已开启           │
+├─────────────────────────────────────────────────────────────┤
+│  ▮ 电池优化                                            ●     │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  状态：已加入白名单                                   │     │
+│  │  → 查看                                              │     │
+│  └─────────────────────────────────────────────────────┘     │
+│  ▲ 自启动                                              ●     │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  状态：部分生效，建议开启全部权限                      │     │
+│  │  → 去设置                                            │     │
+│  └─────────────────────────────────────────────────────┘     │
+│  ♿ 无障碍服务                                          ○     │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  状态：未开启                                         │     │
+│  │  ⚠ 此功能非必须，不开启不影响下载 / 播放等核心功能    │     │
+│  │  → 去设置                       [ 暂时跳过 ]          │     │
+│  └─────────────────────────────────────────────────────┘     │
+│  ◔ 通知权限                                            ●     │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  状态：已授权                                         │     │
+│  │  → 查看                                              │     │
+│  └─────────────────────────────────────────────────────┘     │
+├─────────────────────────────────────────────────────────────┤
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │              ⌕ 一键检测并引导                         │     │
+│  └─────────────────────────────────────────────────────┘     │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │              ⧉ 复制诊断信息                           │     │
+│  └─────────────────────────────────────────────────────┘     │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<h3>5.18 密码管理器</h3>
+<pre class="mock">锁屏                                 列表
+┌───────────────────────────┐   ┌─────────────────────────────────────────┐
+│            ⊘              │   │  ←  密码管理器          ⌕    ⚙    +    │
+│                           │   ├─────────────────────────────────────────┤
+│       输入密码解锁         │   │  ⌕ 搜索密码...                          │
+│                           │   ├─────────────────────────────────────────┤
+│   ┌───┐ ┌───┐ ┌───┐ ┌───┐ │   │  🗀 网站                                 │
+│   │ ● │ │ ● │ │ ○ │ │ ○ │ │   │  ┌─────────────────────────────────┐    │
+│   └───┘ └───┘ └───┘ └───┘ │   │  │ ⊕ Google      user@email.com    │    │
+│                           │   │  │   更新 2024-01-15    ◑     ⧉    │    │
+│   ┌───┐ ┌───┐ ┌───┐       │   │  └─────────────────────────────────┘    │
+│   │ 7 │ │ 8 │ │ 9 │       │   │  🗀 社交                                 │
+│   └───┘ └───┘ └───┘       │   │  ┌─────────────────────────────────┐    │
+│   ┌───┐ ┌───┐ ┌───┐       │   │  │ ◇ 微信        wechat_id          │    │
+│   │ 4 │ │ 5 │ │ 6 │       │   │  │   更新 2024-01-12    ◑     ⧉    │    │
+│   └───┘ └───┘ └───┘       │   │  └─────────────────────────────────┘    │
+│   ┌───┐ ┌───┐ ┌───┐       │   │  🗀 银行卡                               │
+│   │ 1 │ │ 2 │ │ 3 │       │   │  ┌─────────────────────────────────┐    │
+│   └───┘ └───┘ └───┘       │   │  │ ◇ 招商银行（尾号 8888）           │    │
+│   ┌───┐ ┌───┐ ┌───┐       │   │  │   更新 2024-01-08    ◑     ⧉    │    │
+│   │ 👆 │ │ 0 │ │ ⌫ │       │   │  └─────────────────────────────────┘    │
+│   └───┘ └───┘ └───┘       │   └─────────────────────────────────────────┘
+│     [ 使用指纹解锁 ]       │
+└───────────────────────────┘</pre>
+
+<h3>5.19 隐私设置</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│  ←  隐私设置                                                 │
+├─────────────────────────────────────────────────────────────┤
+│  ◑ 隐身模式                                                  │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ☑ 开启隐身模式                                       │     │
+│  │  开启后不记录浏览历史、下载历史和 Cookie               │     │
+│  └─────────────────────────────────────────────────────┘     │
+├─────────────────────────────────────────────────────────────┤
+│  权限控制                                                    │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  地理位置  ○ 询问   ○ 允许   ● 伪造位置               │     │
+│  │  摄像头    ○ 询问   ○ 允许   ● 禁止                   │     │
+│  │  麦克风    ○ 询问   ○ 允许   ● 禁止                   │     │
+│  │  剪贴板    ● 允许   ○ 询问   ○ 禁止                   │     │
+│  └─────────────────────────────────────────────────────┘     │
+├─────────────────────────────────────────────────────────────┤
+│  位置假返回（仿小米空返回）                                  │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ☑ 启用位置假返回                                     │     │
+│  │  开启后，网页获取的位置将是伪造的                      │     │
+│  │                                                      │     │
+│  │  伪造位置：                                           │     │
+│  │  纬度：39.9042                                        │     │
+│  │  经度：116.4074                                       │     │
+│  │  [ 使用当前位置 ]   [ 重置为默认 ]                    │     │
+│  └─────────────────────────────────────────────────────┘     │
+├─────────────────────────────────────────────────────────────┤
+│  其他                                                        │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ☑ 启用 Do Not Track                                  │     │
+│  │  ☑ 阻止第三方 Cookie                                  │     │
+│  │  ☑ 关闭浏览器时自动清除数据                            │     │
+│  └─────────────────────────────────────────────────────┘     │
+├─────────────────────────────────────────────────────────────┤
+│  数据管理                                                    │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ⌫ 清除浏览数据                                       │     │
+│  │  [ 浏览历史 ] [ Cookie ] [ 缓存 ] [ 密码 ]            │     │
+│  │  [ 全选 ]    [ 清除选中 ]                             │     │
+│  └─────────────────────────────────────────────────────┘     │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<h3>5.20 播放器设置（视频设置）</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│  ←  播放器设置                                               │
+├─────────────────────────────────────────────────────────────┤
+│  播放                                                        │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  长按倍速      ○ 1.5x   ● 2x   ○ 3x   ○ 自定义        │     │
+│  │  双击前进/后退  ○ 5 秒   ● 10 秒  ○ 15 秒  ○ 30 秒    │     │
+│  │                                                      │     │
+│  │  ☑ 允许后台播放                                       │     │
+│  │  ☑ 允许画中画                                         │     │
+│  │  ☑ 自动播放                                           │     │
+│  │  ☑ 记住播放进度                                       │     │
+│  │  默认画质      ● 自动   ○ 720P   ○ 1080P              │     │
+│  └─────────────────────────────────────────────────────┘     │
+│  交互                                                        │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ☑ 下拉收缩为小窗                                     │     │
+│  │  ☑ 双击暂停 / 播放                                    │     │
+│  │  ☑ 滑动调节音量 / 亮度                                │     │
+│  │  ☑ 滑动调节进度                                       │     │
+│  └─────────────────────────────────────────────────────┘     │
+│  自动替换播放                                                │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ☑ 自动使用内置播放器替换网页播放器                    │     │
+│  │                                                      │     │
+│  │  禁用网站列表                                         │     │
+│  │  ┌───────────────────────────────────────────┐       │     │
+│  │  │  example.com                        ✕     │       │     │
+│  │  │  test-site.com                      ✕     │       │     │
+│  │  │  + 添加网站                                │       │     │
+│  │  └───────────────────────────────────────────┘       │     │
+│  └─────────────────────────────────────────────────────┘     │
+│  文件管理自动播放                                            │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ☑ 在文件管理中自动播放下一项                          │     │
+│  │  下一项延迟：3 秒                                     │     │
+│  └─────────────────────────────────────────────────────┘     │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<h3>5.21 翻译设置</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│  ←  翻译设置                                                 │
+├─────────────────────────────────────────────────────────────┤
+│  在线翻译                                                    │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  默认引擎：Google 翻译                        [ ▾ ]   │     │
+│  │  ☑ Google 翻译                                       │     │
+│  │  ☑ DeepL                                             │     │
+│  │  ☐ 百度翻译（需配置 API Key）                         │     │
+│  │  ☐ 有道翻译（需配置 API Key）                         │     │
+│  └─────────────────────────────────────────────────────┘     │
+├─────────────────────────────────────────────────────────────┤
+│  本地翻译（选装，默认不下载）                                │
+│  ⚠ 下载后可离线使用，保护隐私                                │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ⧈ 自研轻量翻译                       [ 未下载 ] 50MB │     │
+│  │  支持：中文 / 英语 / 日语 / 韩语   质量：基础          │     │
+│  │  [ 下载 ]                                            │     │
+│  └─────────────────────────────────────────────────────┘     │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ⊕ Argos Translate                   [ 已安装 ✓ ]    │     │
+│  │  支持 10+ 语言   质量良好            100MB            │     │
+│  │  [ 删除 ]   [ 检查更新 ]                              │     │
+│  └─────────────────────────────────────────────────────┘     │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ▤ LibreTranslate                    [ 未下载 ] 200MB│     │
+│  │  支持 10+ 语言   质量优秀                             │     │
+│  │  [ 下载 ]                                            │     │
+│  └─────────────────────────────────────────────────────┘     │
+├─────────────────────────────────────────────────────────────┤
+│  ☑ 优先使用本地翻译（离线模式）                              │
+│  ☑ 自动检测语言              目标语言：中文                   │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<h3>5.22 TTS 引擎设置</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│  ←  TTS 引擎设置                                             │
+├─────────────────────────────────────────────────────────────┤
+│  当前引擎                                                    │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ♪ 系统 TTS（科大讯飞）                       [ ✓ ]   │     │
+│  └─────────────────────────────────────────────────────┘     │
+├─────────────────────────────────────────────────────────────┤
+│  可用引擎                                                    │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ♪ 系统 TTS（科大讯飞）                    已启用     │     │
+│  │     引擎版本：7.16.0.6026                            │     │
+│  │     支持语言：中文、英语、日语…                       │     │
+│  │     [ 设置 ] [ 检查更新 ]                             │     │
+│  └─────────────────────────────────────────────────────┘     │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ⊕ Azure 语音服务                          未配置     │     │
+│  │     [ 去配置 ]                                        │     │
+│  └─────────────────────────────────────────────────────┘     │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ◇ 百度翻译 TTS                            未安装     │     │
+│  │     [ 下载 ]                                          │     │
+│  └─────────────────────────────────────────────────────┘     │
+├─────────────────────────────────────────────────────────────┤
+│  网络 TTS 配置（可选）                                       │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  API 地址：https://xxx.com/tts                       │     │
+│  │  API 密钥：••••••••••••                              │     │
+│  │  请求方式：POST / GET                                 │     │
+│  │  参数模板：text={text}&lang={lang}                    │     │
+│  │  [ 测试连接 ]                                         │     │
+│  └─────────────────────────────────────────────────────┘     │
+├─────────────────────────────────────────────────────────────┤
+│  朗读设置                                                    │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  语速：慢 ──────●─────── 快                           │     │
+│  │  音调：低 ──────●─────── 高                           │     │
+│  │  音色：女声  [ ▾ ]                                    │     │
+│  └─────────────────────────────────────────────────────┘     │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<h3>5.23 搜索引擎设置</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│  ←  搜索引擎设置                                       [ ? ] │
+├─────────────────────────────────────────────────────────────┤
+│  默认搜索引擎                                                │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ⌕ 百度                                [ ✓ ]         │     │
+│  └─────────────────────────────────────────────────────┘     │
+├─────────────────────────────────────────────────────────────┤
+│  搜索栏显示的引擎（拖拽调整顺序）                             │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ☰ ⌕ 百度                                            │     │
+│  │  ☰ ⊕ Google                                          │     │
+│  │  ☰ ◇ 必应                                            │     │
+│  │  ☰ ◇ 搜狗                                            │     │
+│  │  ☰ ◇ 360 搜索                                        │     │
+│  │  ☰ ◇ DuckDuckGo                        [ 删除 ]      │     │
+│  └─────────────────────────────────────────────────────┘     │
+├─────────────────────────────────────────────────────────────┤
+│  [ + 添加自定义搜索引擎 ]                                     │
+│  [ 恢复默认搜索引擎 ]                                        │
+│  [ 导出配置 ]        [ 导入配置 ]                             │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<h3>5.24 定制工具栏 / 菜单</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│  ←  定制工具栏                                               │
+├─────────────────────────────────────────────────────────────┤
+│  工具栏位置        ○ 顶部      ● 底部                        │
+├─────────────────────────────────────────────────────────────┤
+│  已添加的工具（拖动排序，点击移除）                           │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ☰ ←  后退                                           │     │
+│  │  ☰ →  前进                                           │     │
+│  │  ☰ ↻  刷新                                           │     │
+│  │  ☰ ⌂  主页                                           │     │
+│  │  ☰ ↓  下载                                           │     │
+│  │  ☰ ▤  资源嗅探                                        │     │
+│  └─────────────────────────────────────────────────────┘     │
+├─────────────────────────────────────────────────────────────┤
+│  可添加的工具                                                │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  + ▤ 阅读模式                                        │     │
+│  │  + ⛊ 广告拦截                                        │     │
+│  │  + ⊕ 翻译                                            │     │
+│  │  + ☆ 书签                                            │     │
+│  └─────────────────────────────────────────────────────┘     │
+│  [ 恢复默认 ]                                                │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<h3>5.25 AI 设置</h3>
+<pre class="mock">┌─────────────────────────────────────────────────────────────┐
+│  ←  AI 设置                                                  │
+├─────────────────────────────────────────────────────────────┤
+│  AI 接口配置                                                 │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  服务提供商：OpenAI                           [ ▾ ]   │     │
+│  │  API 地址：https://api.openai.com/v1                  │     │
+│  │  API 密钥：sk-•••••••••••••••••••                     │     │
+│  │  模型：gpt-3.5-turbo                          [ ▾ ]   │     │
+│  │  [ 测试连接 ]                                         │     │
+│  └─────────────────────────────────────────────────────┘     │
+├─────────────────────────────────────────────────────────────┤
+│  AI 功能                                                     │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  ☑ 网页摘要（阅读模式工具栏）                          │     │
+│  │  ☑ 翻译（阅读模式工具栏）                              │     │
+│  │  ☑ 智能问答（选中文字菜单）                            │     │
+│  └─────────────────────────────────────────────────────┘     │
+├─────────────────────────────────────────────────────────────┤
+│  使用说明                                                    │
+│  ┌─────────────────────────────────────────────────────┐     │
+│  │  1. 请自行准备 API 密钥                               │     │
+│  │  2. 部分服务需要科学上网                              │     │
+│  │  3. 使用 AI 功能产生的 API 费用由您自行承担            │     │
+│  └─────────────────────────────────────────────────────┘     │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<h3>5.26 状态页设计</h3>
+<table>
+  <thead><tr><th>状态</th><th>表现</th><th>场景</th></tr></thead>
+  <tbody>
+    <tr><td>骨架屏</td><td>占位块闪烁</td><td>列表 / 卡片加载</td></tr>
+    <tr><td>圆形进度</td><td>主题色旋转圆环</td><td>按钮内 / 小区域</td></tr>
+    <tr><td>线性进度</td><td>主题色进度条</td><td>下载 / 上传</td></tr>
+    <tr><td>空状态</td><td>线性图标 + 文案 + 操作按钮</td><td>无数据</td></tr>
+    <tr><td>网络错误</td><td>图标 + 「重试」按钮</td><td>无网络 / 请求失败</td></tr>
+    <tr><td>无权限</td><td>锁图标 + 说明 + 跳转设置</td><td>权限不足</td></tr>
+  </tbody>
+</table>
+
+<h3>5.27 适配策略</h3>
+<table>
+  <thead><tr><th>形态</th><th>适配策略</th></tr></thead>
+  <tbody>
+    <tr><td>手机竖屏</td><td>主场景，单列布局，底部导航</td></tr>
+    <tr><td>手机横屏</td><td>播放器 / 阅读器横屏模式，工具栏压缩</td></tr>
+    <tr><td>平板横屏</td><td>双栏：左侧列表 + 右侧详情</td></tr>
+    <tr><td>折叠屏展开</td><td>自动切换平板布局</td></tr>
+    <tr><td>折叠屏折叠</td><td>回退手机布局</td></tr>
+  </tbody>
+</table>
+
+<!-- ============ 6 ============ -->
+<h2 class="sec" id="s6"><span class="num">六</span>数据存储结构</h2>
+
+<h3>6.1 存储方案总览</h3>
+<table>
+  <thead><tr><th>数据类型</th><th>存储方案</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>配置数据</td><td>SharedPreferences + DataStore</td><td>轻量配置用 SP，复杂配置用 DataStore</td></tr>
+    <tr><td>下载记录</td><td>Room</td><td>支持分页查询、模糊搜索</td></tr>
+    <tr><td>阅读进度</td><td>Room</td><td>书籍 ID + 百分比 + 章节 + 字符偏移</td></tr>
+    <tr><td>书签 / 历史</td><td>Room</td><td>支持文件夹分类</td></tr>
+    <tr><td>日志</td><td>Room</td><td>定期清理 24 小时前数据</td></tr>
+    <tr><td>密码数据</td><td>Room + AES-256-GCM（Keystore）</td><td>独立加密，进入需二次验证</td></tr>
+    <tr><td>皮肤 / 主题</td><td>SharedPreferences（JSON）</td><td>皮肤库共用，排版设置分开</td></tr>
+    <tr><td>缓存</td><td>DiskLruCache + LruCache</td><td>图片 / 网页 / 翻译缓存分离</td></tr>
+  </tbody>
+</table>
+
+<h3>6.2 皮肤主题结构</h3>
+<pre>{
+  "skins": [
+    {
+      "id": "default_day",
+      "name": "默认白天",
+      "isBuiltIn": true,
+      "backgroundColor": "#FFF8E1",
+      "textColor": "#3E2723",
+      "statusBarColor": "#FFF8E1",
+      "accentColor": "#FF6F00",
+      "isDark": false
+    }
+  ],
+  "customSkins": []
+}</pre>
+
+<h3>6.3 小说阅读器配置（独立存储）</h3>
+<pre>// SharedPreferences: reader_settings
+{
+  "skinId": "eye_care",
+  "fontFamily": "思源宋体",
+  "textSize": 18,
+  "lineSpacing": 1.5,
+  "paragraphSpacing": 1.0,
+  "firstLineIndent": true,
+  "pageTurnMode": "slide_cover",
+  "pageTurnSpeed": 1.0,
+  "pageTurnDirection": "rtl"
+}</pre>
+
+<h3>6.4 网页阅读模式配置（独立存储）</h3>
+<pre>// SharedPreferences: reading_mode_settings
+{
+  "skinId": "night_eye",
+  "fontFamily": "思源黑体",
+  "textSize": 16,
+  "lineSpacing": 1.6,
+  "pageWidth": 90,
+  "imageDisplay": "fit"
+}</pre>
+
+<h3>6.5 主题色配置</h3>
+<pre>{
+  "themeColorId": "blue",
+  "themeColorPrimary": "#1976D2",
+  "themeColorAccent": "#2196F3",
+  "appearanceMode": "system"   // system | light | dark
+}</pre>
+
+<h3>6.6 下载任务模型（Room）</h3>
+<pre>@Entity(tableName = "download_task")
+data class DownloadTask(
+    @PrimaryKey val id: String,
+    val url: String,
+    val fileName: String,
+    val savePath: String,
+    val mimeType: String,
+    val category: String,        // image/video/audio/document/archive/other
+    val totalBytes: Long,
+    val downloadedBytes: Long,
+    val threadCount: Int,        // 1..16
+    val chunkSize: Int,          // 三档预设或自定义
+    val speedLimit: Long,        // 0 = 不限速
+    val status: String,          // pending/running/paused/completed/failed
+    val etag: String?,
+    val supportsRange: Boolean,
+    val createdAt: Long,
+    val updatedAt: Long
+)</pre>
+
+<!-- ============ 7 ============ -->
+<h2 class="sec" id="s7"><span class="num">七</span>技术架构</h2>
+
+<h3>7.1 分层架构</h3>
+<pre>┌─────────────────────────────────────────────────────────────┐
+│                     Presentation Layer                      │
+│      Activity / Fragment / ViewModel / Compose UI           │
+├─────────────────────────────────────────────────────────────┤
+│                       Domain Layer                          │
+│      UseCase / Repository 接口 / Domain Model               │
+├─────────────────────────────────────────────────────────────┤
+│                        Data Layer                           │
+│      Room / DataStore / OkHttp / File / DiskCache           │
+├─────────────────────────────────────────────────────────────┤
+│                      Platform Layer                         │
+│      WebView / Media3 / FFmpeg / TTS / Keystore             │
+└─────────────────────────────────────────────────────────────┘</pre>
+
+<h3>7.2 模块划分</h3>
+<pre>app
+├── :core:common         通用工具 / 主题 / 组件库
+├── :core:browser        浏览器 / 嗅探 / 脚本 / 广告拦截 / 阅读模式
+├── :core:downloader     下载引擎 / 队列 / 前台服务
+├── :core:filemanager    文件浏览 / 查看器
+├── :core:player         播放器 / 小窗 / FFmpeg 工具
+├── :core:reader         书架 / 阅读器 / 规则 / TTS
+├── :core:translate      在线 / 本地翻译
+├── :core:settings       设置中心 / 防杀 / 主题
+├── :core:privacy        隐私 / 密码管理器
+├── :core:ai             AI 接口
+├── :data:repository     数据仓库
+├── :data:local          Room / DataStore
+├── :data:remote         Retrofit 服务
+├── :library:webview     WebView 封装 / 代理
+└── :library:ffmpeg      FFmpeg JNI 封装</pre>
+
+<h3>7.3 技术选型</h3>
+<table>
+  <thead><tr><th>模块</th><th>技术</th><th>版本</th></tr></thead>
+  <tbody>
+    <tr><td>语言</td><td>Kotlin</td><td>1.9.x</td></tr>
+    <tr><td>UI 框架</td><td>Jetpack Compose</td><td>1.5.x</td></tr>
+    <tr><td>架构</td><td>MVVM + Clean Architecture</td><td>—</td></tr>
+    <tr><td>依赖注入</td><td>Hilt</td><td>2.48.x</td></tr>
+    <tr><td>网络</td><td>OkHttp + Retrofit</td><td>4.x</td></tr>
+    <tr><td>数据库</td><td>Room</td><td>2.6.x</td></tr>
+    <tr><td>配置</td><td>DataStore</td><td>1.0.x</td></tr>
+    <tr><td>异步</td><td>Coroutines + Flow</td><td>1.7.x</td></tr>
+    <tr><td>图片加载</td><td>Coil</td><td>2.5.x</td></tr>
+    <tr><td>视频播放</td><td>Media3 ExoPlayer</td><td>1.2.x</td></tr>
+    <tr><td>转码</td><td>FFmpeg（裁剪版）</td><td>6.x</td></tr>
+    <tr><td>PDF</td><td>PdfRenderer（系统）/ PDFBox</td><td>—</td></tr>
+    <tr><td>压缩</td><td>Apache Commons Compress</td><td>1.25.x</td></tr>
+    <tr><td>HTML 解析</td><td>Jsoup</td><td>1.17.x</td></tr>
+    <tr><td>二维码</td><td>ZXing</td><td>3.5.x</td></tr>
+    <tr><td>加密</td><td>Android Keystore + AES-256-GCM</td><td>—</td></tr>
+    <tr><td>脚本引擎</td><td>自建 JS 环境 / WebView.eval</td><td>—</td></tr>
+    <tr><td>AI 调用</td><td>Retrofit（OpenAI 兼容）</td><td>—</td></tr>
+  </tbody>
+</table>
+
+<h3>7.4 FFmpeg 裁剪配置</h3>
+<pre>./configure \
+  --enable-decoder=h264 \
+  --enable-decoder=hevc \
+  --enable-decoder=aac \
+  --enable-decoder=mp3 \
+  --enable-decoder=opus \
+  --enable-decoder=vorbis \
+  --enable-encoder=aac \
+  --enable-encoder=mp3 \
+  --enable-muxer=mp4 \
+  --enable-muxer=mkv \
+  --enable-muxer=webm \
+  --enable-muxer=mp3 \
+  --enable-demuxer=mp4 \
+  --enable-demuxer=mkv \
+  --enable-demuxer=webm \
+  --disable-everything \
+  --enable-small</pre>
+<!-- ============ 8 ============ -->
+<h2 class="sec" id="s8"><span class="num">八</span>关键技术实现</h2>
+
+<h3>8.1 资源嗅探方案</h3>
+<pre>方案：Android WebView + 本地 HTTP 代理拦截
+
+实现要点：
+├── 启动本地代理服务（NanoHTTPD / 自研）
+├── WebView 通过 ProxyController 设置代理
+├── 拦截全部请求，按 MIME / 扩展名分类
+├── HTTPS 需要用户安装 CA 证书（可选，未装降级为仅 HTTP + JS 注入）
+├── video / audio 标签额外通过 JS 注入 hook（currentSrc / src 变化）
+└── HLS（m3u8）/ DASH（mpd）需解析分片后合并</pre>
+
+<h3>8.2 多窗口稳定性</h3>
+<pre>风险：
+├── 标签过多导致内存溢出
+├── WebView 状态管理复杂
+└── 页面间 JS 上下文隔离
+
+措施：
+├── 最大标签数 8-10，超出提示关闭
+├── WebViewPool 复用（池大小 3-5）
+├── 低内存时冻结非活跃标签（onTrimMemory 回调）
+├── 崩溃恢复：持久化标签栈（URL + 滚动位置），重启提示恢复
+└── 每标签独立 WebViewClient / WebChromeClient，避免状态串扰</pre>
+
+<h3>8.3 视频嗅探</h3>
+<pre>B 站：
+├── 解析 playurl 接口，处理防盗链与 referer
+├── 视频 / 音频轨分离，需合并（FFmpeg）
+└── 接口可能变更，需独立模块便于维护
+
+YouTube：
+├── 方案 A：集成 yt-dlp（约 20-30MB，需定期更新解析器）
+├── 方案 B：调用第三方解析服务（稳定性依赖外部，不推荐为主方案）
+└── 需处理 signatureCipher / n-sig
+
+通用：
+├── HLS / DASH 需下载分片 + 合并
+├── DRM 加密流明确提示无法下载
+└── 下载前提示版权责任</pre>
+
+<h3>8.4 下载器核心</h3>
+<pre>多线程分段：
+├── 首次 HEAD 请求获取 Content-Length 与 Accept-Ranges
+├── 按 chunkSize 切分区间，1-16 线程并发 Range 请求
+├── RandomAccessFile.seek() 写各自偏移，避免文件锁竞争
+├── 每段进度汇总到任务级进度（节流 300ms 更新 UI）
+└── 完成校验：长度一致 + 可选 MD5
+
+稳定性：
+├── OkHttp：connect 30s / read 60s / write 60s
+├── 网络切换（ConnectivityManager 回调）→ 暂停后自动重试
+├── 重试上限 5 次，超限置为 paused 并通知
+├── 不支持 Range 时降级单线程从头下载
+└── 前台 Service + 常驻通知保活（配合防杀设置）
+
+限速：
+├── 令牌桶（TokenBucket）按任务 / 全局控制
+├── 0 表示不限速（默认）</pre>
+
+<h3>8.5 剪贴板链接检测</h3>
+<pre>fun detectClipboard(context: Context): ClipboardResult {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    val clip = cm.primaryClip ?: return ClipboardResult.None
+    val text = clip.getItemAt(0).text?.toString() ?: return ClipboardResult.None
+
+    val directUrl = Regex("^https?://[\\w\\-]+(\\.[\\w\\-]+)+[/#?]?.*$")
+    val anyUrl    = Regex("(https?://[\\w\\-]+(\\.[\\w\\-]+)+[/#?]?[^\\s]*)")
+
+    return when {
+        directUrl.matches(text.trim()) -> ClipboardResult.DirectUrl(text.trim())
+        anyUrl.containsMatchIn(text)   -> ClipboardResult.UrlInText(anyUrl.find(text)!!.value)
+        else                            -> ClipboardResult.None
+    }
+}</pre>
+
+<h3>8.6 位置假返回（仿小米）</h3>
+<pre>// WebView 注入，覆盖 navigator.geolocation
+val js = """
+  (function(){
+    const fake = {coords:{latitude:${lat},longitude:${lng},accuracy:100,
+                          altitude:50,heading:0,speed:0},timestamp:Date.now()};
+    navigator.geolocation.getCurrentPosition = function(ok){ ok(fake); };
+    navigator.geolocation.watchPosition   = function(ok){ ok(fake); return 0; };
+  })();
+""".trimIndent()
+webView.evaluateJavascript(js, null)</pre>
+
+<h3>8.7 权限检测</h3>
+<pre>// 无障碍
+fun isAccessibilityEnabled(ctx: Context): Boolean {
+    val s = Settings.Secure.getString(
+        ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+    return s?.contains(ctx.packageName) == true
+}
+
+// 电池白名单
+fun isIgnoringBattery(ctx: Context): Boolean {
+    val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
+    return pm.isIgnoringBatteryOptimizations(ctx.packageName)
+}
+
+// 通知
+fun isNotificationEnabled(ctx: Context): Boolean {
+    val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    return nm.areNotificationsEnabled()
+}
+
+// 自启动：无通用 API，按品牌跳转 + 用户自述结果落库（黄点表示未知）</pre>
+
+<h3>8.8 小说规则替换（无感实现）</h3>
+<pre>需求：替换文本不得触发书架重新载入，阅读进度保持不变
+
+关键做法：
+├── 替换在内存缓冲区完成，直接刷新当前章节渲染数据
+├── 章节标题不参与替换 → 章节索引无需重建
+├── 进度按「章节 index + 字符偏移」记录；替换后按规则映射新旧偏移
+├── 异步写回原文件（先备份为 .bak，失败可回滚）
+├── 使用局部刷新（DiffUtil / Compose key）避免整页重绘
+└── 净化规则页提供「转为修改」按钮，二次确认后执行</pre>
+
+<h3>8.9 华为设备媒体适配</h3>
+<pre>问题：
+├── EMUI / HarmonyOS 后台限制严格
+├── 熄屏播放需要前台服务 + 通知权限
+└── 播控中心 / 播控卡片显示异常
+
+适配：
+├── 标准 MediaSession + MediaSessionService
+├── 注册 AudioFocusChangeListener 处理抢占
+├── 声明 foregroundServiceType="mediaPlayback"
+├── 通知栏提供播放 / 暂停 / 上下曲 / 进度
+├── 申请「后台弹窗」「忽略电池优化」引导
+└── 实测机型：Mate 40 Pro、P50</pre>
+
+<h3>8.10 广告拦截</h3>
+<pre>├── 规则来源：AdGuard 规则子集（语法覆盖度高、误杀率低）
+├── 规则预编译（域名哈希 + 选择器树），避免逐条正则匹配
+├── 元素隐藏通过注入 CSS，脚本拦截通过 WebView 请求拦截
+├── 规则页支持「预览屏蔽效果」，误杀可一键恢复
+└── 同一网站规则合并展示，减少重复条目</pre>
+
+<!-- ============ 9 ============ -->
+<h2 class="sec" id="s9"><span class="num">九</span>APK 体积预估</h2>
+
+<h3>9.1 主体 APK 构成</h3>
+<table>
+  <thead><tr><th>组件</th><th>预估大小</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>App 框架 + UI（Compose）</td><td>25-30 MB</td><td>—</td></tr>
+    <tr><td>FFmpeg 裁剪版（全架构）</td><td>110-140 MB</td><td>主要体积来源</td></tr>
+    <tr><td>├ arm64-v8a</td><td>约 35 MB</td><td>—</td></tr>
+    <tr><td>├ armeabi-v7a</td><td>约 25 MB</td><td>—</td></tr>
+    <tr><td>├ x86</td><td>约 25 MB</td><td>模拟器</td></tr>
+    <tr><td>└ x86_64</td><td>约 30 MB</td><td>模拟器</td></tr>
+    <tr><td>Media3 ExoPlayer</td><td>8-12 MB</td><td>—</td></tr>
+    <tr><td>网络库（OkHttp / Retrofit）</td><td>3-5 MB</td><td>—</td></tr>
+    <tr><td>图片加载（Coil）</td><td>3-5 MB</td><td>—</td></tr>
+    <tr><td>数据库（Room）</td><td>2-3 MB</td><td>—</td></tr>
+    <tr><td>压缩（Commons Compress）</td><td>2-4 MB</td><td>—</td></tr>
+    <tr><td>PDF 渲染</td><td>2-3 MB</td><td>—</td></tr>
+    <tr><td>二维码（ZXing）</td><td>1-2 MB</td><td>—</td></tr>
+    <tr><td>其他库（Jsoup / 加密等）</td><td>5-8 MB</td><td>—</td></tr>
+    <tr><td>资源文件（简中 + 英语）</td><td>10-15 MB</td><td>其余语言按需下载</td></tr>
+    <tr><td>so 库（非 FFmpeg）</td><td>3-5 MB</td><td>—</td></tr>
+    <tr><td><strong>合计</strong></td><td><strong>180-220 MB</strong></td><td>—</td></tr>
+  </tbody>
+</table>
+
+<h3>9.2 选装模块（用户按需下载）</h3>
+<table>
+  <thead><tr><th>模块</th><th>大小</th><th>触发方式</th></tr></thead>
+  <tbody>
+    <tr><td>本地翻译 · 自研轻量</td><td>约 50 MB</td><td>用户点击下载</td></tr>
+    <tr><td>本地翻译 · Argos Translate</td><td>约 100 MB</td><td>用户点击下载</td></tr>
+    <tr><td>本地翻译 · LibreTranslate</td><td>约 200 MB</td><td>用户点击下载</td></tr>
+    <tr><td>语言包 · 繁体中文</td><td>约 5 MB</td><td>选择语言时</td></tr>
+    <tr><td>语言包 · 日语</td><td>约 5 MB</td><td>选择语言时</td></tr>
+    <tr><td>语言包 · 韩语</td><td>约 5 MB</td><td>选择语言时</td></tr>
+    <tr><td>语言包 · 俄语</td><td>约 5 MB</td><td>选择语言时</td></tr>
+    <tr><td>语言包 · 法语</td><td>约 5 MB</td><td>选择语言时</td></tr>
+    <tr><td>yt-dlp（若集成）</td><td>约 20-30 MB</td><td>随主体或按需</td></tr>
+  </tbody>
+</table>
+
+<h3>9.3 体积优化手段</h3>
+<table>
+  <thead><tr><th>优化项</th><th>可节省</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>图片资源 WebP 化</td><td>5-8 MB</td><td>全部 PNG / JPG 转 WebP</td></tr>
+    <tr><td>删除多余语言包</td><td>3-5 MB</td><td>仅保留简中 + 英语</td></tr>
+    <tr><td>R8 / 混淆压缩</td><td>2-3 MB</td><td>—</td></tr>
+    <tr><td>资源压缩</td><td>3-5 MB</td><td>shrinkResources</td></tr>
+    <tr><td>移除 x86 / x86_64</td><td>约 55 MB</td><td>可选，会放弃模拟器支持</td></tr>
+  </tbody>
+</table>
+
+<blockquote>
+若后续需要压缩到更小体积，可考虑 <strong>动态下发 FFmpeg</strong>（首启或首次转码时下载），主体可降至约 80-100MB，但会牺牲开箱即用体验。
+</blockquote>
+
+<!-- ============ 10 ============ -->
+<h2 class="sec" id="s10"><span class="num">十</span>开发计划</h2>
+
+<h3>10.1 阶段划分</h3>
+<table>
+  <thead><tr><th style="width:90px">阶段</th><th>内容</th><th style="width:90px">周期</th></tr></thead>
+  <tbody>
+    <tr><td>Phase 1</td><td>基础框架（工程初始化 / 主题系统 / 导航 / 设置骨架 / 组件库）</td><td>2-3 周</td></tr>
+    <tr><td>Phase 2</td><td>浏览器核心（WebView / 多标签 / 嗅探 / 搜索栏 / 书签 / 主页 / 日志）</td><td>5-7 周</td></tr>
+    <tr><td>Phase 3</td><td>下载管理器（多线程 / 续传 / 后台 / 分类 / 弹窗）</td><td>3-4 周</td></tr>
+    <tr><td>Phase 4</td><td>播放器（Media3 / 小窗 / FFmpeg / 手势 / 华为适配）</td><td>3-4 周</td></tr>
+    <tr><td>Phase 5</td><td>文件管理器（浏览 / 查看器 / 压缩包 / 媒体适配）</td><td>3-4 周</td></tr>
+    <tr><td>Phase 6</td><td>书架与阅读器（书架 / 排版 / 翻页 / 皮肤 / 规则 / TTS）</td><td>3-4 周</td></tr>
+    <tr><td>Phase 7</td><td>高级功能（广告拦截 / 阅读模式 / 翻译 / 密码 / 防杀 / 定制 / AI / 小说打包 / RSS）</td><td>4-6 周</td></tr>
+    <tr><td>Phase 8</td><td>优化收尾（性能 / 内存 / 崩溃 / 品牌适配 / 测试 / 文档）</td><td>2-3 周</td></tr>
+    <tr><td colspan="2"><strong>合计</strong></td><td><strong>26-35 周</strong></td></tr>
+  </tbody>
+</table>
+
+<h3>10.2 里程碑</h3>
+<table>
+  <thead><tr><th style="width:80px">里程碑</th><th>目标</th><th style="width:100px">时间</th></tr></thead>
+  <tbody>
+    <tr><td>M1</td><td>可运行 Demo（主题 + 导航 + 设置）</td><td>第 3 周</td></tr>
+    <tr><td>M2</td><td>浏览器可用（浏览 + 嗅探 + 下载触发）</td><td>第 10 周</td></tr>
+    <tr><td>M3</td><td>下载管理器可用</td><td>第 13 周</td></tr>
+    <tr><td>M4</td><td>播放器可用（含 FFmpeg 与手势）</td><td>第 17 周</td></tr>
+    <tr><td>M5</td><td>文件管理器可用</td><td>第 21 周</td></tr>
+    <tr><td>M6</td><td>书架可用（阅读 + 皮肤 + 听书）</td><td>第 25 周</td></tr>
+    <tr><td>M7</td><td>全功能 Alpha</td><td>第 31 周</td></tr>
+    <tr><td>M8</td><td>正式版</td><td>第 35 周</td></tr>
+  </tbody>
+</table>
+
+<h3>10.3 阶段交付物</h3>
+<table>
+  <thead><tr><th style="width:110px">阶段</th><th>交付物</th></tr></thead>
+  <tbody>
+    <tr><td>Phase 1</td><td>可编译工程、主题切换 Demo、导航框架、设置页骨架</td></tr>
+    <tr><td>Phase 2</td><td>浏览器可用版本、嗅探面板、下载触发流程、书签管理</td></tr>
+    <tr><td>Phase 3</td><td>下载管理器、前台服务、下载弹窗、分类存储</td></tr>
+    <tr><td>Phase 4</td><td>播放器、小窗模式、FFmpeg 工具、手势控制</td></tr>
+    <tr><td>Phase 5</td><td>文件管理器、各类型查看器、压缩包预览</td></tr>
+    <tr><td>Phase 6</td><td>书架、阅读器、皮肤系统、TTS 听书、规则管理</td></tr>
+    <tr><td>Phase 7</td><td>全功能集成版本</td></tr>
+    <tr><td>Phase 8</td><td>优化版、测试报告、发布包</td></tr>
+  </tbody>
+</table>
+
+<!-- ============ 11 ============ -->
+<h2 class="sec" id="s11"><span class="num">十一</span>性能与质量指标</h2>
+
+<h3>11.1 性能指标</h3>
+<table>
+  <thead><tr><th>指标</th><th>要求</th><th>测量方式</th></tr></thead>
+  <tbody>
+    <tr><td>冷启动时间</td><td>≤ 3 秒</td><td>点击图标到首页可交互</td></tr>
+    <tr><td>内存占用（空闲）</td><td>≤ 150 MB</td><td>Android Profiler</td></tr>
+    <tr><td>内存占用（正常浏览）</td><td>≤ 350 MB</td><td>Android Profiler</td></tr>
+    <tr><td>列表滑动帧率</td><td>≥ 50 fps</td><td>GPU Rendering Profile</td></tr>
+    <tr><td>下载任务创建延迟</td><td>≤ 1 秒</td><td>点击到任务入库</td></tr>
+    <tr><td>视频首帧时间</td><td>≤ 2 秒</td><td>点击到首帧渲染</td></tr>
+    <tr><td>阅读器翻页响应</td><td>≤ 100 ms</td><td>手势结束到新页渲染</td></tr>
+    <tr><td>大目录加载（1000+ 文件）</td><td>≤ 2 秒</td><td>分页首屏</td></tr>
+  </tbody>
+</table>
+
+<h3>11.2 稳定性指标</h3>
+<table>
+  <thead><tr><th>指标</th><th>要求</th></tr></thead>
+  <tbody>
+    <tr><td>崩溃率</td><td>&lt; 0.5%</td></tr>
+    <tr><td>ANR 率</td><td>&lt; 0.1%</td></tr>
+    <tr><td>下载成功率（网络正常）</td><td>&gt; 95%</td></tr>
+    <tr><td>多标签崩溃恢复率</td><td>100%（记录标签栈）</td></tr>
+    <tr><td>断点续传成功率</td><td>&gt; 98%</td></tr>
+  </tbody>
+</table>
+
+<h3>11.3 兼容性测试矩阵</h3>
+<table>
+  <thead><tr><th>类别</th><th>测试机型（示例）</th></tr></thead>
+  <tbody>
+    <tr><td>华为 / 荣耀</td><td>Mate 40 Pro、P50、荣耀 Magic 系列</td></tr>
+    <tr><td>小米 / 红米</td><td>小米 13、Redmi Note 系列</td></tr>
+    <tr><td>OPPO / 一加</td><td>Find X 系列、一加 11</td></tr>
+    <tr><td>vivo / iQOO</td><td>X90、iQOO 系列</td></tr>
+    <tr><td>三星</td><td>Galaxy S 系列</td></tr>
+    <tr><td>原生 / 其他</td><td>Pixel 系列、魅族</td></tr>
+    <tr><td>折叠屏</td><td>华为 Mate X、三星 Fold</td></tr>
+    <tr><td>平板</td><td>各品牌 10 寸以上</td></tr>
+    <tr><td>模拟器</td><td>x86_64 架构验证</td></tr>
+  </tbody>
+</table>
+
+<h3>11.4 安全要求</h3>
+<table>
+  <thead><tr><th>要求</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>网络安全</td><td>HTTPS 优先；下载直链校验 MIME；禁止明文传输敏感信息</td></tr>
+    <tr><td>密码存储</td><td>AES-256-GCM 加密，密钥存于 Keystore，不落盘明文</td></tr>
+    <tr><td>文件存储</td><td>敏感目录用 Internal Storage；外部存储遵循分区存储</td></tr>
+    <tr><td>权限申请</td><td>运行时动态申请，说明用途，不强制索取</td></tr>
+    <tr><td>脚本安全</td><td>危险权限脚本需用户明确授权</td></tr>
+    <tr><td>剪贴板</td><td>仅在用户点击搜索栏时读取，不后台读取</td></tr>
+    <tr><td>位置伪造</td><td>仅用户开启时生效，用于隐私保护</td></tr>
+  </tbody>
+</table>
+
+<!-- ============ 12 ============ -->
+<h2 class="sec" id="s12"><span class="num">十二</span>风险与合规</h2>
+
+<h3>12.1 技术坑点</h3>
+<table>
+  <thead><tr><th style="width:150px">坑点</th><th>说明</th><th>方向</th></tr></thead>
+  <tbody>
+    <tr><td>内核选型</td><td>WebView 轻量但能力受限；X5 增加约 30MB；CEF 超 80MB</td><td>主推 WebView + 本地代理</td></tr>
+    <tr><td>多窗口 OOM</td><td>标签多导致内存暴涨</td><td>限标签 + 池化 + 冻结</td></tr>
+    <tr><td>HTTPS 嗅探</td><td>需安装 CA 证书，用户门槛高</td><td>证书可选，降级 JS 注入</td></tr>
+    <tr><td>B 站解析</td><td>接口变更与防盗链</td><td>独立模块便于维护</td></tr>
+    <tr><td>YouTube</td><td>解析依赖外部工具</td><td>yt-dlp 或第三方，需权衡体积</td></tr>
+    <tr><td>后台保活</td><td>各厂商省电策略差异大</td><td>前台服务 + 防杀引导</td></tr>
+    <tr><td>广告误杀</td><td>动态规则可能误伤正文</td><td>预览 + 一键恢复</td></tr>
+    <tr><td>规则替换无感</td><td>替换易触发重载</td><td>内存替换 + 偏移映射 + 局部刷新</td></tr>
+    <tr><td>华为播控</td><td>播控卡片兼容性</td><td>标准 MediaSession + 实机验证</td></tr>
+    <tr><td>FFmpeg 体积</td><td>全架构占 110-140MB</td><td>裁剪编解码器，必要时动态下发</td></tr>
+  </tbody>
+</table>
+
+<h3>12.2 合规红线（以「不被告」为底线）</h3>
+<table>
+  <thead><tr><th style="width:150px">风险点</th><th>规避建议</th></tr></thead>
+  <tbody>
+    <tr><td>视频下载</td><td>明确提示仅用于下载自有版权 / 已授权内容</td></tr>
+    <tr><td>广告拦截</td><td>定位为「用户自主使用的去广告功能」</td></tr>
+    <tr><td>网盘解析</td><td>仅提供技术手段，不内置接口，不存储解析结果</td></tr>
+    <tr><td>脚本运行</td><td>风险由用户自担，App 不对脚本行为负责</td></tr>
+    <tr><td>GitHub 辅助</td><td>须可关闭，明示非官方加速</td></tr>
+    <tr><td>YouTube 下载</td><td>提示可能违反服务条款，责任自负</td></tr>
+    <tr><td>小说抓取</td><td>提示仅用于个人备份，尊重正版</td></tr>
+  </tbody>
+</table>
+
+<h4>明确不做的功能</h4>
+<table>
+  <thead><tr><th>功能</th><th>原因</th></tr></thead>
+  <tbody>
+    <tr><td>植入广告 / 劫持搜索首页</td><td>可能被举报或起诉</td></tr>
+    <tr><td>静默下载推广 App</td><td>可能被举报</td></tr>
+    <tr><td>收集并上传用户隐私</td><td>违法风险</td></tr>
+    <tr><td>破解付费内容 / 绕过付费墙</td><td>侵权风险</td></tr>
+  </tbody>
+</table>
+
+<!-- ============ 13 ============ -->
+<h2 class="sec" id="s13"><span class="num">十三</span>免责声明</h2>
+
+<pre>免责声明
+
+1. 本软件仅供技术研究与学习使用。
+2. 使用本软件下载 / 解析的任何内容，版权责任由用户自行承担。
+3. 本软件不对任何因使用本软件导致的直接或间接损失负责。
+4. 请尊重版权，支持正版。
+5. 密码管理器数据由用户自行保管，遗忘密码无法恢复。
+6. 请勿使用本软件从事任何违法活动。
+7. 本软件中的 AI 功能会产生 API 费用，由用户自行承担。
+8. 本软件不提供任何破解、绕过付费墙的功能。</pre>
+
+<!-- ============ 14 ============ -->
+<h2 class="sec" id="s14"><span class="num">十四</span>功能统计</h2>
+
+<h3>14.1 模块统计</h3>
+<table>
+  <thead><tr><th>模块</th><th style="width:100px">功能数</th><th style="width:90px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>浏览器核心</td><td>35</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>搜索栏增强</td><td>12</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>下载管理器</td><td>15</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>防杀设置</td><td>14</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>播放器</td><td>20</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>书架 / 小说阅读器</td><td>26</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>TTS 模块</td><td>10</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>主题与皮肤</td><td>14</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>视频设置</td><td>10</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>阅读设置</td><td>10</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>隐私设置</td><td>11</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>密码管理器</td><td>10</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>翻译模块</td><td>22</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>搜索引擎管理</td><td>9</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>文件管理器</td><td>20</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>定制功能</td><td>15</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>AI 接口</td><td>5</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>小说打包下载</td><td>10</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>网盘解析</td><td>3</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>RSS</td><td>3</td><td><span class="tag l">低</span></td></tr>
+    <tr><td><strong>合计</strong></td><td><strong>264</strong></td><td>—</td></tr>
+  </tbody>
+</table>
+
+<h3>14.2 优先级分布</h3>
+<table>
+  <thead><tr><th>优先级</th><th style="width:110px">功能数</th><th style="width:100px">占比</th></tr></thead>
+  <tbody>
+    <tr><td><span class="tag h">高</span></td><td>约 150</td><td>57%</td></tr>
+    <tr><td><span class="tag m">中</span></td><td>约 85</td><td>32%</td></tr>
+    <tr><td><span class="tag l">低</span></td><td>约 29</td><td>11%</td></tr>
+  </tbody>
+</table>
+
+<!-- ============ 15 ============ -->
+<h2 class="sec" id="s15"><span class="num">十五</span>需技术评审确认项</h2>
+
+<table>
+  <thead><tr><th style="width:60px">编号</th><th>问题</th><th style="width:170px">影响模块</th><th style="width:80px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>B 站 playurl 接口可用性验证</td><td>视频嗅探</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>2</td><td>YouTube 是否集成 yt-dlp（体积 / 维护成本权衡）</td><td>视频嗅探</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>3</td><td>华为设备播控卡片兼容性实测</td><td>播放器 / 文件管理</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>4</td><td>WebView 多标签是否采用进程隔离</td><td>多窗口稳定性</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>5</td><td>本地翻译库（Argos / Libre / 自研）适配难度评估</td><td>翻译模块</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>6</td><td>密码管理器主密码强度与找回策略</td><td>密码管理器</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>7</td><td>AI 接口服务商与计费方式</td><td>AI 模块</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>8</td><td>品牌权限跳转适配覆盖范围</td><td>防杀设置</td><td><span class="tag m">中</span></td></tr>
+    <tr><td>9</td><td>FFmpeg 裁剪版功能完整性测试</td><td>播放器</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>10</td><td>小说打包反爬策略与目标站点范围</td><td>小说打包</td><td><span class="tag l">低</span></td></tr>
+    <tr><td>11</td><td>资源嗅探 HTTPS 拦截方案（CA 证书 / 无证书降级）</td><td>浏览器嗅探</td><td><span class="tag h">高</span></td></tr>
+    <tr><td>12</td><td>广告拦截规则来源与更新机制</td><td>广告拦截</td><td><span class="tag m">中</span></td></tr>
+  </tbody>
+</table>
+
+<!-- ============ 16 ============ -->
+<h2 class="sec" id="s16"><span class="num">十六</span>附录</h2>
+
+<h3>16.1 预置皮肤</h3>
+<table>
+  <thead><tr><th>皮肤 ID</th><th>名称</th><th>背景色</th><th>文字色</th><th>强调色</th><th>类型</th></tr></thead>
+  <tbody>
+    <tr><td>default_day</td><td>默认白天</td><td><code>#FFF8E1</code></td><td><code>#3E2723</code></td><td><code>#FF6F00</code></td><td>浅色</td></tr>
+    <tr><td>eye_care</td><td>护眼绿</td><td><code>#E8F5E9</code></td><td><code>#1B5E20</code></td><td><code>#4CAF50</code></td><td>浅色</td></tr>
+    <tr><td>night_eye</td><td>夜间护眼</td><td><code>#1A1A1A</code></td><td><code>#B0BEC5</code></td><td><code>#FFC107</code></td><td>深色</td></tr>
+    <tr><td>dark_night</td><td>深夜模式</td><td><code>#000000</code></td><td><code>#9E9E9E</code></td><td><code>#757575</code></td><td>深色</td></tr>
+    <tr><td>parchment</td><td>羊皮纸</td><td><code>#F5F0E1</code></td><td><code>#4E342E</code></td><td><code>#795548</code></td><td>浅色</td></tr>
+    <tr><td>novel_mode</td><td>小说模式</td><td><code>#F5E6D3</code></td><td><code>#2D2D2D</code></td><td><code>#8D6E63</code></td><td>浅色</td></tr>
+    <tr><td>pure_white</td><td>纯白</td><td><code>#FFFFFF</code></td><td><code>#212121</code></td><td><code>#1976D2</code></td><td>浅色</td></tr>
+    <tr><td>pure_black</td><td>纯黑</td><td><code>#000000</code></td><td><code>#E0E0E0</code></td><td><code>#2196F3</code></td><td>深色</td></tr>
+  </tbody>
+</table>
+
+<h3>16.2 阅读器排版参数范围</h3>
+<table>
+  <thead><tr><th>参数</th><th>最小值</th><th>默认值</th><th>最大值</th><th>单位</th></tr></thead>
+  <tbody>
+    <tr><td>文字大小</td><td>12</td><td>18</td><td>32</td><td>sp</td></tr>
+    <tr><td>行间距倍数</td><td>1.0</td><td>1.5</td><td>2.5</td><td>倍</td></tr>
+    <tr><td>段落间距倍数</td><td>0.5</td><td>1.0</td><td>2.0</td><td>倍</td></tr>
+    <tr><td>首行缩进</td><td>关</td><td>开</td><td>—</td><td>开关</td></tr>
+    <tr><td>缩进宽度</td><td>—</td><td>2 字符</td><td>—</td><td>固定</td></tr>
+  </tbody>
+</table>
+
+<h3>16.3 多语言支持</h3>
+<table>
+  <thead><tr><th>语言</th><th>代码</th><th>初期内置</th><th>后期可下载</th></tr></thead>
+  <tbody>
+    <tr><td>简体中文</td><td>zh-rCN</td><td>是</td><td>—</td></tr>
+    <tr><td>繁体中文</td><td>zh-rTW</td><td>否</td><td>是</td></tr>
+    <tr><td>英语</td><td>en</td><td>是</td><td>—</td></tr>
+    <tr><td>日语</td><td>ja</td><td>否</td><td>是</td></tr>
+    <tr><td>韩语</td><td>ko</td><td>否</td><td>是</td></tr>
+    <tr><td>俄语</td><td>ru</td><td>否</td><td>是</td></tr>
+    <tr><td>法语</td><td>fr</td><td>否</td><td>是</td></tr>
+  </tbody>
+</table>
+
+<h3>16.4 下载自动分类目录</h3>
+<table>
+  <thead><tr><th>文件类型</th><th>目标目录</th></tr></thead>
+  <tbody>
+    <tr><td>图片</td><td><code>/Download/Pictures</code></td></tr>
+    <tr><td>视频</td><td><code>/Download/Videos</code></td></tr>
+    <tr><td>音频</td><td><code>/Download/Music</code></td></tr>
+    <tr><td>文档</td><td><code>/Download/Documents</code></td></tr>
+    <tr><td>压缩包</td><td><code>/Download/Archives</code></td></tr>
+    <tr><td>未知类型</td><td><code>/Download/Others</code></td></tr>
+  </tbody>
+</table>
+
+<h3>16.5 支持的书籍格式</h3>
+<table>
+  <thead><tr><th>格式</th><th>解析方式</th><th>备注</th></tr></thead>
+  <tbody>
+    <tr><td>txt</td><td>自研解析（编码自动识别）</td><td>支持大文件分章</td></tr>
+    <tr><td>epub</td><td>Zip + XML 解析</td><td>保留目录与元数据</td></tr>
+    <tr><td>mobi / azw3</td><td>自研或第三方解析库</td><td>需处理压缩与索引</td></tr>
+    <tr><td>umd</td><td>自研二进制解析</td><td>早期手机电子书格式</td></tr>
+    <tr><td>jar</td><td>按文本 / 章节结构解析</td><td>常见于旧式 Java 电子书</td></tr>
+    <tr><td>pdf</td><td>PdfRenderer 渲染 / 文本抽取</td><td>扫描版需 OCR（不做）</td></tr>
+  </tbody>
+</table>
+
+<h3>16.6 文件查看器支持</h3>
+<table>
+  <thead><tr><th>类型</th><th>支持格式</th></tr></thead>
+  <tbody>
+    <tr><td>图片</td><td>jpg / png / webp / gif / bmp / heic</td></tr>
+    <tr><td>视频</td><td>mp4 / mkv / webm / avi / flv / ts / m3u8</td></tr>
+    <tr><td>音频</td><td>mp3 / aac / flac / wav / ogg / opus / m4a</td></tr>
+    <tr><td>文本</td><td>txt / md / json / xml / html / log / umd / jar</td></tr>
+    <tr><td>文档</td><td>pdf</td></tr>
+    <tr><td>表格</td><td>xls / xlsx / csv</td></tr>
+    <tr><td>压缩包</td><td>zip / rar / 7z</td></tr>
+  </tbody>
+</table>
+
+<footer>
+  <p><strong>Calm · 完整产品设计方案 · v5.4</strong></p>
+  <p>App 名称：Calm　|　预估 APK：180-220 MB（全架构 + FFmpeg 裁剪版）　|　开发周期：6-8 个月　|　功能总数：264 项</p>
+  <p>图标规范：所有按钮图标使用 #000000（纯黑色）线性图标，不使用 emoji　|　文档状态：完整方案</p>
+</footer>
+
+</main>
+</div>
+
+<script>
+(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll('#toc a'));
+  var targets = links.map(function (a) {
+    return document.querySelector(a.getAttribute('href'));
+  }).filter(Boolean);
+
+  function onScroll() {
+    var pos = window.scrollY + 120;
+    var active = 0;
+    for (var i = 0; i < targets.length; i++) {
+      if (targets[i].offsetTop <= pos) active = i;
+    }
+    links.forEach(function (a, i) {
+      a.classList.toggle('active', i === active);
+    });
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+})();
+</script>
+</body>
+</html>

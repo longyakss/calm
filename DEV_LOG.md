@@ -1,0 +1,556 @@
+# Calm 开发日志（DEV_LOG.md）
+
+> 记录约定：每完成一个大功能、或修复一个大 bug，就在**顶部**追加一条（新→旧）。
+> 每条包含：日期 / 做了什么 / 改了哪些文件 / 遇到什么问题与怎么解决。
+>
+> **归档规则**：超过 **30 条**时，把当季之外的条目移到 `docs/dev-log-archive/<年>-Q<季>.md`，
+> 本文件只保留最近一个季度。当前 12 条，暂不归档。
+>
+> **写什么**：为什么这样改（决策依据）、踩到的坑与解法、影响到的其他模块。
+> **不写**：逐行 diff（git 里有）、纯状态同步。
+
+## 2026-11-30｜剩余计划项 #4 云同步、#8 投屏 + EPUB 原版排版修复
+
+**做了什么**
+- **#4 阅读进度云同步**（8733e0a）：`CloudSync` 把书架(含进度)+书签/划线(路径 sha1 映射)+三场景阅读排版打包为单 JSON，PUT 到 WebDAV（MKCOL 建目录）；拉取为降级合并（进度大者胜、书签去重追加）。UI：书架 ⋮ → 「进度云同步(WebDAV)」。20s 超时，失败可读红字
+- **#8 DLNA 投屏**（88da54e）：`DlnaCaster` SSDP M-SEARCH 发现 MediaRenderer + description 解析 + AVTransport SOAP（SetAVTransportURI→Play/Stop），持 WiFi 多播锁；播放器控制条投屏按钮 → 设备选择面板
+- **EPUB 原版排版修复**（3f42fdb）——用户报告「单章全文看不到、插图看不到」
+
+**EPUB 问题排查（真实书实测，墨菲定律/反惰性/测试样本）**
+- 先用 Python 逐本体检 spine：章节文件其实完整（1500+ 字），CSS/图片都在 → 不是解析问题
+- 加 logcat 定位：页面 `pageFinished` 正常但**点「下一章」后无任何新 load**——根因是 `spine` 用 Compose 状态持有，`update{}` 读状态导致 AndroidView 反复重组、loadUrl 被吞；改为 `AtomicReference` + `LaunchedEffect(chapter)` 统一驱动
+- 插图：SVG `<image>`（封面）本来就正常；普通 `<img>` 在正文里也正常。新增 `EPUB_IMAGE_FALLBACK_JS` 兜底——损坏/缺失的图片替换成「[插图加载失败]: 文件名」虚线占位
+- 壳页兜底：章文件正文 <400 字（封面/版权页）时拼接后续章节，相对资源路径改写成 file:// 绝对路径
+
+**实测**：墨菲定律第 5 章 1499 字 + 原版 CSS 完整；反惰性第 9 章正文 2557 字 + 散点图与图注完整；测试样本缺失图显示占位 ✅
+
+**未端到端**：DLNA 投屏（MuMu 视频解码器不可用，需真机+局域网电视）；WebDAV 云同步（需真实账号）
+
+**踩坑**：又是「bash 双引号套 Python 套 Kotlin」三连坑，JS 里的 `\s` 被吞成非法转义——本轮第 4 次了，已固化规矩：涉及正则/JS 字符串的补丁一律 Write 脚本文件。
+
+## 2026-11-30｜功能清单 #2/#5/#6/#7/#8/#9/#10 七项实施
+
+**做了什么**（逐项独立 commit）
+- **#7 同步桥异步化收尾**（8d3c378）：fetchBinary/fetchHtml 同步版 @Deprecated + 进程级一次性 Log.w；Async 版为标准。调查确认异步版早已就绪、无 Kotlin 内部调用同步版残留
+- **#6 脚本菜单 API**（a96cdb9）：`BrowserTab.scriptMenuCommands` + `CalmBridge.registerMenuCommand`；注入前自动挂 GM_MENU_SHIM_JS，脚本用 `GM_registerMenuCommand(label, fn)` 即可；⋮ 菜单动态渲染「脚本·xxx」条目，点击触发回调；页面重注入时清空旧命令
+- **#9 保存离线 + #5 整页截图**（eed51c0）：⋮ 菜单两项。MHTML 用 `WebView.saveWebArchive`（全资源归档）；截图临时切软件渲染整页画 PNG（20000px 上限，完事恢复硬件加速）。均存 Download/离线保存 + MediaScanner + LogStore
+- **#10 密码填充增强**（eafe316）：`injectPasswordProbe` 页面加载探测可见密码框 + focusin 监听 SPA 表单 → `matchEntries` 模糊域名命中才走既有授权链路（生物识别/主密码）→ 注入;`autofillPrompting` 同页防重、新页面重置
+- **#8 视频倍速/投屏**（无代码）：调查确认**播放器倍速早已实现**（主播放器倍速面板+长按2x 临时加速，小窗有倍速菜单），无需改动；**DLNA/Cast 投屏未实施**，工作量大待立项
+- **#2 rar/7z**（fade436）：新依赖 junrar 7.5.5(RAR4)+commons-compress 1.26.2(7z)；`ArchiveHelper` 按扩展名分流统一 listEntries/extractEntry/readTextEntry/extractAll；RAR5/加密包解析失败可见空态；解包防路径穿越；漫画模式/下载预览白名单加 rar/7z
+
+**MuMu 验证**：⋮ 菜单两项新入口渲染 ✅；整页截图 e2e（生成 1920×478 PNG,内容完整非黑屏）✅；保存离线 e2e（百度首页 .mht 落盘）✅。脚本菜单需装测试油猴脚本验证（shim 逻辑简单,已过编译）；rar/7z 需样本包验证（junrar/compress 为成熟库）。
+
+**踩坑**：bash 双引号嵌 Python 的转义吞噬第三次踩（Regex 字符串被拆烂）——已形成肌肉记忆：正则类补丁一律 Write 工具写脚本文件执行。
+
+## 2026-11-30｜功能清单 #11/#12/#13/#14/#16 五项实施
+
+**做了什么**（§8.2 剩余可实施项一次跑完，逐项独立 commit）
+- **#16 下载限速**（003b855）：`DownloadSpeedLimit` 全局令牌桶 + `DownloadSettings` DataStore；三个读循环（分段/单流/多镜像直传）按实际读字节调用 `onBytes`，超速同步休眠；下载中心顶栏限速按钮（不限/128KB/s~4MB/s），Worker 启动时恢复。单任务限速未做（全局限速已覆盖主要诉求）
+- **#13 目录跳转**（5926a20）：`parseEpubToc` 解析 NCX 2.0 + EPUB3 nav 得到真实目录标题（替代「章节N」/\<title\>）；目录弹层打开时 scrollToItem 定位当前章。docx/pptx 是 WebView 整文档渲染无章节结构，不适用
+- **#12 进度/书签/划线**（a1d22d8）：`ReaderMarks` 每书 DataStore（路径 sha1 为 key）；UnifiedTextReaderView 支持外部 listState / markedParagraphs 划线高亮 / 长按浮条「书签」；NovelReaderScreen 底栏上方段内进度 Slider（拖动跳段、滚动跟随）、底栏书签按钮、顶栏书签列表弹窗（跳章节+段落/删除）
+- **#14 统一书架**（56ad4b0）：三 Tab 小说/漫画/文档；新增 TYPE_DOC，PDF 归文档类（页码进度统一 lastPosition）；「添加本地文档(PDF)」菜单
+- **#11 EPUB 原版排版**（d4632f6）：`extractEpubForWebView` 整包解包到私有目录（防路径穿越/超大条目）；`EpubReaderScreen` WebView 渲染 spine 章节，CSS/内嵌字体/图片相对路径直接加载；禁 JS + 拦截 http(s) 防外网；顶栏「原版/纯文本」双模式切换，进入时定位当前章
+
+**MuMu 验证**：限速弹窗（当前值/单选/持久化）✅、书架三 Tab ✅、阅读器进度条+书签按钮+书签列表弹窗（添加/显示/删除）✅。EPUB 原版排版与目录标题需真书验证（无样本 epub，逻辑已过编译+单测+与 docx 同构）。
+
+**踩坑**
+- bash 双引号里嵌 Python 再嵌 Kotlin 转义，三层吞反斜杠：`\b` 被 bash 吃成 0x08 退格符写进了文件、`\s` 变单反斜杠触发 Kotlin 编译错——而 `parseEpubToc(` 第一次出现在 parseEpub 调用处导致修复脚本误伤 KF8/attr 区域。教训：**多层字符串修补一律走脚本文件（Write 工具），不要 python -c 内嵌**；修完先 git diff 确认改动范围再编译
+- commit 后才发现编译失败的补救：`git commit --amend` 把修复并进原 commit，保持每项一个干净 commit
+
+## 2026-12-01｜Code Review 第3批：修两个必现 OOM
+
+**背景**：commit `cf600f0`，修的是**真实用户可触发的崩溃**，不是理论隐患。
+
+**① 整页截图（86MB 位图 → 分段 + PixelCopy）**
+
+原实现 `Bitmap.createBitmap(width, contentHeight)`，在 1080×20000 长页上是 **86MB 单张位图**，加 WebView 自身占用必 OOM；`draw()` 和 PNG 编码还都在主线程。
+
+**这里踩了一个有价值的坑**：我先按「软件图层 + 逐屏 `scrollTo` + `draw(canvas)`」改，编译通过、文件也生成了 5 段——但把图拉下来一看，**5 张 md5 完全相同、mean=255（纯白）**。原因是 **WebView 在 `LAYER_TYPE_SOFTWARE` 下 `draw()` 拿不到内容**。
+
+最终方案：**`PixelCopy`** 从 Window 的 Surface 拷贝真实像素。串行推进每屏：
+
+```
+scrollTo → 等重排 200ms → PixelCopy(request(window, srcRect, bmp, cb, handler))
+  → 回调里交后台单线程编码 PNG → recycle → 下一屏
+```
+
+内存里同时只有 1 张视口高位图（约 10MB）。
+
+**实测验证**：百度搜索结果页 5 段 → 5 张 md5 **全不同**、mean 241~249，肉眼看第 2 段是真实正文（含正文与广告位）。改前同样的页面截出 5 张完全相同的白图。
+
+**② PDF 查看器（全量 8MB/页 → 按需 + 磁盘缓存）**
+
+原实现一次性把**所有页**渲染成 Bitmap 存进列表（A4 2x ≈ 8MB/页，几十页即 OOM），且没有任何 `recycle()`。
+
+改为：只记录页数 → 每页按需渲染到磁盘缓存 JPEG（**直接复用项目里已存在的正确实现** `ComicReaderScreen.renderPdfPageToCache` 的思路，渲染后立即 recycle）→ UI 用 `AsyncImage` 加载，内存里只有当前页解码后的位图，由 Coil 自己回收。渲染中显示进度，失败给可见提示。
+
+**遗留**：`PdfViewerOverlay` 只用于「外部用 Calm 打开 PDF」，本次**未做端到端验证**（环境无测试 PDF），已过编译 + 类型检查，双设备回归无崩溃。
+
+**③ 顺带修 `ui-regress.sh` 一个误报**：第 4 步找长按目标文件时只 dump 可见区、不滚动，文件在列表下方时误报「没找到文件」。改为先看可见区，找不到再按扩展名逐个 `scroll_to`。
+
+**验证**：编译 + 单元测试通过；整页截图实测内容正确；MuMu 16416 与 AVD emulator-5558 双设备 16/16 全绿。
+
+**下一批（第 4 批，中高风险，结构性）**：`readInto` 合并下载读循环、`JsonListStore<T>` 合并 12 处 DataStore 样板、`DownloadManager` 11 处主线程 `runBlocking`。
+
+## 2026-12-01｜Code Review 第2批：Compose 重组收窄
+
+**背景**：第 1 批（`a40ccfc`）之后做性能项，commit `e74e4ac`，纯性能优化不改业务逻辑。
+
+**做了什么**
+- **`DownloadCenterScreen` 去掉顶层 `speedTick` 计数器**。原实现每秒 `speedTick++`，而它在顶层 composable 被读取，导致整页（`groupByType`、两次 `filter`、`shelfPaths.map`、`liveTasks.map`）每秒全量重算。改为 `SnapshotStateMap`「id → 网速」，由行内读取——**只有正在下载的行会重组**
+- **`liveTasks` 改 `derivedStateOf`**：原来每次重组都为每个任务 `t.copy(...)` 产生新对象，`LazyColumn` 的 `itemContent` 因引用变化而全量重组；现在只有合并结果真变化才产生新 List
+- `shelfSet`/`shelfCandidates` 用 `remember` 缓存；`EBOOK_EXTS` 提为文件级常量
+- **`ResourceSnifferSheet` 去 O(n²)**：链接 Tab 的嵌套 `none{}` 判重（O(scanned × (captured + candidates))）改为先建 URL `HashSet` 再单次过滤，降为 O(n+m)
+- **`ThemeManager` 的 ColorScheme 加 `remember(dark, themeColor)`**：否则护眼蒙层 alpha 滑动等任何重组都会 `new` 一份 ColorScheme，让整棵 `MaterialTheme` 内容判定变化
+
+**一个重要的「不可做」判断**：初次想把 `resources` 列表整体 `remember` 缓存，但 `BrowserTab.sniffed`/`downloadCandidates` 是 `mutableStateListOf`（**快照状态列表，读取 size/迭代即自动订阅变更**）。用 `remember(...)` 缓存会**阻断状态订阅、导致嗅探列表不再刷新**。因此只做算法优化，不动缓存结构。这类「看起来能优化但会破坏 Compose 响应式」的点，重构时必须先确认数据源是不是快照状态。
+
+**验证**：编译 + 单元测试通过；MuMu 16416 与 AVD emulator-5558 双设备 16/16 全绿。
+
+**下一批（第 3 批，中风险，必现崩溃）**：整页截图 `Bitmap(width, 20000)` = 86MB OOM/主线程 ANR；`PdfViewerOverlay` 全量渲染且不 recycle（8MB/页）。
+
+## 2026-12-01｜Code Review 第1批：删死代码 + 合并格式化 + 线程安全
+
+**背景**：对 85 个 Kotlin 文件做了系统性审查（DRY / YAGNI / 内存与性能三个维度），按风险递增分四批修复。本次是第 1 批（风险最低），commit `a40ccfc`，净 **-153 行**。
+
+**做了什么**
+- **删死代码**：`core/SafeIO.kt` 整文件（82 行零引用，是最讽刺的一项——文档里写着「防御性设计强制要求」，但全项目零调用；其职责已由 `CalmDownloadWorker` 镜像轮换 / `ScriptMarket` 三级镜像 / `RssReaderScreen` 实例容错各自更好地实现）；`ArchiveHelper.novelExtensions`（与 `BookParser` 重复且更旧）、`countImagesInDir`；`CrashReporter.allReports/clearAll`；`EpubReaderScreen` 未用的 `rememberCoroutineScope`
+- **合并格式化**：新增 `core/Formatters.kt`，4 份 `formatBytes/formatSize` + 2 份时长格式化合为 2 个函数（19 处调用）。**修复了真实漂移**：两处只到 GB、两处到 TB，>1024GB 会显示 "1024.0 GB"；`zero`/`padHour` 参数保留各处 UI 文案差异（`""` / `"—"` / `"0 B"`）
+- **线程安全（P0）**：新增 `ThreadSafeDate`（ThreadLocal 包 SimpleDateFormat）。`BrowserTabManager.now()` 被主线程 `onConsoleMessage` 与 WebView JS 桥线程并发调用，共享实例可能抛 `ArrayIndexOutOfBoundsException` 崩溃
+- **安全**：`WebView.setWebContentsDebuggingEnabled` 加 `BuildConfig.DEBUG` 门控（2 处）——release 包此前可被 `chrome://inspect` 读取网页 Cookie/密码
+- **清恒假分支**：`KeepAliveStatusSheet` 的 `SDK < M`（minSdk 26）；`RssHubRoutes` 的 `Uri.parse` 无效 runCatching + Elvis 死代码；`EpubReaderScreen` 的 `if (i < 0)`
+
+**验证**：编译 + 单元测试通过；**MuMu 16416 与 AVD emulator-5558 双设备回归 16/16 全绿**。
+
+**遗留待做（第 2–4 批）**
+- 第 2 批（低风险，性能）：`DownloadManagerScreen` 每秒全页重组（`speedTick` 顶层读取 + `liveTasks` 每秒 copy）、`ResourceSnifferSheet` O(n²) 过滤、`ThemeManager` 每次重组新建 ColorScheme
+- 第 3 批（中风险，必现崩溃）：整页截图 `Bitmap(width, 20000)` = 86MB OOM；`PdfViewerOverlay` 全量渲染且不 recycle（8MB/页）——正确做法已存在于 `ComicReaderScreen.renderPdfPageToCache`
+- 第 4 批（中高风险，结构性）：`readInto` 合并下载读循环、`JsonListStore<T>` 合并 12 处 DataStore 样板、`DownloadManager` 11 处主线程 `runBlocking`
+
+## 2026-12-01｜深度探测音频直链 + 嗅探全选批量下载（MuMu 实测驱动）
+
+**做了什么**（用户以 wiki.biligame.com 申鹤语音页为测试目标，发现深度探测对该类页面捕获 0 条音频）
+- **根因**：bwiki(bikit) 播放器把 mp3 放在 `<audio src preload="none">` / `.bikit-audio[data-src]` div 里，旧深度探测只对 `<video>/<audio>` 派发**合成 play 事件**（页面上根本没有 audio 元素时无效），且刻意不点播放按钮——而嗅探记录靠 `shouldInterceptRequest` 拦真实网络请求，所以必须让页面真实发起请求。
+- **修复**：`DEEP_CLICK_JS` 加音频探测段——先静音化 `HTMLMediaElement.prototype.play`（volume=0/muted，防误响），对每个 `<audio>` 调 `load()`（preload=none 也发元数据请求），无 audio 子元素的 `[data-src]` 播放器 div 派发 `click`；`setInterval` 3 条/400ms 限速，防弱网挤爆连接池。Kotlin 侧解析返回值 `{dl,audio}`，按 `20s + 140ms/条` 动态延长探测窗口（上限 330s），旧版固定 12s 远不够。
+- **嗅探面板全选**：音/视频/文档 Tab 增加「全选」操作条——选择模式下条目带勾选框、可整卡点选，「下载所选(N)」批量入队（每条 URL 独立取 Cookie，文件名走 defaultName 规则）。
+
+**改动文件**：`browser/DownloadLinkScanner.kt`、`browser/ResourceSnifferSheet.kt`
+
+**实测结果（MuMu 16416）**
+- 深度探测：音频嗅探 0 → **194 条**（页面 188 条语音全覆盖，多语言分轨计入），弱网下约 3 分钟跑完
+- 全选：选择模式/取消全选/下载所选(194) 计数正确；单条「离线下载」弹文件名确认 → 下载中心「已完成」显示 mp3、622.9 KB（与嗅探 HEAD 大小一致）✅
+
+**踩坑**
+- 宿主浏览器先验证假设省了大弯路：`.bikit-audio` 在播放器初始化后**类名变成** `.bikited-audio`（首次程序化 click 找不到元素就是它），且 `performance.getEntriesByType('resource')` **不含**媒体请求——验证媒体加载要看 `audio.networkState`
+- 懒加载页面语音区按滚动增量渲染，DOM 里 audio 数量会随滚动增长；探测跑完一轮后继续滚动再探测，嗅探按 URL 去重自动累加
+
+## 2026-11-29｜图标子集化 -8MB + 五条功能闭环
+
+**做了什么**
+- **图标子集化**：移除 `material-icons-extended`（7000+ 图标），换 `material-icons-core` + 本地 `ui/icons/CalmIcons.kt`（58 个缺失图标，path 数据从 google/material-design-icons 官方仓库 Apache-2.0 抓取，脚本自动生成）。20 个文件 105 处 `Icons.Default/Filled/AutoMirrored.Filled.X` → `CalmIcons.X`。**release APK 85MB → 76.9MB**。以后缺图标：把名字加进生成脚本重跑即可（camel→snake_case + Replay10/Forward10 特例）。
+- **五条功能闭环**（详见 ARCHITECTURE §8.4 表格）：
+  1. 下载→书架：已完成电子书未入架时下载中心顶部横幅一键加入
+  2. 阅读→划词：段落长按浮出翻译/AI解释/复制条，翻译失败回落 AI 翻译
+  3. RSS→AI 总结：详情顶栏按钮复用 AiSummaryDialog
+  4. 脚本产出→下载中心：saveFile 成功后写 LogStore + 已完成 DownloadEntity（url=`calm-script://saveFile`）
+  5. 历史→稍后读：条目书签按钮存入「稍后读」分组
+
+**改动文件**：`app/build.gradle.kts`、`gradle/libs.versions.toml`、`ui/icons/CalmIcons.kt`(新)、20 个 UI 文件、`downloader/DownloadManagerScreen.kt`、`reader/UnifiedTextReaderView.kt`、`plugins/RssReaderScreen.kt`、`browser/CalmWebViewContainer.kt`、`browser/BookmarkHistoryScreens.kt`
+
+**踩坑**
+- material-icons-core 只有 ~49 个基础图标，比预想少得多——编译器逐个报缺是最佳清单来源
+- GitHub raw 批量抓取会限流，并发抓取时每次缺的图标都不同；重试 3 次 + 降并发才稳定
+- CRLF/LF 混合仓库里用 Python 做"锚点替换"时 `replace(...,'\n')` 不带 `\r` 会**静默失败**（连 assert 都帮不上，因为 replace 本身不 assert）——多次 import 补丁因此丢掉，第二次才补上。教训：锚点替换后必须 grep 验证目标存在
+
+**遗留**：RSS「AI总结」与阅读器划词条未做端到端点击验证（需订阅源/AI 配置）；下载→书架横幅需真实下载后触发，逻辑同源已过编译与空态检查。
+
+**装机回归（MuMu 16416）**
+- 图标子集化首装发现部分图标渲染成**实心方块**：material SVG 常带 `d="M0 0h24v24H0z" fill="none"` 画布占位路径，生成器强制填黑所致。修正为跳过 `fill="none"` 路径后全部正常（commit e535c7d）。
+- 已验证：主页/底栏图标渲染 ✅、下载中心四 tab ✅、书架空态 ✅、历史→稍后读（Toast + 书签「稍后读」分组出现）✅。
+
+## 2026-11-29｜清理 ARCHITECTURE §7 已知问题（#2/#3/#4/#7）
+
+**做了什么**
+- `NetworkClient.rewriteUrl`：原来 `startsWith` 判 github.com + 一行重复的 githubusercontent.com（还漏 raw/gist 子域）。改成按 host 精确匹配 `github.com` + 全部 `*.githubusercontent.com` 子域，无效 URL 不改写。
+- `DownloadDatabase`：移除 `fallbackToDestructiveMigration`——它会让缺迁移时静默清空下载任务表，覆盖掉已有 Migration 的保护意义。后续加列必须配 Migration，缺了就崩（大声暴露）。
+- 删除 `BookParser.parseDocx` 全链路死代码（parseDocx/extractDocxBlocks/assembleDocxChapters/DOCX_* 常量/DocxBlock），及 `UnifiedTextReaderView` 的 `{{tbl:}}` 渲染分支与 `ReaderTable`——docx 已全部路由到 OfficeDocumentReader（docx-preview），纯文本表格方案无生产者。
+- `RssReaderScreen` 注释 `ReaderScene.RSS_READER` → `RSS`。
+- ARCHITECTURE.md §7 已知问题清到只剩 rar/7z（= 功能清单 #2）；#6/#8 已被 pptx-renderer 与 ScriptMarket 覆盖，一并移除。
+
+**改动文件**：`NetworkClient.kt`、`downloader/DownloadDatabase.kt`、`plugins/RssReaderScreen.kt`、`reader/UnifiedTextReaderView.kt`、`reader/novel/BookParser.kt`（-286 行）
+
+**踩坑**
+- 用 Python 脚本批量删代码时两次误删括号（找函数收尾 `}` 用了 `strip()` 会命中函数体内的缩进 `}`；CRLF 文件按裸 `'}'` 比较永远失配），编译错误后从 git 恢复重做。教训：**批量删代码先 git 干净、脚本定位收尾括号必须精确匹配列 0 + rstrip('\r')，删完立刻编译**。
+
+## 2026-11-29｜小窗播放器 UI 改为参考图样式
+
+**做了什么**
+- 用户提供参考图，要求小窗 UI 照此改造，**标题部分维持现方案**。
+- 完全自定义控制条，关闭 PlayerView 内置控制（`useController = false`）。
+- 顶部渐变工具栏：投屏（置灰占位）· 解码模式 · 倍速菜单（0.5~2.0×）。
+- 底部渐变控制条：播放/暂停 · 当前时间 · 可拖动进度条 · 总时长 · 全屏。
+- 控制条 3 秒无操作自动隐藏；进度每 500ms 轮询。
+- 标题底栏（文件名 + 全屏 + 关闭）保持原样，拖动窗口仍走底栏。
+- 手势全部保留：单击切控制条 / 双击左右快退快进 / 左右半屏上下滑亮度音量。
+
+**改动文件**
+- `media/FloatingVideoWindow.kt`
+
+**遇到的问题**
+1. 控制状态（positionMs/durationMs 等）原先声明在 `player = remember{}` 之后，
+   而 listener 内部引用它们 → 编译报 unresolved。把状态声明整体移到 player 之前。
+2. 控制条里的 `AnimatedVisibility` 被 `ColumnScope` 重载劫持 → 改用全限定名显式调用。
+3. heredoc 写含三引号的 Kotlin 会冲突 → 改为先写临时文件再插入。
+
+**验证**
+本机起了 dufs（`dufs.exe -b 0.0.0.0 -p 5000`）提供测试视频，模拟器经 `10.0.2.2:5000` 访问：
+播放正常，控制条布局与参考图一致（截图确认：投屏/系统解码/1.0× + 00:30/进度条/全屏）。
+
+---
+
+## 2026-11-29｜播放器 H265 方案 C：故障诊断 + 失败可见 + 降画质重试
+
+**做了什么**
+- 调研了 4 个 H265 软解方案（写入 ARCHITECTURE §8.3.1），结论：先做零体积的「探测+提示」，软解按日志统计决定。
+- 新增 `PlaybackDiagnostics`：设备编码能力探测、片源编码识别（Format/文件/URL）、ExoPlayer 错误分类、用户可读文案、结构化日志。
+- 全屏播放器：**首次有了错误处理**（此前完全空白，黑屏无提示），错误弹窗含「重试 / 切换低画质 / 外部播放器」。
+- 小窗播放器：错误以浮层显示，同样带重试与外部播放出口。
+- 自动降画质重试：多码率源首次失败自动切最低码率重试一次。
+- 打开前预警：拿到真实编码后若设备不支持，顶部横幅提示（非阻断）。
+
+**改动文件**
+- 新增 `media/PlaybackDiagnostics.kt`（约 330 行：探测/分类/文案/日志/预警）
+- 修改 `media/CalmVideoPlayerScreen.kt`（onPlayerError、失败弹窗、预警条、降画质重试）
+- 修改 `media/FloatingVideoWindow.kt`（小窗错误浮层）
+
+**结构化日志格式**（为后续统计软解需求准备的）
+```
+kind=SOURCE_ERROR codec=unknown support=true code=ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+sdk=32 dev=Xiaomi_24031PN0DC hevc=true/false url=... note=ui=floating
+```
+以后想判断「H265 播不了占多少」，统计 `codec=HEVC` 且 `support=false` 即可。
+
+**验证**
+- 无效地址触发 → 小窗显示「视频加载失败 / 可能是网络问题…」+ 重试/外部播放按钮（截图确认）
+- logcat + 操作日志页均出现结构化记录
+- MuMu（API 32）设备能力：HEVC 硬解 ✓、HEVC Main10 ✗（`hevc=true/false` 已如实记录）
+
+**遇到的问题**
+- 全屏播放器此前**没有任何玩家错误监听**，用户遇到不支持的编码只能看到黑屏。这轮补上后，同类问题都会进入日志。
+
+---
+
+## 2026-11-29｜防御性设计写入长期规范（用户要求）
+
+**做了什么**
+- 用户明确要求：**后续新增小功能时也要考虑防御性设计**，并写入规划。
+- 在 `ARCHITECTURE.md` 新增 **§8.5 防御性设计规范（长期约束 · 新功能必须遵守）**：
+  - 三条硬规则表（失败可见 / 降级路径 / 重试上限），每条都配了本项目真实反例
+  - `core/SafeIO.kt` 的使用示例
+  - **7 条新功能自检清单**（网络请求、文件解析、第三方库、长耗时、降级、落盘、异常边界）
+  - 待补项：WebView 白屏兜底、逐步迁移到 `SafeIO.attempt`
+- `AGENTS.md` 新增「防御性设计(新增功能强制)」章节——每次会话自动加载，不会被遗忘。
+
+**改动文件**
+- `ARCHITECTURE.md`（§8.3 计划表加一行 + 新增 §8.5，原 §8.5 顺延为 §8.6）
+- `AGENTS.md`（新增强制章节）
+
+---
+
+## 2026-11-29｜精简扫码 + 崩溃上报 + 防御性设计 + 可发现性 + 免责声明
+
+**做了什么**
+- **精简**：移除扫码/生成二维码（用不上），连带去掉 zxing + CameraX 四个模块与 CAMERA 权限，release 体积 85.9 → **80.9MB**。
+- **崩溃上报**：新增 `CrashReporter`（全局捕获 → 文件 + LogStore），日志页顶栏一键复制报告。
+- **防御性设计**：新增 `SafeIO`（失败可见/降级/重试上限三规则）；Office 阅读器渲染超时 15 秒给出「重试/返回」。
+- **可发现性**：主页搜索栏下加「下载/文件/书签/RSS/设置」快捷条。
+- **免责声明**：设置页「关于」+ 脚本市场，文案统一在 `core/Disclaimer.kt`；新增 README。
+- **DEV_LOG 规则**：补归档规则（>30 条移入 `docs/dev-log-archive/`）与「写什么/不写什么」。
+
+**改动文件**
+- 删除：`browser/QrScannerScreen.kt`、`browser/QrCodeDialog.kt`
+- 新增：`core/CrashReporter.kt`、`core/SafeIO.kt`、`core/Disclaimer.kt`、`README.md`
+- 修改：`MainActivity.kt`（快捷条、移除扫码）、`CalmApp.kt`（安装崩溃捕获）、
+  `SettingsScreen.kt`（免责声明）、`AppLogScreen.kt`（崩溃报告按钮）、
+  `ScriptMarketDialog.kt`（免责声明）、`OfficeDocumentReader.kt`（超时+完成信号）、
+  `DownloadManagerScreen.kt`（DownloadCenterEntry）、`build.gradle.kts`、`AndroidManifest.xml`
+
+**验证**
+- 崩溃捕获：自造崩溃 → `files/crashes/crash_*.txt` 字段完整（时间/线程/Android 12/机型/版本/堆栈）
+- 主页快捷条显示正常，「文件」直达文件管理 Tab
+- 设置页免责声明 5 条完整显示
+- 单元测试 8/8 通过
+
+**遇到的问题**
+1. 用 Python 写 Kotlin 字符串时 `
+` 被写成真实换行，**第三次踩同一个坑**（之前两次是 JS 和 Kotlin）。
+   教训：多行文案一律用三引号常量或编辑工具，禁止用脚本拼接带转义的字符串。
+2. DEV_LOG 头部被脚本误改截断，已重建。
+3. `BuildConfig` 未启用，调试崩溃按钮方案放弃，改用临时 combinedClickable 验证后删除。
+
+---
+
+## 2026-11-29｜分叉体检 + 本地提交 + CI/发布/测试文档 + TimedDns
+
+**做了什么**
+- **分叉体检**：确认本地 `main` 与远端 `origin/main` 是**两套独立代码**
+  （本地单模块 `com.example.calm` 83 个 kt；远端多模块 `com.calm.core.*` 41 个 kt，v0.1.0~v0.3.0）。
+- **远端归档**：远端历史保留在 `remote-legacy` 分支（指向 `0aa86db`），不再开发。
+- **本地提交**：把压了一周的 38 个文件按功能拆成 12 个 commit。
+- **补 CI**：`.github/workflows/build.yml`（此前仓库无 workflows，AGENTS 里「push 自动构建」实际不成立）。
+- **接回签名**：`signingConfigs` 读 `keystore.properties` → 环境变量，缺签名时打未签名包不中断。
+- **补文档**：`RELEASE.md`（发版清单）、`TESTING.md`（三层测试 + 6 条坑）。
+- **修 TimedDns**：DNS 解析加 5 秒超时。
+
+**改动文件**
+- `calm/.github/workflows/build.yml`（新增）
+- `calm/app/build.gradle.kts`（signingConfigs）
+- `calm/app/src/main/java/com/example/calm/NetworkClient.kt`（TimedDns 接入）
+- 工作区：`RELEASE.md`、`TESTING.md`（新增）、`AGENTS.md`（Git 节奏 + 分支说明）
+
+**遇到的问题与解决**
+1. 本地与远端文件路径几乎不重合（`com/example/calm` vs `com/calm/core`）→ 确认是两套实现，非普通落后。
+2. 远端 CI 写死 `gradle-version: 8.4`，本地 wrapper 是 9.5 → 新工作流改用仓库自带 `./gradlew`。
+3. `secrets` 不能用在 step 级 `if:` 条件 → 改为 step 内用 `env` 判断，没有密钥就构建未签名包。
+4. APK 85MB 偏大（未压缩资源），待后续处理。
+
+---
+个大 bug，就在**顶部**追加一条（新→旧）。
+---
+
+## 2026-11-29｜单元测试框架 + BookParser 测试（任务 17）
+
+**做了什么**
+- 项目此前**从未真正跑过测试**：`ExampleUnitTest` 缺 JUnit 依赖，`connectedAndroidTest` 缺 runner 配置。
+- 补齐测试基础设施，并写了第一套解析回归测试。
+- **顺带修掉一个真实 bug**：TXT 正文中间的 `\u0000` 未被清理（原 `trim` 只清首尾）。
+
+**改动文件**
+- `app/build.gradle.kts`：新增 `testImplementation junit / kotlinx-coroutines-test`、
+  `androidTestImplementation androidx.test.ext:junit / runner / espresso`，并补
+  `testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"`
+- 新增 `app/src/test/java/com/example/calm/reader/novel/BookParserTest.kt`（8 个 JVM 用例）
+- 新增 `app/src/androidTest/java/com/example/calm/reader/novel/OfficeParserTest.kt`（5 个设备用例）
+- `reader/novel/BookParser.kt`：`loadTxtChapter` 清理 `\u0000`
+- `scripts/ui-regress.sh`：支持 `--unit` / `--all`，并修复若干稳定性问题
+
+**测试覆盖**
+| 层 | 用例 | 结果 |
+|---|---|---|
+| JVM | TXT UTF-8 / GBK / UTF-16+BOM 解码、NUL 清理、章节切分、EPUB spine 顺序、空文件、扩展名识别 | **8/8 通过** |
+| 设备 | DOCX 标题切章、表格行单元格、缺 document.xml 报错、PPTX 文本提取 | **5/5 通过** |
+| UI | 长按菜单九项 + 打开方式 + 属性 + docx 阅读器 | **16/16 通过** |
+
+**遇到的问题与解决**
+1. `Unresolved reference 'junit'` → 项目从未声明测试依赖，补上。
+2. DOCX 在 JVM 测试里报「DOCX 解析失败」→ `XmlPullParser` 是 Android 运行时实现，纯 JVM 无实现 → DOCX/PPTX 用例移到 `androidTest`。
+3. `ClassNotFoundException: android.test.InstrumentationTestRunner` → 补 `testInstrumentationRunner`。
+4. `connectedDebugAndroidTest` 跑完会**卸载 app** → 回归脚本需先重装。
+5. 新装 app 首次进文件管理有「请授予全盘存储权限」弹窗挡住 UI → 回归前用 `cmd appops set ... MANAGE_EXTERNAL_STORAGE allow` 预授权。
+6. 更多抽屉默认只露上半部分 → 定位文本前先上滑一次。
+7. 回归末尾未退出阅读器，导致下次运行停在旧页面 → 结尾补返回键。
+
+---
+
+**做了什么**
+- app 内新增「脚本市场」：拉取 calm-scripts 仓库的 `scripts.json`，列表展示并可一键安装/更新脚本。
+- 清单三级镜像回退（GitHub Pages → jsDelivr → raw.githubusercontent）。
+- 下载后**校验 sha256**（清单声明了才校验），不匹配自动换镜像重试。
+- 记录每个脚本已安装的版本，界面区分「未安装 / 已安装 vX / 可更新」。
+- 本地 `scripts.json` 补入「小说/漫画下载」条目（v0.8.0 + sha256）。
+
+**改动文件**
+- 新增 `plugins/ScriptMarket.kt`（清单拉取、镜像回退、sha256 校验、安装、版本记录）
+- 新增 `plugins/ScriptMarketDialog.kt`（市场 UI）
+- 改 `plugins/UserscriptSheet.kt`（顶栏加「市场」入口）
+- 改 `calm-scripts/scripts.json`（新增 linovelib-downloader 条目）
+
+**实测**：面板 →「市场」→ 拉到远程清单 → 点「安装」→ sha256 校验通过 → 状态变为「已安装 v1.0.0」、按钮变「重装」→ 关闭后本地脚本数 0 → 1。
+
+**待办**：`calm-scripts` 本地 `scripts.json` 与脚本需 push 后才对线上生效（当前线上仍是旧清单，只有示例脚本）。
+
+---
+
+**做了什么**
+- 新增离线 PPTX 渲染器：直接用 JSZip 解 OOXML，按 slide 顺序还原**标题/正文文本框（含项目符号、加粗、字号、颜色、对齐）、表格（含单元格底色）、图片**，按原始页面比例缩放铺满屏宽。
+- `OfficeDocumentReader` 按扩展名分流 `calmRenderDocx` / `calmRenderPptx`。
+- 顺带修复了 docx/pptx 阅读器偶发「停在正在渲染」的**注入时序竞态**。
+
+**改动文件**
+- 新增 `app/src/main/assets/docxviewer/pptx-renderer.js`
+- 改 `assets/docxviewer/viewer.html`（引入渲染器 + PPT 样式）
+- 改 `reader/OfficeDocumentReader.kt`（pptx 分流、`onPageFinished` 内直接注入 + 兜底补发、调试开关）
+
+**实测**：3 页样张（标题页 / 列表+表格页 / 图片页）全部正确渲染。
+
+**遇到的问题与解决**
+1. `zip is not defined`：第二个 `.then(function(ctx))` 在 `JSZip.loadAsync().then(function(zip))` 作用域之外 → 用 `zipRef` 提升。
+2. `SyntaxError: Invalid or unexpected token`：Python 写文件时 `'\n'` 被写成真实换行，**整个 JS 文件不执行**（与之前 Kotlin 同款坑）→ 改用编辑工具，并写脚本检查未闭合字符串。
+3. `r:id` 属性在 XML DOM 里 `getAttribute('r:id')` 返回 null → 改用 `getAttributeNS(NS_R, 'id')`，并加两级兜底（rels 顺序 → 文件名排序）。
+4. 页面停在「正在渲染…」：注入发生在 `LaunchedEffect` 里依赖 `webView` 状态，存在时序竞态 → 改到 `onPageFinished` 中直接注入，另加「页面就绪但未渲染」时补发。
+5. 表头白字配白底看不见 → 解析 `tcPr > solidFill` 输出单元格底色。
+
+---
+
+## 2026-11-29｜pptx 渲染支持（任务 1）
+
+**做了什么**
+- 新增离线 PPTX 渲染器：用 JSZip 解 OOXML，按 slide 顺序还原**标题/正文文本框（含项目符号、加粗、字号、颜色、对齐）、表格（含单元格底色）、图片**，按原始页面比例缩放铺满屏宽。
+- `OfficeDocumentReader` 按扩展名分流 `calmRenderDocx` / `calmRenderPptx`。
+- 顺带修复 docx/pptx 阅读器偶发「停在正在渲染」的注入时序竞态。
+
+**改动文件**
+- 新增 `app/src/main/assets/docxviewer/pptx-renderer.js`
+- 改 `assets/docxviewer/viewer.html`（引入渲染器 + PPT 样式）
+- 改 `reader/OfficeDocumentReader.kt`（pptx 分流、`onPageFinished` 内直接注入 + 兜底补发、调试开关）
+
+**实测**：3 页样张（标题页 / 列表+表格页 / 图片页）全部正确渲染。
+
+**遇到的问题与解决**
+1. `zip is not defined`：第二个 `.then(function(ctx))` 在 `JSZip.loadAsync().then(function(zip))` 作用域之外 → 用 `zipRef` 提升。
+2. `SyntaxError: Invalid or unexpected token`：写文件时 `'\n'` 被写成真实换行，**整个 JS 文件不执行**（与 Kotlin 同款坑）→ 改用编辑工具，并加未闭合字符串检查脚本。
+3. `r:id` 在 XML DOM 里 `getAttribute('r:id')` 返回 null → 改 `getAttributeNS(NS_R, 'id')`，并加两级兜底（rels 顺序 → 文件名排序）。
+4. 页面停在「正在渲染…」：注入写在 `LaunchedEffect` 里依赖 `webView` 状态，存在时序竞态 → 改为 `onPageFinished` 内直接注入 +「就绪但未渲染」时补发。
+5. 表头白字配白底看不见 → 解析 `tcPr > solidFill` 输出单元格底色。
+
+---
+
+## 2026-11-29｜UI 自动化脚本（任务 18）
+
+**做了什么**
+- 新增两个可复用脚本，把此前手动 adb 流程固化成回归测试：
+  - `calm/scripts/adb-ui.sh`：UI 操作原语（tap / **long（motionevent 长按）** / swipe / text / key / dump / find / has / wait / shot / start / stop）。
+  - `calm/scripts/ui-regress.sh`：一键回归，7 组 16 项断言（主页、下载中心、文件管理、长按九项菜单、打开方式子菜单、属性对话框、docx 阅读器）。`--build` 可先构建安装。
+
+**结果**：`./ui-regress.sh` → **16/16 通过**
+
+**遇到的问题与解决**
+1. **MuMu 无独立触摸设备，`input swipe` 同点长按不触发** → 改用 `input motionevent DOWN x y; sleep; UP x y`，稳定可用。
+2. `find "下载"` 会匹配到「下载中」Tab → `find` 增加 `=` 前缀精确匹配。
+3. `$("$UI" find ...)` 展开成两个参数、空值时触发 `unbound variable` → 统一 `read -r c1 c2 <<< "$C"` 再 tap。
+4. 子菜单展开后菜单项整体下移，`属性` 按旧坐标点不中 → 先收起子菜单再重新定位。
+5. Python 批量改 shell 脚本时 `\t` 转义多层丢弃导致 patch 没生效 → 关键改动改用编辑工具直接改。
+
+---
+
+## 2026-11-29｜docx 改用 docx-preview 忠实渲染
+
+**做了什么**
+- 弃用「纯文本提取 + `{{tbl:}}` 标记」方案，改为在 WebView 中用 **docx-preview + JSZip** 渲染 docx，忠实还原：标题层级、真表格（行列/边框/表头底色）、有序列表、代码行、图片、加粗。
+- 新增 Office 文档阅读器界面；`NovelReaderScreen` 的 docx/pptx 入口分流到它。
+- 深色模式适配；手机流式排版（去掉 A4 定宽分页）。
+
+**改动文件**
+- 新增 `calm/app/src/main/assets/docxviewer/{docx-preview.min.js, jszip.min.js, viewer.html}`（离线打包，Apache-2.0 / MIT）
+- 新增 `reader/OfficeDocumentReader.kt`
+- 改 `reader/NovelReaderScreen.kt`（入口分流）
+- 改 `reader/novel/BookParser.kt`（表格行改为 Tab 分隔的 `{{tbl:}}` 编码，保留备查；含表格且无标题样式的文档整本单章输出）
+- 改 `reader/UnifiedTextReaderView.kt`（新增 `ReaderTable()`，旧方案渲染用）
+
+**遇到的问题与解决**
+1. 纯文本方案根本无法表达表格：17 个表格的单元格被拍成独立段落，行列关系全丢 → 改用成熟渲染库。
+2. 表库选型：docx4j-android 体积大/手机上解析 30s+；Apache POI 在 Android 兼容差；mammoth.js 只保留语义不保样式 → **选 docx-preview**（最贴近 Word 原貌，库共约 170KB）。
+3. 深色模式用 `*{color:white}` 一刀切，表格斑马纹底与白字叠加后变成「黑字压灰底」看不见 → 只改文本元素颜色并清空 `td/th` 背景色。
+4. 表格被压窄、右侧裁切 → `section.docx{width:100%;padding:16px 14px;box-sizing:border-box}` + `table{width:100%;table-layout:auto;word-break:break-word}` + `col{width:auto!important}`。
+5. Python 脚本批量改 Kotlin 时，`'\n'` 转义被写成真实换行导致编译失败 → 改用 Edit 工具或 `Regex("[\\r\\n]+")`。
+
+**已知**：pptx 也走该阅读器，但 docx-preview 只支持 Word 格式，pptx 会失败（待单独接入）。
+
+---
+
+## 2026-11-29｜文件管理：长按操作菜单
+
+**做了什么**
+- 长按文件/文件夹弹出底部操作表：**打开方式（含「以漫画模式打开」）/ 复制 / 移动 / 重命名 / 多选 / 删除 / 压缩为 ZIP / 属性 / 分享**。
+- 「打开方式」按文件类型给出可用项：阅读器 / 播放器 / 图片查看器 / 免解压预览 / 漫画模式。
+- 属性对话框：名称、位置、类型、大小（目录递归，后台计算）、文件数、修改时间。
+- 分享走 FileProvider；压缩用 `ArchiveHelper.zipFiles`。
+
+**改动文件**
+- `files/FileManagerScreen.kt`：新增 `FileActionSheet()`、`FileProps`、`propRow()`、`dirSize()`、`mimeOf()`、`shareFile()`；`actionTarget` / `propertyFile` 状态；目录浏览与分类列表两处长按均接入。
+
+**遇到的问题与解决**
+1. 原「长按压缩包直接进漫画模式」与需求冲突 → 移入「打开方式」子菜单。
+2. 分类聚合列表的长按原是空实现 `{ }` → 一并接入。
+3. MuMu 无独立触摸设备，`input swipe` 同点长按不触发 → 改用 **`input motionevent DOWN x y; sleep 1.2; input motionevent UP x y`** 可稳定注入长按。
+
+---
+
+## 2026-11-28｜文件管理打开文档：进阅读器、不入书架 + epub 被当压缩包
+
+**做了什么**
+- 文件管理打开的小说/漫画**不再自动加入书架**（只做临时阅读）。
+- 修复 epub/jar 点击打开「免解压预览」而不是阅读器的问题。
+
+**改动文件**
+- `MainActivity.kt`：`openNovel/openComic` 增加 `addToShelf` 参数；新增文件管理专用回调。
+- `downloader/DownloadManagerScreen.kt`：新增 `onOpenFile(file, asComic)`，文件管理 Tab 改走它。
+- `files/FileManagerScreen.kt`：`dispatch()` 中小说格式判断提到压缩包判断之前；文件图标判断同样调整并用 `BookParser.novelExtensions` 全集。
+
+**遇到的问题与解决**
+- `ArchiveHelper.isArchive` 包含 `zip/cbz/jar/epub`，且判断在小说格式之前 → epub 一律走压缩包预览。
+
+---
+
+## 2026-11-28｜网页漫画模式：双指缩放 + 双击 + 拖动
+
+**做了什么**
+- 条漫单图支持双指捏合 1–5x、双击放大 2.5x / 复位、放大后单指拖动平移（按容器尺寸做边界 clamp）。
+- 未放大时手势不消费，LazyColumn 正常滚动；放大态拖动不会误翻页。
+
+**改动文件**
+- `plugins/WebComicModeSheet.kt`：新增 `ZoomableComicImage()`。
+
+---
+
+## 2026-11-28｜PDF 横屏看不到整页 + 修「批量抓图/漫画模式扫不到图」
+
+**做了什么**
+- PDF 阅读器横屏无法看到完整页面 → 改用 `ContentScale.Fit`。
+- 漫画模式扫到的都是懒加载占位图 → 扫描 JS 优先取 `data-original/data-src` 并过滤占位符。
+
+**改动文件**
+- `files/PdfViewerScreen.kt`：`ZoomablePdfPage` 的 `FillWidth` → `Fit` + `fillMaxSize`。
+- `plugins/BatchImageGrabberSheet.kt`：`IMAGE_SCAN_JS` 增加懒加载/占位过滤。
+- `CalmApp.kt`（新增）+ `NetworkClient.kt`：图片防盗链 Referer 拦截器（图床 `readpai.com` 无 Referer 403）。
+
+**遇到的问题与解决**
+- 原来按 `currentSrc||src||data-src` 取值，懒加载图 `src` 是 `sloading.svg`，导致 34 张图里 33 张是占位符。
+
+---
+
+## 2026-11-28｜浏览器适配轻小说文库（UA 带 wv 导致正文缺失）
+
+**做了什么**
+- 默认 UA 剥离 `; wv` 与 `Version/4.0`，站点不再返回「浏览器不受支持」占位页/截断正文。
+
+**改动文件**
+- `identity/IdentityManager.kt`：新增 `sanitizedDefaultUa()`。
+- `browser/CalmWebViewContainer.kt`：UA 切换处改用净化 UA；`CalmBridge` 新增 `saveFile/saveFileAsync/fetchHtml/fetchHtmlAsync/fetchBinary/fetchBinaryAsync/toast`；脚本注入改 `evaluateJavascript`；`userScripts` 改传 getter。
+
+**遇到的问题与解决**
+1. 章节页只显示标题、正文 104 字符 → UA 含 `wv` 被识别为 WebView。
+2. 脚本导入后不生效 → `createWebView` 捕获了 `userScripts` 快照，改为 getter。
+3. 重复导入同一脚本产生多条 → `parseScript` 的 id 改为 `namespace+name` 的稳定 UUID。
+4. **同步 JS 桥把渲染进程卡死（页面假死、CDP 无响应）** → 新增 Async 版桥方法 + 4 线程池 + `window.__calmBridgeCb` 回调。
+
+---
+
+## 2026-11-27～28｜油猴脚本：小说/漫画下载（轻小说文库）
+
+**做了什么**
+- 新增用户脚本 `小说/漫画下载`：轻小说文库（linovelib/bilinovel）整卷/整本打包 **EPUB（含插图）或 TXT**，保存到 `Download/文档`。
+
+**改动文件**
+- `calm-scripts/scripts/linovelib-downloader.user.js`（v0.8.0）
+- 平台侧：见上一条（CalmBridge 三个异步接口 + 注入修复）
+
+**遇到的问题与解决**
+1. 站点对非浏览器请求返回占位页 / 正文截断到 ~500 字 → 只有**页面内 `fetch`** 能拿全文；桥抓只做兜底。
+2. 移动站分页器是 JS 生成，HTML 里没有「下一页」链接 → 从 `ReadParams.url_next` 解析，同章 `_id_2.html` 才算分页。
+3. 图床 `img3.readpai.com` 无 Referer 返回 403 → 走原生桥并带 Referer。
+4. **整本下载 162 张插图失败** → 排查结论：不是断网，是图床 200 但传输 stall（124KB 要 28s，换代理同样）→ 脚本改为**限并发 3 + 单图重试 3 次 + 失败再补一轮 + 面板显示进度**；桥侧 readTimeout 提到 60s、加 `Connection: close`、`Accept-Encoding: identity`。第 4 卷实测 23 张图 23 成功 / 0 失败。
+5. 章节偶发 5xx 丢章 → 任意错误都退避重试 3 次。
+6. 实测第 4 卷 EPUB：正文 61,832 字 + 24 张图（桌面版同卷 64,526 字，差异为站点目录装饰文本）。
+
+---

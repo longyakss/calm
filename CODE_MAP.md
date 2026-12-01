@@ -1,0 +1,181 @@
+# Calm 代码地图（CODE_MAP.md）
+
+> 用途：**用户让我改某个功能时，先查本表定位文件，不要乱找。**
+> 路径前缀统一省略 `calm/app/src/main/java/com/example/calm/`。
+
+---
+
+## 0. 全局入口
+
+| 功能模块 | 核心文件 | 关键函数 / 标识 |
+|---|---|---|
+| 应用入口 / 主路由 | `MainActivity.kt` | `CalmBrowserShell()`、`SubModule` 枚举（:192）、主 `when` 路由（:764~891）、`BackHandler`（:341） |
+| 主页 / 搜索 | `MainActivity.kt` | `HomePageContent()`（:1202）、`openUrlOrSearch()`（:378）、`checkClipboardLink()`（:396） |
+| 网页 ⋮ 菜单 | `MainActivity.kt` | :562~688（复制/分享链接、嗅探、调试、二维码、阅读/漫画模式、翻译、批量抓图、油猴、广告屏蔽、桌面版） |
+| 底部「更多」抽屉 | `MainActivity.kt` | :893~991（身份胶囊 :908、设置 :944、AI 助手 :963、其余 SubModule :972） |
+| 底部五键栏 | `MainActivity.kt` | :706~757（返回/前进/更多/主页/标签页） |
+| 外部 Intent 入口 | `MainActivity.kt` | `ExternalWeb`(:91)、`ExternalPlay`、`ExternalBook`、分发 :140~190 |
+| 打开小说/漫画 | `MainActivity.kt` | `openNovel(file, chapter, addToShelf)`（:300）、`openComic(file, page, addToShelf)`（:280） |
+| Application / 图片 Referer | `CalmApp.kt` | `CalmApp.onCreate`、`ImageRefererInterceptor`（:33） |
+| 全局网络单例 | `NetworkClient.kt` | `NetworkClient.okHttpClient`、`rewriteUrl`、`GithubMirrorInterceptor` |
+
+---
+
+## 1. 浏览器
+
+| 功能模块 | 核心文件 | 关键函数 |
+|---|---|---|
+| WebView 容器 / JS 注入 / 下载拦截 | `browser/CalmWebViewContainer.kt` | `CalmWebViewContainer()`(:92)、`createWebView()`(:500)、`shouldInterceptRequest`(:617 广告拦截)、`onPageFinished`(:574 脚本注入/历史)、`detectResourceType()`、`originalImageUrl()`、`handleWebVideoPlaying()` |
+| JS 桥（脚本/app 接口） | `browser/CalmWebViewContainer.kt` | `class CalmBridge`：`saveFileAsync`、`fetchHtmlAsync`、`fetchBinaryAsync`、`saveFile`、`fetchHtml`、`fetchBinary`、`toast`、`onTextSelected`、`onLinkCaptured`、`onVideoClicked`、`onInputLongPressed` |
+| 划词浮条 | `browser/CalmWebViewContainer.kt` | 浮条 UI :139~193、`TEXT_SELECTION_HOOK_JS`(:811) |
+| 自动填充注入 | `browser/CalmWebViewContainer.kt` | `INPUT_HOOK_JS`(:716)、`injectAutofill`(:1212)、自动填充弹窗 :383~473 |
+| UA 切换（实时） | `browser/CalmWebViewContainer.kt` | :316~325（桌面/净化手机 UA） |
+| 标签页管理 | `browser/BrowserTabManager.kt` | `BrowserTab`(:34)、`BrowserTabManager`(:66)、`newTab`/`closeTab`/`switchTo`/`currentTab`/`loadInTab`/`toggleDesktopMode`/`addSniffed`/`addConsole` |
+| 标签切换面板 | `browser/TabSwitcherSheet.kt` | `TabSwitcherSheet()` |
+| 书签 / 历史存储 | `browser/BookmarkHistoryStore.kt` | `isBookmarked`/`toggleBookmark`/`addBookmark`/`updateBookmark`/`addHistory`/`clearHistory`/`addQuickSite` |
+| 书签 / 历史界面 | `browser/BookmarkHistoryScreens.kt` | `BookmarkScreen()`、`BookmarkEditorScreen()`、`HistoryScreen()` |
+| 添加书签弹窗 | `MainActivity.kt` | `AddBookmarkDialog()`(:1325) |
+| 身份 / Cookie 隔离 | `identity/IdentityManager.kt` | `BrowserIdentity`(:26)、`uaStringFor`、**`sanitizedDefaultUa`**(:115，去 `wv`)、`saveCookiePool`/`restoreCookiePool`/`clearAllCookies`/`performSwitch`、`defaultList`(:69) |
+| 身份切换界面 | `identity/IdentitySwitcherSheet.kt` | `IdentitySwitcherSheet()`、`IdentityEditorDialog()` |
+| 广告屏蔽引擎 | `plugins/AdBlockManager.kt` | `enabledFlow`/`addCustomRule`/`subscribeRules`/`parseRuleDomains`/`shouldBlock` |
+| 广告规则弹窗 | `AdBlockRulesDialog.kt` | `AdBlockRulesDialog()` |
+| 资源嗅探 | `browser/ResourceSnifferSheet.kt` | `ResourceSnifferSheet()`、`deepProbe()`、`scanPageLinks()`、`probeImageMeta()`。**入口**：浏览器右上 ⋮ 菜单 →「资源嗅探」（MainActivity `SubModule.MEDIA_SNIFFER`）。**按钮位置**：面板标题右侧「深度探测」；链接 Tab 操作条「重新扫描」；音/视频/文档 Tab「全选→下载所选(N)」批量下载 |
+| 下载链接扫描 | `browser/DownloadLinkScanner.kt` | `probe()`、`probeOne()`、`classify()`、`DeepProbeState` |
+| 油猴脚本管理 | `plugins/UserscriptManager.kt` | `parseScript()`(:67，稳定 id)、`matchUrl()`、`scriptsForUrl()`、`addScript`/`setEnabled`/`removeScript` |
+| 油猴脚本面板 | `plugins/UserscriptSheet.kt` | `UserscriptSheet()` |
+| **脚本市场** | `plugins/ScriptMarket.kt` | `fetchManifest()`（三级镜像回退）、`install()`（sha256 校验）、`installedFlow()` |
+| 脚本市场 UI | `plugins/ScriptMarketDialog.kt` | `ScriptMarketDialog()` |
+| 阅读模式 | `plugins/WebReaderModeSheet.kt` | `READER_EXTRACT_JS`(:29)、`WebReaderModeSheet()` |
+| 漫画模式（网页） | `plugins/WebComicModeSheet.kt` | `WebComicModeSheet()`、`scan()`、`ZoomableComicImage()`(:220) |
+| 网页翻译 | `plugins/WebPageTranslator.kt` | `translateTextToChinese()`、`buildInjectJs()`、`WebTranslateSheet()` |
+| 批量抓图 | `plugins/BatchImageGrabberSheet.kt` | `IMAGE_SCAN_JS`(:49，含懒加载占位过滤)、`BatchImageGrabberSheet()`、`downloadAndPack()` |
+| 视频小窗 | `media/FloatingVideoWindow.kt` | `FloatingVideo`(:56)、`popupForPage()`、`FloatingVideoOverlay()` |
+| 强制内置播放器策略 | `browser/VideoPlayPolicy.kt` | `applyForceInternalPlayer()`、`forceInternalPlayer` |
+| 网页调试 | `browser/WebDebugSheet.kt` | `WebDebugSheet()`、Console 捕获在 `CalmWebViewContainer.onConsoleMessage`(:653) |
+| 链接清洗 | `browser/UrlCleaner.kt` | `clean()`、`isDirty()` |
+| 二维码生成 | `browser/QrCodeDialog.kt` | `QrCodeDialog()`、`generateQrBitmap()`、`saveQrImage()` |
+| 扫码 | `browser/QrScannerScreen.kt` | `QrScannerScreen()`、`decodeFrame()` |
+| GitHub 加速 | `plugins/GithubDirect.kt` / `plugins/GitHubAccelScreen.kt` | `GithubProxyServer`(:79)、`GithubProxyManager.enable/disable/applyWebViewProxy`、`GithubDns`、`GithubIpPool`；界面 `GitHubAccelScreen()` |
+
+---
+
+## 2. 下载器
+
+| 功能模块 | 核心文件 | 关键函数 |
+|---|---|---|
+| 任务入队 / 调度 | `downloader/DownloadManager.kt` | `enqueueDownload()`(:67)、`createTask()`、`enqueueYouTubeDownload()`、`enqueueBilibiliDownload()`、`pauseDownload`/`resumeDownload`/`deleteDownload`/`prioritize`/`observeAll`/`enqueueWork`/`downloadDir` |
+| 下载执行 | `downloader/CalmDownloadWorker.kt` | `doWork()`、`downloadNormal()`(:168)、`probeUrl()`、`downloadSegmented()`(:215)、`downloadSegmentToFile()`、`downloadSingleStream()`(:394)、`downloadM3u8()`(:632)、`createForegroundInfo()`、`notifyProgress/Done` |
+| 分段规划 | `downloader/Segments.kt` | `Segment`、`SegmentCodec.planLayout/encode/decode` |
+| m3u8 | `downloader/M3u8Downloader.kt` | `downloadTo()`(:49)、`downloadSegment()`、`parseSegments`、`parseKeyTag` |
+| Metalink | `downloader/Metalink.kt` | `MetalinkParser.parse()`、`expandIfMetalink()` |
+| YouTube 解析 | `downloader/YouTubeResolver.kt` | `isYouTubePage()`、`videoIdFrom()`、`resolve()`、`init()` |
+| B 站解析 | `downloader/BilibiliResolver.kt` | `isBilibiliPage()`、`bvidFrom()`、`resolve()` |
+| 数据层 | `downloader/DownloadEntity.kt` / `DownloadDao.kt` / `DownloadDatabase.kt` | `DownloadEntity`、`DownloadDao`、`@Database(version=6)` + MIGRATION_3_4/4_5/5_6 |
+| 下载中心界面 | `downloader/DownloadManagerScreen.kt` | `DownloadCenterScreen()`(:47)、`DownloadItemRow()`、`BatchDeleteDialog()`、`isPlayable()`、`openFileWithSystem()` |
+| 保活检查 | `downloader/KeepAliveStatusSheet.kt` | `KeepAliveStatusSheet()`、`checkBattery()`、`checkAccessibility()` |
+
+---
+
+## 3. 文件管理
+
+| 功能模块 | 核心文件 | 关键函数 |
+|---|---|---|
+| 文件管理器主界面 | `files/FileManagerScreen.kt` | `FileManagerScreen()`(:65)、`FileRow()`、`CategoryRow()`、`fileCategories()`、`scanCategory()` |
+| 打开分发（类型判断） | `files/FileManagerScreen.kt` | **`dispatch()`(:106)** — PDF→`pdfView`；小说格式（含 epub/jar）→`onOpenNovel`；压缩包→免解压预览；音视频/图片 |
+| 长按操作菜单 | `files/FileManagerScreen.kt` | **`FileActionSheet()`(:1439)**、`actionTarget`(:99)、`propRow()`、`mimeOf()`、`dirSize()`、`shareFile()` |
+| 复制/移动 | `files/FileManagerScreen.kt` | `pasteFile()`(:1327)、`ClipboardState` |
+| 压缩包引擎 | `files/ArchiveHelper.kt` | `listEntries()`、`countImageEntries()`、`extractEntry()`、`readTextEntry()`、`extractAll()`、`zipFiles()`、`archiveExtensions`(:18) |
+| 压缩包预览界面 | `files/FileManagerScreen.kt` | `ArchiveBrowserOverlay()`(:819)、`ArchiveImagePager()`(:982) |
+| PDF 查看器 | `files/PdfViewerScreen.kt` | `PdfViewerOverlay()`(:54)、`ZoomablePdfPage()`(:145，`ContentScale.Fit`) |
+| 图片预览 | `files/FileManagerScreen.kt` | `ImagePreviewOverlay()`(:1062) |
+| 目录选择器 | `files/FilePickerScreen.kt` | `FilePickerDialog()` |
+
+---
+
+## 4. 阅读器
+
+| 功能模块 | 核心文件 | 关键函数 |
+|---|---|---|
+| 格式解析总入口 | `reader/novel/BookParser.kt` | `novelExtensions`、`parse()`、`buildTxtIndex()`、`loadTxtChapter()`、`parseEpub()`(含 `parseEpubToc` NCX/nav 目录标题)、`parseUmd()`、`parseJarBook()`、`parseMobi()`、`parsePptx()`、`extractEpubForWebView()`(原版排版解包) |
+| **docx 阅读（WebView 渲染）** | `reader/OfficeDocumentReader.kt` + `assets/docxviewer/viewer.html` | `OfficeDocumentReader()`；JS 侧 `window.calmRenderDocx(b64, opts)` |
+| **pptx 阅读** | `assets/docxviewer/pptx-renderer.js` | `window.calmRenderPptx(b64, opts)`：`parseParagraph()` / `renderTextBox()` / `renderTable()` / `mediaPathFromRels()` |
+| docx 渲染库 | `assets/docxviewer/docx-preview.min.js`、`jszip.min.js` | 离线打包，Apache-2.0 / MIT |
+| 小说阅读界面 | `reader/NovelReaderScreen.kt` | `NovelReaderScreen()`(docx/pptx 分流 Office 阅读器;epub 顶栏「原版/纯文本」切换 EpubReaderScreen)、`loadChapter()`、`startTtsForChapter()`、`TtsSourcePanel()`。**入口按钮**:顶栏 目录/书签列表/原版;底栏 上一章·听书·书签·页码·下一章·听书设置;底栏上方段内进度 Slider |
+| 正文渲染 / 排版面板 | `reader/UnifiedTextReaderView.kt` | `UnifiedTextReaderView()`(参数含 listState/markedParagraphs/onMark 书签回调)、长按段落浮条(翻译/AI解释/复制/书签)、`ReaderStyleSheet()`、`rememberReaderTypeface()`、`ReaderTextActionDialog` |
+| 排版模型 / 持久化 | `reader/ReaderStyle.kt` | `ReaderStyle`、`ReaderSkin`、`ReaderScene`(NOVEL/WEB/RSS)、`ReaderSettings.styleFlow/load/save` |
+| 书架 / 进度 | `reader/BookshelfScreen.kt` | `BookshelfStore.addBook/removeBook/updateProgress`、`BookshelfScreen()` 三 Tab(小说/漫画/文档,PDF 归文档);进度 存 lastChapter(章)/lastPosition(页) |
+| 漫画阅读 | `reader/comic/ComicReaderScreen.kt` | `ComicReaderScreen()`(:76)、`ComicPage`、`ComicMode`、`WebtoonPager()`、`PagedPager()`、`ComicPageImage()`、`renderPdfPageToCache()` |
+| 进度云同步 | `reader/CloudSync.kt` | `CloudSync.push/pullAndMerge/configFlow`(WebDAV);入口:书架右上⋮→进度云同步 |
+| EPUB 原版排版 | `reader/EpubReaderScreen.kt` | `EpubReaderScreen()` WebView 逐章渲染;spine 用 AtomicReference 避免重组;插图失败占位;入口:小说阅读器顶栏「原版」 |
+| 书签/划线存储 | `reader/ReaderMarks.kt` | `ReaderMarks.marksFlow/addMark/removeMark`(DataStore calm_reader_marks,路径 sha1 为 key);UI:小说阅读器顶栏书签列表按钮 | `CalmTtsManager`(:62)、`speak()`、`seekToParagraph()`、`applySource()`、`setSleepTimer()`、`availableEngines()`、`prefetchNext()` |
+| **EPUB 原版排版** | `reader/EpubReaderScreen.kt` | `EpubReaderScreen()`:WebView 渲染 spine 章节,保留 CSS/字体/图片;入口:NovelReaderScreen 顶栏「原版」 |
+| 同步桥/脚本菜单 | `browser/CalmWebViewContainer.kt` | CalmBridge:`registerMenuCommand`(脚本菜单)、`onPasswordFormDetected`(密码表单探测);同步 fetch* 已 @Deprecated |
+| 离线保存/整页截图 | `MainActivity.kt` | `savePageOffline`(MHTML)/`captureFullPage`(PNG);入口:浏览器右上⋮菜单 |
+| 密码自动填充 | `vault/PasswordVaultRepository.kt` + `CalmWebViewContainer` | `matchEntries`(模糊域名)、`injectPasswordProbe`、`injectAutofill`;长按或表单自动探测触发 |
+| rar/7z 引擎 | `files/ArchiveHelper.kt` | zip4j/junrar(RAR4)/SevenZFile 按扩展名分流;RAR5/加密包不支持 |
+| 下载限速 | `downloader/DownloadSpeedLimit.kt` | `DownloadSpeedLimit.onBytes`(全局令牌桶)、`DownloadSettings.saveSpeedLimit/loadBlocking`;UI:下载中心顶栏限速按钮 |
+| DLNA 投屏 | `media/DlnaCaster.kt` | `DlnaCaster.discover/cast/stop`(SSDP+SOAP);入口:视频播放器控制条投屏按钮 |
+| 音量键翻页 | `reader/ReaderShortcuts.kt` | `ReaderShortcuts.emit/pageDelta`、`ReaderShortcutsActiveMarker()` |
+
+---
+
+## 5. RSS
+
+| 功能模块 | 核心文件 | 关键函数 |
+|---|---|---|
+| RSS 订阅与阅读 | `plugins/RssReaderScreen.kt` | `RssReaderScreen()`(:152)、`RssSourceStore`(:66)、`RssHubConfig`(:105)、`fetchFeed()`、`fetchFeedWithFallback()`(:524)、`parseFeedXml()`、`detectCharset()` |
+| RSSHub 路由库 | `plugins/RssHubRoutes.kt` | `RssHubRoutes.match()`、`buildPath()` |
+| 订阅向导 | `plugins/RssHubWizardSheet.kt` | `RssHubWizardSheet()`、`doMatch()` |
+
+---
+
+## 6. AI 助手
+
+| 功能模块 | 核心文件 | 关键函数 |
+|---|---|---|
+| AI 服务（OpenAI 兼容 / Ollama） | `plugins/ai/AiAssistantManager.kt` | `AiConfig`、`configFlow`、`loadConfig`、`saveConfig`、`listModels()`、`chatStream()`（SSE） |
+| AI 设置 | `plugins/ai/AiSettingsSheet.kt` | `AiSettingsSheet()`（:48 有 Ollama 本地地址提示） |
+| AI 对话 | `plugins/ai/AiChatSheet.kt` | `AiChatSheet()`、`send()` |
+| 网页 AI 总结 | `plugins/ai/AiSummaryDialog.kt` | `AiSummaryDialog()`（由阅读模式调用） |
+
+---
+
+## 7. 其他
+
+| 功能模块 | 核心文件 | 关键函数 |
+|---|---|---|
+| 密码库仓库 | `vault/PasswordVaultRepository.kt` | `setupMasterPassword`/`verifyMasterPassword`/`changeMasterPassword`/`matchEntries`/`exportVault`/`importVault` |
+| 密码加密 | `vault/VaultCryptoManager.kt` | `getOrCreateKey`(AES-256-GCM)、`pbkdf2`(65536)、`deriveExportKey` |
+| 密码界面 | `vault/PasswordVaultScreen.kt` | `PasswordVaultScreen()`、`SetupMasterPasswordScreen()`、`UnlockScreen()`、`showBiometricPrompt()` |
+| 主题 / 护眼遮罩 | `core/ThemeManager.kt` | `AppThemeWrapper()`、`applyThemeColor`/`applyDarkModeMode`/`applyEyeShieldEnabled`、`AppThemeColor` |
+| 设置页 | `core/SettingsScreen.kt` | `SettingsScreen()`(:56) |
+| 操作日志 | `core/AppLog.kt` / `core/AppLogScreen.kt` | `LogStore.log/observeAll/clearAll`、`AppLogScreen()` |
+| **崩溃上报** | `core/CrashReporter.kt` | `install()`（全局 handler）、`latestReport()`、`allReports()`、`clearAll()` |
+| **外部输入防御** | `core/SafeIO.kt` | `attempt()`（带退避的重试上限）、`userMessage()`（统一错误文案）、`looksLikeBlockedPage()`（反爬识别） |
+| **免责声明文案** | `core/Disclaimer.kt` | `DISCLAIMER_TEXT`（设置页 + 脚本市场共用） |
+| **主页快捷条** | `MainActivity.kt` | `HomePageContent(onOpenModule=...)` |
+| **下载中心进入意图** | `downloader/DownloadManagerScreen.kt` | `DownloadCenterEntry.requestTab()/consumeInitialTab()` |
+| 全屏播放器 | `media/CalmVideoPlayerScreen.kt` | `CalmVideoPlayerScreen()`(:80)、`parseVideoQualities()`、`applyVideoQuality()`、`onPlayerError`（诊断+降画质重试）、`preflightWarning` 预警条 |
+| **播放故障诊断** | `media/PlaybackDiagnostics.kt` | `deviceSupport()`（编码能力探测）、`codecOf()`/`codecOfFile()`（片源编码）、`diagnose()`（错误分类→用户文案）、`preflightWarning()`（打开前预警）、`logFailure()`（结构化日志） |
+| 后台播放服务 | `media/CalmPlaybackService.kt` | `CalmPlaybackService`、`setAudioOnlyMode` |
+| 无障碍保活 | `service/CalmKeepAliveService.kt` | 空实现 |
+
+---
+
+## 8. 用户脚本（随 app 分发）
+
+| 功能模块 | 核心文件 | 关键函数 |
+|---|---|---|
+| 小说/漫画下载（轻小说文库） | `calm-scripts/scripts/linovelib-downloader.user.js` | `parseCatalog()`、`fetchChapter()`、`fetchDoc()`（页面 fetch 优先）、`nextPageFromDoc()`（`ReadParams.url_next`）、`fetchBin()`（原生桥 + 重试）、`runPool()`、`buildEpub()`/`buildZip()`、`buildTxt()`、`saveFile()` |
+| 脚本清单 | `calm-scripts/scripts.json` | `scripts[]`（id/name/file/sha256/url/mirrors） |
+
+---
+
+## 9. 测试与自动化
+
+| 用途 | 文件 | 说明 |
+|---|---|---|
+| JVM 单元测试 | `app/src/test/java/com/example/calm/reader/novel/BookParserTest.kt` | TXT 编码/NUL/章节、EPUB spine、扩展名；`./gradlew :app:testDebugUnitTest` |
+| 设备测试 | `app/src/androidTest/java/com/example/calm/reader/novel/OfficeParserTest.kt` | DOCX/PPTX 解析（需 Android XmlPullParser）；`./gradlew :app:connectedDebugAndroidTest`（**跑完会卸载 app**） |
+| UI 操作原语 | `calm/scripts/adb-ui.sh` | `tap/long(motionevent)/swipe/text/key/dump/find/has/wait/shot/start/stop` |
+| UI 回归 | `calm/scripts/ui-regress.sh` | 16 项断言；`--unit` 先跑单元测试，`--build` 先构建安装，`--all` 全量 |
