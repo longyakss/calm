@@ -1,5 +1,7 @@
 package com.example.calm.plugins
 
+import com.example.calm.core.JsonListStore
+
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -29,38 +31,53 @@ data class Userscript(
 object UserscriptManager {
 
     private val Context.userscriptStore by preferencesDataStore(name = "calm_userscripts")
-    private val KEY_SCRIPTS = stringPreferencesKey("scripts_json")
 
-    fun scriptsFlow(context: Context): Flow<List<Userscript>> =
-        context.applicationContext.userscriptStore.data.map { prefs -> decode(prefs[KEY_SCRIPTS]) }
+    /** JSON 数组读写统一走 JsonListStore（原手写 encode/decode 已删除） */
+    private val store = JsonListStore.fixed<Userscript>(
+        storeRef = { ctx -> ctx.applicationContext.userscriptStore },
+        keyName = "scripts_json",
+        encode = { s ->
+            JSONObject()
+                .put("id", s.id)
+                .put("name", s.name)
+                .put("code", s.code)
+                .put("matchRules", JSONArray().apply { s.matchRules.forEach { put(it) } })
+                .put("runAt", s.runAt)
+                .put("enabled", s.enabled)
+        },
+        decode = { o ->
+            val rules = o.optJSONArray("matchRules")
+            Userscript(
+                id = o.optString("id", UUID.randomUUID().toString()),
+                name = o.optString("name", "未命名脚本"),
+                code = o.optString("code"),
+                matchRules = (0 until (rules?.length() ?: 0)).mapNotNull { rules?.optString(it) },
+                runAt = o.optString("runAt", "document-idle"),
+                enabled = o.optBoolean("enabled", true)
+            )
+        }
+    )
 
-    suspend fun currentScripts(context: Context): List<Userscript> =
-        scriptsFlow(context).first()
+    fun scriptsFlow(context: Context): Flow<List<Userscript>> = store.flow(context)
+
+    suspend fun currentScripts(context: Context): List<Userscript> = store.current(context)
 
     /** 粘贴/导入脚本代码：解析头部元数据后入库 */
     suspend fun addScript(context: Context, code: String): Userscript? {
         if (code.isBlank()) return null
         val script = parseScript(code) ?: return null
-        context.applicationContext.userscriptStore.edit { prefs ->
-            val list = decode(prefs[KEY_SCRIPTS]).filterNot { it.id == script.id }
-            prefs[KEY_SCRIPTS] = encode(list + script)
-        }
+        store.edit(context) { list -> list.filterNot { it.id == script.id } + script }
         return script
     }
 
     suspend fun setEnabled(context: Context, id: String, enabled: Boolean) {
-        context.applicationContext.userscriptStore.edit { prefs ->
-            val updated = decode(prefs[KEY_SCRIPTS]).map {
-                if (it.id == id) it.copy(enabled = enabled) else it
-            }
-            prefs[KEY_SCRIPTS] = encode(updated)
+        store.edit(context) { list ->
+            list.map { if (it.id == id) it.copy(enabled = enabled) else it }
         }
     }
 
     suspend fun removeScript(context: Context, id: String) {
-        context.applicationContext.userscriptStore.edit { prefs ->
-            prefs[KEY_SCRIPTS] = encode(decode(prefs[KEY_SCRIPTS]).filterNot { it.id == id })
-        }
+        store.edit(context) { list -> list.filterNot { it.id == id } }
     }
 
     /** 解析脚本头部元数据块 ==UserScript== ... ==/UserScript== */
@@ -111,37 +128,4 @@ object UserscriptManager {
         return Regex("^$escaped$", RegexOption.IGNORE_CASE)
     }
 
-    private fun encode(scripts: List<Userscript>): String {
-        val array = JSONArray()
-        scripts.forEach { s ->
-            val rules = JSONArray()
-            s.matchRules.forEach { rules.put(it) }
-            array.put(
-                JSONObject()
-                    .put("id", s.id)
-                    .put("name", s.name)
-                    .put("code", s.code)
-                    .put("matchRules", rules)
-                    .put("runAt", s.runAt)
-                    .put("enabled", s.enabled)
-            )
-        }
-        return array.toString()
-    }
-
-    private fun decode(json: String?): List<Userscript> = runCatching {
-        val array = JSONArray(json ?: "[]")
-        (0 until array.length()).mapNotNull { i ->
-            val o = array.optJSONObject(i) ?: return@mapNotNull null
-            val rules = o.optJSONArray("matchRules")
-            Userscript(
-                id = o.optString("id", UUID.randomUUID().toString()),
-                name = o.optString("name", "未命名脚本"),
-                code = o.optString("code"),
-                matchRules = (0 until (rules?.length() ?: 0)).mapNotNull { rules?.optString(it) },
-                runAt = o.optString("runAt", "document-idle"),
-                enabled = o.optBoolean("enabled", true)
-            )
-        }
-    }.getOrDefault(emptyList())
 }

@@ -144,6 +144,9 @@ dependencies {
     // ===== 单元测试（纯 JVM：./gradlew :app:testDebugUnitTest）=====
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
+    // JVM 单元测试里 android.jar 的 org.json 是桩实现（调用即抛 "not mocked"），
+    // 用官方 org.json 覆盖，才能测 JsonListStore 这类纯 JSON 编解码逻辑
+    testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
