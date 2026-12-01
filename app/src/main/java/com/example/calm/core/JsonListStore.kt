@@ -31,6 +31,11 @@ import org.json.JSONObject
  * - **key 支持动态**。`ReaderMarks` 用「书路径 sha1」当 key，所以 [keyFactory]
  *   接收 Context 返回 Preferences.Key。
  * - 用 org.json（项目既有依赖），不引入 kotlinx.serialization，保持包体不变。
+ *
+ * **格式兼容性注意**：`org.json` 的 `JSONObject` 内部按字母序重排键，写出的 JSON 字符串里
+ * 字段顺序与 put 顺序不一定一致（如 `{"addedAt":..,"folder":..,"title":..,"url":..}`）。
+ * 读回不受影响（解码按字段名取值），但**不要用字符串相等断言「格式未变」**，
+ * 应比较「键集合 + 值」（见 JsonListStoreTest 里的 assertJsonEquals）。
  */
 class JsonListStore<T>(
     private val storeRef: (Context) -> DataStore<Preferences>,

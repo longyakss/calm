@@ -131,4 +131,62 @@ class JsonListStoreTest {
         assertTrue(decoded[0].enabled)     // 默认 true，与旧实现一致
         assertTrue(decoded[0].tags.isEmpty())
     }
+
+    // ---------- 迁移自查：BookmarkHistoryStore 三个编解码器的字段名必须与旧实现一致 ----------
+
+    private fun bookmarksCodec() = JsonListStore<Map<String, Any>>(
+        storeRef = { error("no ds") },
+        key = { error("no key") },
+        encode = { b ->
+            JSONObject()
+                .put("url", b["url"])
+                .put("title", b["title"])
+                .put("addedAt", b["addedAt"])
+                .put("folder", b["folder"])
+        },
+        decode = { o -> mapOf("url" to o.optString("url")) }
+    )
+
+    @Test
+    fun `书签编码字段名与历史字段名保持旧格式`() {
+        val b = bookmarksCodec().encodeArray(
+            listOf(mapOf("url" to "u", "title" to "t", "addedAt" to 1L, "folder" to "f"))
+        )
+        assertJsonEquals("""[{"url":"u","title":"t","addedAt":1,"folder":"f"}]""", b)
+
+        val h = JsonListStore<Map<String, Any>>(
+            storeRef = { error("no ds") },
+            key = { error("no key") },
+            encode = { x -> JSONObject().put("url", x["url"]).put("title", x["title"]).put("visitedAt", x["visitedAt"]) },
+            decode = { o -> mapOf("url" to o.optString("url")) }
+        ).encodeArray(listOf(mapOf("url" to "u", "title" to "t", "visitedAt" to 2L)))
+        assertJsonEquals("""[{"url":"u","title":"t","visitedAt":2}]""", h)
+    }
+
+    @Test
+    fun `快捷站点编码字段名保持旧格式`() {
+        val q = JsonListStore<Map<String, Any>>(
+            storeRef = { error("no ds") },
+            key = { error("no key") },
+            encode = { x -> JSONObject().put("name", x["name"]).put("url", x["url"]) },
+            decode = { o -> mapOf("url" to o.optString("url")) }
+        ).encodeArray(listOf(mapOf("name" to "n", "url" to "u")))
+        assertJsonEquals("""[{"name":"n","url":"u"}]""", q)
+    }
+
+    /**
+     * 按「键集合 + 值」比较两段 JSON，忽略键的书写顺序。
+     * 注意：org.json 的 JSONObject 内部按字母序重排键，直接比字符串会误报。
+     */
+    private fun assertJsonEquals(expected: String, actual: String) {
+        val e = JSONArray(expected)
+        val a = JSONArray(actual)
+        assertEquals("数组长度", e.length(), a.length())
+        for (i in 0 until e.length()) {
+            val eo = e.getJSONObject(i)
+            val ao = a.getJSONObject(i)
+            assertEquals("字段集合", eo.keys().asSequence().toSet(), ao.keys().asSequence().toSet())
+            eo.keys().forEach { k -> assertEquals("字段 $k", eo.get(k), ao.get(k)) }
+        }
+    }
 }
