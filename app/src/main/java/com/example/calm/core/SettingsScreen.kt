@@ -35,7 +35,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +67,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+    var showBackup by remember { mutableStateOf(false) }
 
     // 主题状态（ThemeManager 全局可变状态）
     val themeColor = ThemeManager.themeColor
@@ -210,6 +213,7 @@ fun SettingsScreen(
         // ================= 数据 =================
         SectionTitle("数据")
         NavRow(title = "操作日志", subtitle = "保留 24 小时，可复制/清空") { onOpenLogs() }
+        NavRow(title = "备份与恢复", subtitle = "导出书签/历史/设置/阅读进度") { showBackup = true }
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
@@ -238,6 +242,7 @@ fun SettingsScreen(
             )
         }
         Spacer(Modifier.height(24.dp))
+        if (showBackup) BackupExportDialog(onDismiss = { showBackup = false })
     }
 }
 

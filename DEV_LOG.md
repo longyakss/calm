@@ -9,6 +9,22 @@
 > **写什么**：为什么这样改（决策依据）、踩到的坑与解法、影响到的其他模块。
 > **不写**：逐行 diff（git 里有）、纯状态同步。
 
+## 2026-12-02｜数据备份与恢复：阶段 A 本地导出
+
+**背景**：用户确认的备份需求（`ARCHITECTURE.md §8.2.1`）。本阶段先落地「常规数据本地导出」。
+
+**做了什么**
+- `core/DataBackup.kt`（新）：导出核心。书签/历史/设置/阅读进度 → JSON（全量恢复）+ 书签 HTML（Chrome/Edge/Firefox 可导入）+ CSV（书签/历史，Excel 可看）；落盘 `Download/Documents/`（全盘权限）或应用专属目录。
+- `core/BackupDialog.kt`（新）：导出面板。勾选（默认全选，可取消全选）+ 导出 + 结果提示 + FileProvider 分享。
+- `core/SettingsScreen.kt`：「数据」区新增「备份与恢复」入口。
+- 配套（前一 commit `edf1870`）：下载分类子文件夹中文化→英文化（Videos/Music/Pictures/Documents/Archives/Apps/Others），仅物理目录名，下载中心/文件管理的中文显示标签不变。
+
+**设置导出的范围**：主题（深色/主题色/护眼遮罩）、阅读排版 ×3 场景、强制内置播放器、GitHub 加速、TTS 源（原样导出持久化 JSON）。**不含** AI apiKey 与多身份 Cookie（这两项作为可选勾选，留待后续小步）。
+
+**验证**：`:app:assembleDebug :app:testDebugUnitTest :app:lintDebug` 全绿。端到端导出需在 MuMu/真机跑（本会话无设备，逻辑已过编译+lint）。
+
+**下一步**：阶段 B 本地导入（合并策略）→ 阶段 C 密码库导出 → 阶段 D WebDAV 同步。
+
 ## 2026-12-02｜7 个存量 lint 错误清零 + CI 转硬门禁
 
 **背景**：2026-12-01 遗留的 7 个 lint 错误一直让 CI 只能 continue-on-error。本轮（用户「开始第 0、1 步」）全部修掉并把 CI 转为硬门禁。
