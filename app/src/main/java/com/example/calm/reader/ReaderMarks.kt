@@ -1,5 +1,6 @@
 package com.example.calm.reader
 
+import com.example.calm.core.JsonListStore
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -33,33 +34,52 @@ object ReaderMarks {
         return "marks_$digest"
     }
 
+    /**
+     * 每本书一个 key（路径 sha1），故用动态 keyFactory。
+     * 上限 200 条与 label 截断 120 字的原有语义保留在 encode 里。
+     */
+    private fun storeFor(bookPath: String) = JsonListStore(
+        storeRef = { it.applicationContext.readerMarksStore },
+        key = { androidx.datastore.preferences.core.stringPreferencesKey(keyOf(bookPath)) },
+        encode = codec::encodeOne,
+        decode = codec::decodeOne
+    )
+
     fun marksFlow(context: Context, bookPath: String): Flow<List<ReaderMark>> =
-        context.readerMarksStore.data.map { prefs ->
-            parse(prefs[stringPreferencesKey(keyOf(bookPath))])
-        }
+        storeFor(bookPath).flow(context)
 
     suspend fun addMark(context: Context, bookPath: String, mark: ReaderMark) {
-        context.readerMarksStore.edit { prefs ->
-            val list = parse(prefs[stringPreferencesKey(keyOf(bookPath))])
-                .filterNot { it.chapter == mark.chapter && it.para == mark.para && it.type == mark.type }
-                .toMutableList()
-            list.add(0, mark) // 新的在前
-            prefs[stringPreferencesKey(keyOf(bookPath))] = encode(list)
+        storeFor(bookPath).edit(context) { list ->
+            // 同章节/段落/类型去重，新条目置顶，整体上限 200 条（与旧实现一致）
+            (listOf(mark) + list.filterNot {
+                it.chapter == mark.chapter && it.para == mark.para && it.type == mark.type
+            }).take(200)
         }
     }
 
     suspend fun removeMark(context: Context, bookPath: String, mark: ReaderMark) {
-        context.readerMarksStore.edit { prefs ->
-            val list = parse(prefs[stringPreferencesKey(keyOf(bookPath))])
-                .filterNot { it.ts == mark.ts }
-            prefs[stringPreferencesKey(keyOf(bookPath))] = encode(list)
-        }
+        storeFor(bookPath).edit(context) { list -> list.filterNot { it.ts == mark.ts } }
     }
 
-    fun parse(json: String?): List<ReaderMark> = runCatching {
-        val arr = JSONArray(json ?: "[]")
-        (0 until arr.length()).mapNotNull { i ->
-            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+    /** 公开（CloudSync 云端合并要用）：复用同一套编解码，避免两处格式漂移 */
+    fun parse(json: String?): List<ReaderMark> = codec.decodeArray(json)
+
+    /** 公开：写盘与云端上传共用；保留 200 条上限与 label 截断 */
+    fun encode(list: List<ReaderMark>): String = codec.encodeArray(list.take(200))
+
+    /** 与 Key 无关的编解码器（storeFor 按书路径给 key，这里只要格式） */
+    private val codec = JsonListStore<ReaderMark>(
+        storeRef = { error("codec 不访问 DataStore") },
+        key = { error("codec 不使用 key") },
+        encode = { m ->
+            JSONObject()
+                .put("type", m.type)
+                .put("chapter", m.chapter)
+                .put("para", m.para)
+                .put("label", m.label.take(120))
+                .put("ts", m.ts)
+        },
+        decode = { o ->
             ReaderMark(
                 type = o.optString("type", "bookmark"),
                 chapter = o.optInt("chapter", 0),
@@ -68,19 +88,5 @@ object ReaderMarks {
                 ts = o.optLong("ts", 0L)
             )
         }
-    }.getOrDefault(emptyList())
-
-    fun encode(list: List<ReaderMark>): String {
-        val arr = JSONArray()
-        list.take(200).forEach { m ->
-            arr.put(JSONObject().apply {
-                put("type", m.type)
-                put("chapter", m.chapter)
-                put("para", m.para)
-                put("label", m.label.take(120))
-                put("ts", m.ts)
-            })
-        }
-        return arr.toString()
-    }
+    )
 }

@@ -80,6 +80,11 @@ class JsonListStore<T>(
         return arr.toString()
     }
 
+    /** 单条编解码（供按 key 拆分/组合的场景，如 ReaderMarks 按书路径分 key） */
+    fun encodeOne(item: T): JSONObject = encode(item)
+
+    fun decodeOne(o: JSONObject): T = decode(o)
+
     companion object {
         /** 常用：固定 key 的便捷构造 */
         fun <T> fixed(

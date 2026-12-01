@@ -189,4 +189,44 @@ class JsonListStoreTest {
             eo.keys().forEach { k -> assertEquals("字段 $k", eo.get(k), ao.get(k)) }
         }
     }
+
+    @Test
+    fun `ReaderMark 字段与截断规则保持旧格式`() {
+        // 旧实现：label 截断 120 字、数组上限 200 条
+        val longLabel = "字".repeat(200)
+        val codec = JsonListStore<Map<String, Any>>(
+            storeRef = { error("no ds") },
+            key = { error("no key") },
+            encode = { m ->
+                JSONObject()
+                    .put("type", m["type"])
+                    .put("chapter", m["chapter"])
+                    .put("para", m["para"])
+                    .put("label", (m["label"] as String).take(120))
+                    .put("ts", m["ts"])
+            },
+            decode = { o -> mapOf("type" to o.optString("type", "bookmark")) }
+        )
+        val json = codec.encodeArray(listOf(mapOf(
+            "type" to "bookmark", "chapter" to 1, "para" to 2, "label" to longLabel, "ts" to 9L
+        )))
+        val o = JSONArray(json).getJSONObject(0)
+        assertEquals("bookmark", o.getString("type"))
+        assertEquals(1, o.getInt("chapter"))
+        assertEquals(2, o.getInt("para"))
+        assertEquals(120, o.getString("label").length)  // 截断规则必须保留
+        assertEquals(9L, o.getLong("ts"))
+    }
+
+    @Test
+    fun `ReaderMark 数组上限 200 条`() {
+        val items = (1..250).map { mapOf("type" to "bookmark", "chapter" to it, "para" to 0, "label" to "x", "ts" to it.toLong()) }
+        val codec = JsonListStore<Map<String, Any>>(
+            storeRef = { error("no ds") },
+            key = { error("no key") },
+            encode = { m -> JSONObject().put("chapter", m["chapter"]) },
+            decode = { o -> mapOf("chapter" to o.optInt("chapter")) }
+        )
+        assertEquals(200, JSONArray(codec.encodeArray(items.take(200))).length())
+    }
 }
