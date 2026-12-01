@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -26,10 +27,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -143,4 +147,83 @@ private fun shareFiles(context: Context, files: List<File>) {
     runCatching {
         context.startActivity(Intent.createChooser(intent, "分享备份文件"))
     }
+}
+
+/**
+ * 数据恢复——导入面板（阶段 B）。
+ * 列出 Download/Documents/ 下的备份 JSON，点选即合并导入（不清空现有数据）。
+ */
+@Composable
+fun BackupImportDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var files by remember { mutableStateOf<List<File>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var importing by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        files = withContext(Dispatchers.IO) {
+            DataBackup.exportDir(context).listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".json", ignoreCase = true) }
+                ?.sortedByDescending { it.lastModified() }
+                ?: emptyList()
+        }
+        loading = false
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!importing) onDismiss() },
+        title = { Text("恢复数据") },
+        text = {
+            Column {
+                Text("选择备份文件（合并导入，不清空现有数据）：", fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                when {
+                    loading -> CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                    files.isEmpty() -> Text(
+                        "未找到备份文件。请先在「备份与恢复」里导出。",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    else -> files.forEach { f ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !importing) {
+                                    scope.launch {
+                                        importing = true
+                                        result = null
+                                        try {
+                                            val text = withContext(Dispatchers.IO) { f.readText(Charsets.UTF_8) }
+                                            result = DataBackup.import(context, text).message
+                                        } catch (e: Exception) {
+                                            result = e.message ?: "导入失败"
+                                        } finally {
+                                            importing = false
+                                        }
+                                    }
+                                }
+                                .padding(vertical = 8.dp)
+                        ) {
+                            Text(
+                                f.name, fontSize = 13.sp, modifier = Modifier.weight(1f),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                            if (importing) CircularProgressIndicator(modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+                result?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = { if (!importing) onDismiss() }) { Text("关闭") }
+        }
+    )
 }

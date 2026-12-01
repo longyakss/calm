@@ -4,10 +4,15 @@ import android.content.Context
 import android.os.Build
 import android.os.Environment
 import com.example.calm.browser.BookmarkHistoryStore
+import com.example.calm.browser.BookmarkItem
+import com.example.calm.browser.HistoryItem
+import com.example.calm.browser.VideoPlayPolicy
+import com.example.calm.plugins.GithubProxyManager
 import com.example.calm.reader.BookshelfStore
 import com.example.calm.reader.ReaderMarks
 import com.example.calm.reader.ReaderScene
 import com.example.calm.reader.ReaderSettings
+import com.example.calm.reader.ReaderSkin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -238,5 +243,130 @@ object DataBackup {
         val needsQuote = s.contains(',') || s.contains('"') || s.contains('\n') || s.contains('\r')
         val escaped = s.replace("\"", "\"\"")
         return if (needsQuote) "\"$escaped\"" else escaped
+    }
+
+    // ================= 导入（阶段 B：合并恢复） =================
+
+    data class ImportResult(val message: String)
+
+    /** 从备份 JSON 合并导入；不清空本地，同 URL/同路径去重合并。失败抛可读异常 */
+    suspend fun import(context: Context, jsonText: String): ImportResult = withContext(Dispatchers.IO) {
+        val ctx = context.applicationContext
+        try {
+            val root = JSONObject(jsonText)
+            val parts = mutableListOf<String>()
+
+            root.optJSONArray("bookmarks")?.let { arr ->
+                val items = (0 until arr.length()).mapNotNull { i ->
+                    arr.optJSONObject(i)?.let {
+                        BookmarkItem(
+                            url = it.optString("url"),
+                            title = it.optString("title"),
+                            addedAt = it.optLong("addedAt", 0L),
+                            folder = it.optString("folder", "")
+                        )
+                    }
+                }.filter { it.url.isNotBlank() }
+                if (items.isNotEmpty()) {
+                    BookmarkHistoryStore.mergeBookmarks(ctx, items)
+                    parts += "书签 ${items.size} 条"
+                }
+            }
+            root.optJSONArray("quickSites")?.let { arr ->
+                val items = (0 until arr.length()).mapNotNull { i ->
+                    arr.optJSONObject(i)?.let {
+                        BookmarkHistoryStore.QuickSite(it.optString("name"), it.optString("url"))
+                    }
+                }.filter { it.url.isNotBlank() }
+                if (items.isNotEmpty()) {
+                    BookmarkHistoryStore.mergeQuickSites(ctx, items)
+                    parts += "常用站点 ${items.size} 个"
+                }
+            }
+            root.optJSONArray("history")?.let { arr ->
+                val items = (0 until arr.length()).mapNotNull { i ->
+                    arr.optJSONObject(i)?.let {
+                        HistoryItem(it.optString("url"), it.optString("title"), it.optLong("visitedAt", 0L))
+                    }
+                }.filter { it.url.isNotBlank() }
+                if (items.isNotEmpty()) {
+                    BookmarkHistoryStore.mergeHistory(ctx, items)
+                    parts += "历史 ${items.size} 条"
+                }
+            }
+            root.optJSONObject("settings")?.let { restoreSettings(ctx, it); parts += "设置" }
+            root.optJSONObject("progress")?.let {
+                val n = restoreProgress(ctx, it)
+                if (n > 0) parts += "阅读进度 $n 本"
+            }
+
+            ImportResult(
+                if (parts.isEmpty()) "备份文件中没有可导入的数据"
+                else "导入完成：${parts.joinToString("、")}"
+            )
+        } catch (e: Exception) {
+            throw IllegalStateException("导入失败：${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    private suspend fun restoreSettings(context: Context, s: JSONObject) {
+        s.optJSONObject("theme")?.let { t ->
+            ThemeManager.applyDarkModeMode(t.optString("darkModeMode", ThemeManager.MODE_SYSTEM))
+            ThemeManager.AppThemeColor.entries.firstOrNull { it.name == t.optString("themeColor") }
+                ?.let { ThemeManager.applyThemeColor(it) }
+            ThemeManager.applyEyeShieldEnabled(t.optBoolean("eyeShieldEnabled", false))
+            ThemeManager.applyEyeShieldAlpha(t.optDouble("eyeShieldAlpha", 0.25).toFloat())
+        }
+        s.optJSONObject("readerStyle")?.let { styles ->
+            ReaderScene.entries.forEach { scene ->
+                styles.optJSONObject(scene.key)?.let { o ->
+                    val cur = ReaderSettings.load(context, scene)
+                    ReaderSettings.save(context, scene, cur.copy(
+                        fontSize = o.optInt("fontSize", cur.fontSize),
+                        lineSpacing = o.optDouble("lineSpacing", cur.lineSpacing.toDouble()).toFloat(),
+                        paragraphSpacing = o.optInt("paragraphSpacing", cur.paragraphSpacing),
+                        horizontalPadding = o.optInt("hPadding", cur.horizontalPadding),
+                        skin = runCatching { ReaderSkin.valueOf(o.optString("skin", cur.skin.name)) }
+                            .getOrDefault(cur.skin),
+                        customFontPath = o.optString("customFontPath", "").ifBlank { null },
+                        firstLineIndent = o.optBoolean("firstIndent", cur.firstLineIndent)
+                    ))
+                }
+            }
+        }
+        if (s.has("forceInternalPlayer")) {
+            VideoPlayPolicy.applyForceInternalPlayer(s.getBoolean("forceInternalPlayer"))
+        }
+        s.optJSONObject("github")?.let { gh ->
+            if (gh.has("ghDirect")) {
+                context.getSharedPreferences("calm_github_prefs", Context.MODE_PRIVATE)
+                    .edit().putBoolean("ghDirect", gh.getBoolean("ghDirect")).apply()
+            }
+            if (gh.has("ghMirrorEnabled")) GithubProxyManager.mirrorEnabled = gh.getBoolean("ghMirrorEnabled")
+            if (gh.has("ghMirrorTemplate")) GithubProxyManager.mirrorTemplate = gh.getString("ghMirrorTemplate")
+        }
+        if (s.has("ttsSource")) {
+            val v = s.optString("ttsSource", "")
+            if (v.isNotBlank()) {
+                context.getSharedPreferences("calm_tts_settings", Context.MODE_PRIVATE)
+                    .edit().putString("source", v).apply()
+            }
+        }
+    }
+
+    private suspend fun restoreProgress(context: Context, p: JSONObject): Int {
+        val books = BookshelfStore.decode(p.optJSONArray("books")?.toString() ?: "[]")
+        if (books.isNotEmpty()) BookshelfStore.replaceAll(context, books)
+        val marksObj = p.optJSONObject("marks")
+        if (marksObj != null) {
+            val entryMap = BookshelfStore.currentBooks(context)
+                .associate { ReaderMarks.keyOf(it.path) to it.path }
+            marksObj.keys().forEach { key ->
+                val localPath = entryMap[key] ?: return@forEach
+                val list = ReaderMarks.parse(marksObj.optJSONArray(key)?.toString())
+                list.forEach { ReaderMarks.addMark(context, localPath, it) }
+            }
+        }
+        return books.size
     }
 }

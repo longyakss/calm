@@ -155,4 +155,35 @@ object BookmarkHistoryStore {
         quickSites.edit(context) { list -> list.filterNot { it.url == url } }
     }
 
+    // ================= 备份恢复（合并导入） =================
+
+    /** 合并导入书签：同 URL 远端覆盖，新增追加，按 addedAt 降序 */
+    suspend fun mergeBookmarks(context: Context, incoming: List<BookmarkItem>) {
+        bookmarks.edit(context) { list ->
+            val byUrl = list.associateBy { it.url }.toMutableMap()
+            incoming.forEach { byUrl[it.url] = it }
+            byUrl.values.sortedByDescending { it.addedAt }
+        }
+    }
+
+    /** 合并导入历史：同 URL 保留 visitedAt 较新者，整体按时间降序截断 500 */
+    suspend fun mergeHistory(context: Context, incoming: List<HistoryItem>) {
+        history.edit(context) { list ->
+            val byUrl = list.associateBy { it.url }.toMutableMap()
+            incoming.forEach { i ->
+                val cur = byUrl[i.url]
+                if (cur == null || i.visitedAt > cur.visitedAt) byUrl[i.url] = i
+            }
+            byUrl.values.sortedByDescending { it.visitedAt }.take(HISTORY_LIMIT)
+        }
+    }
+
+    /** 合并导入常用站点：同 URL 远端覆盖，新增追加 */
+    suspend fun mergeQuickSites(context: Context, incoming: List<QuickSite>) {
+        quickSites.edit(context) { list ->
+            val byUrl = list.associateBy { it.url }.toMutableMap()
+            incoming.forEach { byUrl[it.url] = it }
+            byUrl.values.toList()
+        }
+    }
 }
