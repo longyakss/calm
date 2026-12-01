@@ -3,6 +3,7 @@ package com.example.calm
 import com.example.calm.ui.icons.CalmIcons
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -169,7 +170,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         ExternalWeb.resolve(intent)
     }
 
-    /** 阅读场景（漫画/小说）音量键翻页/翻章 */
+    /** 阅读场景（漫画/小说）音量键翻页/翻章；dispatchKeyEvent 在 ComponentActivity 被 @RestrictTo，此处是有意覆盖 */
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         if (com.example.calm.reader.ReaderShortcuts.active && event.action == android.view.KeyEvent.ACTION_DOWN) {
             when (event.keyCode) {

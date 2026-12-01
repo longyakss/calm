@@ -6,6 +6,7 @@ import com.example.calm.core.Formatters
 import android.content.Context
 import android.media.AudioManager
 import android.view.WindowManager
+import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture

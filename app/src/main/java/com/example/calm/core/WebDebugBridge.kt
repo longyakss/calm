@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.util.Log
 import android.webkit.WebView
+import androidx.core.content.ContextCompat
 import com.example.calm.browser.BrowserTabManager
 
 /**
@@ -39,13 +40,8 @@ object WebDebugBridge {
     fun install(context: Context) {
         if (!com.example.calm.BuildConfig.DEBUG) return
         runCatching {
-            // RECEIVER_EXPORTED 是 API 33 常量，minSdk 26 不能直接引用；按 SDK 分支注册
-            if (android.os.Build.VERSION.SDK_INT >= 33) {
-                context.registerReceiver(receiver, IntentFilter(ACTION), Context.RECEIVER_EXPORTED)
-            } else {
-                @Suppress("DEPRECATION")
-                context.registerReceiver(receiver, IntentFilter(ACTION))
-            }
+            // DEBUG 可观测性桥：需被 adb 隐式广播命中，故 EXPORTED；仅 debug 构建注册
+            ContextCompat.registerReceiver(context, receiver, IntentFilter(ACTION), ContextCompat.RECEIVER_EXPORTED)
             Log.i(TAG, "WebDebugBridge 已启用（debug 构建）")
         }.onFailure { Log.w(TAG, "WebDebugBridge 注册失败：${it.message}") }
     }

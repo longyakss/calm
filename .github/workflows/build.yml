@@ -40,10 +40,9 @@ jobs:
           path: app/build/reports/tests/testDebugUnitTest
           if-no-files-found: ignore
 
-      # 静态检查护栏（2026-12-01 加）：当前存量 7 个 lint 错误尚未清理，
-      # 先 continue-on-error 只出报告不挂构建；存量清零后去掉该开关改为硬门禁。
+      # 静态检查护栏（2026-12-01 加，2026-12-02 转硬门禁）：7 个存量 lint 错误已清零，
+      # lintDebug 失败即挂构建，阻止带病提交。
       - name: Android Lint
-        continue-on-error: true
         run: ./gradlew :app:lintDebug --no-daemon
 
       - name: Upload lint report

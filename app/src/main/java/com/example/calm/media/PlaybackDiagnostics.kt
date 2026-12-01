@@ -6,9 +6,11 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.os.Build
+import androidx.annotation.OptIn
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.util.UnstableApi
 import java.io.File
 
 /**
@@ -81,6 +83,7 @@ object PlaybackDiagnostics {
     // ================= 2. 片源编码识别 =================
 
     /** 视频轨编码（从 ExoPlayer 的 Format 判断；未知返回 null） */
+    @OptIn(UnstableApi::class)
     fun codecOf(format: Format?): VideoCodec? {
         val mime = format?.sampleMimeType ?: return null
         return when {

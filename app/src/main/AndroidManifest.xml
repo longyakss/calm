@@ -40,8 +40,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- 系统级「用 Calm 打开」：视频/音频（复刻旧版 PlayerActivity 的 VIEW 入口） -->
-            <intent-filter>
+            <!-- 系统级「用 Calm 打开」：视频/音频（复刻旧版 PlayerActivity 的 VIEW 入口）。
+                 含 http/https scheme 是为出现在「用其他应用打开」候选里（非 App Link，故无 BROWSABLE/host） -->
+            <intent-filter tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" />
