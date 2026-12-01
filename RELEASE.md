@@ -18,7 +18,7 @@
 
 ## 1. 改版本号
 
-`calm/app/build.gradle.kts`：
+`app/build.gradle.kts`：
 
 ```kotlin
 versionCode = 1        // 每次发版 +1，只能增不能减
@@ -89,7 +89,7 @@ echo "EXIT=$?"
 
 | 场景 | 位置 |
 |---|---|
-| 本地构建 | `calm/release.keystore` + `calm/keystore.properties`（已在 `.gitignore`） |
+| 本地构建 | `release.keystore` + `keystore.properties`（已在 `.gitignore`） |
 | 备份 | `calm-旧版备份/release.keystore` + `keystore.properties` |
 | CI | GitHub Actions Secrets：`CALM_KEYSTORE_BASE64` / `CALM_STORE_PASSWORD` / `CALM_KEY_ALIAS` / `CALM_KEY_PASSWORD` |
 

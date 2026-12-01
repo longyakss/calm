@@ -15,7 +15,7 @@
 一键全量（构建 + 安装 + 单元测试 + UI 回归）：
 
 ```bash
-cd calm/scripts && ./ui-regress.sh --all
+cd scripts && ./ui-regress.sh --all
 ```
 
 ---
@@ -86,10 +86,10 @@ cd calm/scripts && ./ui-regress.sh --all
 
 | 脚本 | 作用 |
 |---|---|
-| `calm/scripts/adb-ui.sh` | UI 操作原语：`tap / long / swipe / text / key / dump / find / has / wait / shot / start / stop`；加固原语 `tap_text / tap_desc / scroll_to / reset` |
-| `calm/scripts/crash-watch.sh` | 崩溃监控：`--start` 记起点 → `--check` 查 FATAL/ANR 并打印堆栈，有崩溃 `exit 1`（已接入 `ui-regress.sh`） |
+| `scripts/adb-ui.sh` | UI 操作原语：`tap / long / swipe / text / key / dump / find / has / wait / shot / start / stop`；加固原语 `tap_text / tap_desc / scroll_to / reset` |
+| `scripts/crash-watch.sh` | 崩溃监控：`--start` 记起点 → `--check` 查 FATAL/ANR 并打印堆栈，有崩溃 `exit 1`（已接入 `ui-regress.sh`） |
 | `adb-ui.sh eval` / `jseval` | 对当前 WebView 执行 JS（debug 构建）：`eval "document.title"` 结果进 logcat `CalmDebug`；`jseval` 直接抓回 `result=xxx` |
-| `calm/scripts/ui-regress.sh` | 组合断言；`--build` 先构建安装、`--unit` 先跑单元测试、`--all` 全量 |
+| `scripts/ui-regress.sh` | 组合断言；`--build` 先构建安装、`--unit` 先跑单元测试、`--all` 全量 |
 
 `find` 支持精确匹配：`./adb-ui.sh find "=下载"`（不带 `=` 是正则匹配，容易命中「下载中」这类近似项）。
 
