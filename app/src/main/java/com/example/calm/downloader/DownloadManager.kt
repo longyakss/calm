@@ -266,17 +266,17 @@ object DownloadManager {
         }.also { it.mkdirs() }
     }
 
-    /** 按文件扩展名归类下载子文件夹（与下载中心分组标签一致） */
+    /** 按文件扩展名归类下载子文件夹（英文目录名，便于跨设备/跨平台访问；显示标签在下载中心另有一套中文分组） */
     private fun typeFolder(fileName: String): String {
         val ext = fileName.substringAfterLast('.', "").lowercase()
         return when (ext) {
-            "mp4", "mkv", "webm", "avi", "mov", "flv", "ts", "m4v" -> "视频"
-            "mp3", "m4a", "aac", "wav", "ogg", "flac" -> "音频"
-            "png", "jpg", "jpeg", "webp", "gif", "bmp" -> "图片"
-            "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "epub" -> "文档"
-            "zip", "rar", "7z", "gz", "tar", "cbz" -> "压缩包"
-            "apk" -> "安装包"
-            else -> "其他"
+            "mp4", "mkv", "webm", "avi", "mov", "flv", "ts", "m4v" -> "Videos"
+            "mp3", "m4a", "aac", "wav", "ogg", "flac" -> "Music"
+            "png", "jpg", "jpeg", "webp", "gif", "bmp" -> "Pictures"
+            "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "epub" -> "Documents"
+            "zip", "rar", "7z", "gz", "tar", "cbz" -> "Archives"
+            "apk" -> "Apps"
+            else -> "Others"
         }
     }
 

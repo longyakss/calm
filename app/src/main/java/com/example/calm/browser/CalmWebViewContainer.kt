@@ -922,12 +922,12 @@ class CalmBridge(
                 File(
                     android.os.Environment.getExternalStoragePublicDirectory(
                         android.os.Environment.DIRECTORY_DOWNLOADS
-                    ), "文档"
+                    ), "Documents"
                 )
             } else {
                 File(
                     context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
-                        ?: context.filesDir, "文档"
+                        ?: context.filesDir, "Documents"
                 )
             }
             dir.mkdirs()
