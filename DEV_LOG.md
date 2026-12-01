@@ -9,6 +9,21 @@
 > **写什么**：为什么这样改（决策依据）、踩到的坑与解法、影响到的其他模块。
 > **不写**：逐行 diff（git 里有）、纯状态同步。
 
+## 2026-12-02｜7 个存量 lint 错误清零 + CI 转硬门禁
+
+**背景**：2026-12-01 遗留的 7 个 lint 错误一直让 CI 只能 continue-on-error。本轮（用户「开始第 0、1 步」）全部修掉并把 CI 转为硬门禁。
+
+**修了什么**（逐项）
+- `AndroidManifest.xml:44` AppLinkUrlError —— 视频/音频 VIEW 过滤器含 http/https scheme（用于「用其他应用打开」候选，非 App Link），加 `tools:ignore="AppLinkUrlError"` 并注释说明。
+- `core/WebDebugBridge.kt:47` UnspecifiedRegisterReceiverFlag —— `<33` 分支的 2 参 registerReceiver 改 `ContextCompat.registerReceiver(..., RECEIVER_EXPORTED)`，删掉 SDK 分支（ContextCompat 内部处理）。
+- `MainActivity.kt` RestrictedApi ×3 —— 覆盖 `ComponentActivity.dispatchKeyEvent`（音量键翻页是有意覆盖），加 `@SuppressLint("RestrictedApi")`。
+- `media/FloatingVideoWindow.kt:139` UnsafeOptInUsageError —— 缺 `import androidx.annotation.OptIn`，导致 `@OptIn` 落到 kotlin.OptIn 不生效（正是踩坑经验 §1.3 的坑）；补 import。
+- `media/PlaybackDiagnostics.kt:89` UnsafeOptInUsageError —— `codecOf` 用 `MimeTypes.VIDEO_VP9`（UnstableApi）无 opt-in；补 `@OptIn(UnstableApi::class)`。
+
+**验证**：`:app:assembleDebug :app:testDebugUnitTest :app:lintDebug` 一次全绿（BUILD SUCCESSFUL）。
+
+**同时**：数据备份与恢复需求已写入 `ARCHITECTURE.md §8.2.1`（用户确认的完整规格，待实施）。
+
 ## 2026-12-01｜安全护栏改造 + dsh 迁移准备（无业务代码改动）
 
 **背景**：用户不懂代码；主力开发后续转移到本机 dsh CLI（标准模式），hy4 flash 经 dsh-workbuddy-connect 接入只做边缘工作。审计发现文档过期（引用已删的 SafeIO.kt）、自动 commit 无门禁、CI 无静态检查、toml 版本陷阱等隐患，本次全部堵上。
