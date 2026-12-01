@@ -13,6 +13,8 @@ import com.example.calm.reader.ReaderMarks
 import com.example.calm.reader.ReaderScene
 import com.example.calm.reader.ReaderSettings
 import com.example.calm.reader.ReaderSkin
+import com.example.calm.vault.PasswordVaultRepository
+import com.example.calm.vault.VaultEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -95,6 +97,10 @@ object DataBackup {
         }
 
     // ================= JSON（全量） =================
+
+    /** 全量 JSON（所有数据类型）；供 WebDAV 云同步复用 */
+    suspend fun buildFullJson(context: Context): String =
+        buildJson(context.applicationContext, DataType.entries.toSet())
 
     private suspend fun buildJson(context: Context, selected: Set<DataType>): String {
         val root = JSONObject()
@@ -368,5 +374,76 @@ object DataBackup {
             }
         }
         return books.size
+    }
+
+    // ================= 密码库导出（阶段 C） =================
+
+    enum class VaultFormat(val label: String) {
+        JSON("JSON（明文）"),
+        CSV("CSV（明文，可导入 Bitwarden/1Password/KeePass）"),
+        CALMBACKUP("加密 .calmbackup")
+    }
+
+    /** 导出密码库（单独，不与常规数据混合）。JSON/CSV 为明文，.calmbackup 用导出密码加密 */
+    suspend fun exportVault(
+        context: Context,
+        formats: Set<VaultFormat>,
+        exportPassword: String?
+    ): ExportResult = withContext(Dispatchers.IO) {
+        val ctx = context.applicationContext
+        if (!PasswordVaultRepository.isInitialized(ctx)) {
+            throw IllegalStateException("尚未设置密码库")
+        }
+        val entries = PasswordVaultRepository.loadEntries(ctx)
+        val dir = exportDir(ctx)
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val written = mutableListOf<File>()
+        try {
+            if (VaultFormat.JSON in formats) {
+                val f = File(dir, "Calm_vault_$stamp.json")
+                f.writeText(buildVaultJson(entries), Charsets.UTF_8)
+                written += f
+            }
+            if (VaultFormat.CSV in formats) {
+                val f = File(dir, "Calm_vault_$stamp.csv")
+                f.writeText(buildVaultCsv(entries), Charsets.UTF_8)
+                written += f
+            }
+            if (VaultFormat.CALMBACKUP in formats) {
+                if (exportPassword.isNullOrBlank()) throw IllegalStateException("导出 .calmbackup 需要设置导出密码")
+                val f = File(dir, "Calm_vault_$stamp.calmbackup")
+                if (!PasswordVaultRepository.exportVault(ctx, exportPassword, f)) {
+                    throw IllegalStateException(".calmbackup 导出失败")
+                }
+                written += f
+            }
+            ExportResult(written, "已导出 ${written.size} 个文件到 ${dir.absolutePath}")
+        } catch (e: Exception) {
+            throw IllegalStateException("密码库导出失败：${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    private fun buildVaultJson(entries: List<VaultEntry>): String {
+        val arr = JSONArray()
+        entries.forEach { e ->
+            arr.put(
+                JSONObject()
+                    .put("domain", e.domain)
+                    .put("username", e.username)
+                    .put("password", e.password)
+                    .put("note", e.note)
+            )
+        }
+        return arr.toString(2)
+    }
+
+    private fun buildVaultCsv(entries: List<VaultEntry>): String {
+        val sb = StringBuilder("name,url,username,password,notes\r\n")
+        entries.forEach { e ->
+            sb.append(csvField(e.domain)).append(',').append(csvField(e.domain)).append(',')
+                .append(csvField(e.username)).append(',').append(csvField(e.password)).append(',')
+                .append(csvField(e.note)).append("\r\n")
+        }
+        return sb.toString()
     }
 }

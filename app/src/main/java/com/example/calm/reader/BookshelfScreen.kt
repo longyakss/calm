@@ -1,6 +1,7 @@
 package com.example.calm.reader
 
 import com.example.calm.ui.icons.CalmIcons
+import com.example.calm.core.BackupSync
 
 import android.content.Context
 import androidx.compose.foundation.clickable
@@ -399,7 +400,7 @@ fun BookshelfScreen(
  * 进度云同步面板（功能清单 #4）：WebDAV 配置 + 上传/拉取。
  * 上传 = 书架 + 书签/划线 + 阅读排版；拉取 = 降级合并（本地进度更新者优先）。
  */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun CloudSyncSheet(context: android.content.Context, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -411,6 +412,7 @@ private fun CloudSyncSheet(context: android.content.Context, onDismiss: () -> Un
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     var lastSync by remember { mutableStateOf("") }
+    val autoDays by BackupSync.intervalFlow(context).collectAsState(initial = 0)
 
     LaunchedEffect(saved) {
         if (saved.url.isNotBlank() && url.isBlank()) {
@@ -423,9 +425,9 @@ private fun CloudSyncSheet(context: android.content.Context, onDismiss: () -> Un
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-            Text("阅读进度云同步", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("数据云同步（WebDAV）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                "通过 WebDAV 备份书架、书签与阅读排版(Nextcloud/坚果云/群晖均可)",
+                "通过 WebDAV 备份书签/历史/设置/阅读进度（坚果云默认可用，Nextcloud/群晖均可）",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
@@ -433,7 +435,7 @@ private fun CloudSyncSheet(context: android.content.Context, onDismiss: () -> Un
             OutlinedTextField(
                 value = url, onValueChange = { url = it }, singleLine = true,
                 label = { Text("WebDAV 地址") },
-                placeholder = { Text("https://dav.example.com/remote.php/dav/files/用户名/") },
+                placeholder = { Text("坚果云：https://dav.jianguoyun.com/dav/") },
                 modifier = Modifier.fillMaxWidth()
             )
             Row(modifier = Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -451,6 +453,17 @@ private fun CloudSyncSheet(context: android.content.Context, onDismiss: () -> Un
                 label = { Text("远程目录") },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
             )
+            Text("自动备份频率", fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                listOf(0 to "手动", 1 to "每天", 3 to "每3天", 7 to "每周", 15 to "每15天", 30 to "每月")
+                    .forEach { (d, label) ->
+                        FilterChip(
+                            selected = autoDays == d,
+                            onClick = { scope.launch { BackupSync.saveInterval(context, d) } },
+                            label = { Text(label, fontSize = 12.sp) }
+                        )
+                    }
+            }
             Row(modifier = Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     enabled = !busy && url.isNotBlank(),

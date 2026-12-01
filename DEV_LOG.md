@@ -25,6 +25,16 @@
 
 **下一步**：阶段 B 本地导入（合并策略）→ 阶段 C 密码库导出 → 阶段 D WebDAV 同步。
 
+## 2026-12-02｜数据备份：阶段 B/C/D 完成
+
+**阶段 B 本地导入（合并）**：`DataBackup.import`（JSON → 合并到本地，不清空）；`BookmarkHistoryStore` 新增 `mergeBookmarks/mergeHistory/mergeQuickSites`（同 URL 覆盖、历史按 visitedAt 取新、上限 500）；`BackupImportDialog` 列出备份文件点选即导。
+
+**阶段 C 密码库导出**：`DataBackup.exportVault`（JSON 明文 / CSV 明文可导入 Bitwarden 等 / `.calmbackup` 加密，复用现有 `PasswordVaultRepository.exportVault`）；`VaultExportDialog` 顶部明文风险提示 + 格式勾选 + `.calmbackup` 导出密码。
+
+**阶段 D WebDAV 全量同步**：`CloudSync` 改为全量（`buildPayload`→`DataBackup.buildFullJson`；`pullAndMerge`→`DataBackup.import` 合并）；新增 `core/BackupSync.kt`（间隔天数 DataStore + WorkManager 周期 Worker，1/3/7/15/30 天）；同步面板改「数据云同步」，坚果云占位提示 + 自动备份频率 FilterChip。
+
+**验证**：`:app:assembleDebug :app:testDebugUnitTest :app:lintDebug` 全绿。云同步端到端需真实 WebDAV 账号验证。
+
 ## 2026-12-02｜7 个存量 lint 错误清零 + CI 转硬门禁
 
 **背景**：2026-12-01 遗留的 7 个 lint 错误一直让 CI 只能 continue-on-error。本轮（用户「开始第 0、1 步」）全部修掉并把 CI 转为硬门禁。

@@ -135,7 +135,7 @@ fun BackupExportDialog(onDismiss: () -> Unit) {
     )
 }
 
-private fun shareFiles(context: Context, files: List<File>) {
+internal fun shareFiles(context: Context, files: List<File>) {
     val uris = files.map {
         FileProvider.getUriForFile(context, "com.example.calm.fileprovider", it)
     }
