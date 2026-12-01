@@ -86,7 +86,7 @@ fun AiChatSheet(onDismiss: () -> Unit) {
                 Icon(CalmIcons.AutoAwesome, contentDescription = null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(6.dp))
                 Text("AI 助手", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                TextButton(onClick = { messages = emptyList() }) { Text("清空", fontSize = 12.sp) }
+                TextButton(enabled = !streaming, onClick = { messages = emptyList() }) { Text("清空", fontSize = 12.sp) }
                 IconButton(onClick = { showSettings = true }) {
                     Icon(Icons.Default.Settings, contentDescription = "AI 配置", Modifier.size(18.dp))
                 }
@@ -117,7 +117,7 @@ fun AiChatSheet(onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 6.dp)
             ) {
-                items(messages, key = { System.identityHashCode(it) }) { (role, content) ->
+                items(messages) { (role, content) ->
                     val isUser = role == "user"
                     Row(
                         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,

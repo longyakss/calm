@@ -46,7 +46,7 @@ object AiAssistantManager {
     }
 
     fun isConfigured(config: AiConfig): Boolean =
-        config.apiKey.isNotBlank() && config.baseUrl.isNotBlank()
+        config.baseUrl.isNotBlank()   // 本地 Ollama 无 apiKey，只要地址即可
 
 
     /**
@@ -102,7 +102,7 @@ object AiAssistantManager {
         }
         val request = Request.Builder()
             .url(url)
-            .header("Authorization", "Bearer ${config.apiKey}")
+            .apply { if (config.apiKey.isNotBlank()) header("Authorization", "Bearer ${config.apiKey}") }
             .post(body.toString().toRequestBody("application/json".toMediaType()))
             .build()
 
@@ -118,12 +118,13 @@ object AiAssistantManager {
                 if (!line.startsWith("data:")) continue
                 val data = line.removePrefix("data:").trim()
                 if (data == "[DONE]") break
-                val delta = runCatching {
-                    JSONObject(data)
-                        .optJSONArray("choices")?.optJSONObject(0)
-                        ?.optJSONObject("delta")?.optString("content")
-                        .orEmpty()
-                }.getOrDefault("")
+                val obj = runCatching { JSONObject(data) }.getOrNull() ?: continue
+                if (obj.has("error")) {
+                    val msg = obj.optJSONObject("error")?.optString("message") ?: "未知错误"
+                    throw IOException("服务端错误：$msg")
+                }
+                val delta = obj.optJSONArray("choices")?.optJSONObject(0)
+                    ?.optJSONObject("delta")?.optString("content").orEmpty()
                 if (delta.isNotEmpty()) {
                     full.append(delta)
                     onDelta(delta)

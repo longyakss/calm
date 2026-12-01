@@ -37,8 +37,6 @@ fun AiSummaryDialog(
     var error by remember { mutableStateOf<String?>(null) }
     var reading by remember { mutableStateOf(false) }
 
-    val config = remember { AiConfig() }
-
     LaunchedEffect(Unit) {
         val cfg = AiAssistantManager.loadConfig(context)
         val text = paragraphs.joinToString("\n").take(8000)
