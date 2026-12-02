@@ -198,10 +198,9 @@ fun NovelReaderScreen(
             fullChapters?.getOrNull(currentChapter)?.content
                 ?: txtIndex?.let { BookParser.loadTxtChapter(book, it, currentChapter) }
         }
-        chapterParagraphs = text.orEmpty()
-            .lines()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
+        chapterParagraphs = splitLongParagraphs(
+            text.orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }
+        )
         loadingChapter = false
         if (listening) startTtsForChapter()
     }
@@ -348,7 +347,7 @@ fun NovelReaderScreen(
                     .padding(bottom = 52.dp, start = 24.dp, end = 24.dp)
                     .height(22.dp)
             )
-        }
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -739,6 +738,27 @@ private fun SourceRow(title: String, subtitle: String, selected: Boolean, onClic
         Column {
             Text(title, fontSize = 14.sp)
             Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.outline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** 超长段落预切分：单个 Text 过大时滑动/划词卡顿；按句读边界切成 ≤maxLen 字的块 */
+private fun splitLongParagraphs(paras: List<String>, maxLen: Int = 800): List<String> {
+    val bounds = charArrayOf('。', '！', '？', '；', '…', '，', '.', '!', '?', ';')
+    return buildList {
+        paras.forEach { para ->
+            if (para.length <= maxLen) {
+                add(para)
+            } else {
+                var rest = para
+                while (rest.length > maxLen) {
+                    val cut = rest.substring(0, maxLen).lastIndexOfAny(bounds)
+                    val at = if (cut > maxLen / 2) cut + 1 else maxLen
+                    add(rest.substring(0, at))
+                    rest = rest.substring(at)
+                }
+                if (rest.isNotEmpty()) add(rest)
+            }
         }
     }
 }

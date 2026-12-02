@@ -90,6 +90,8 @@ fun UnifiedTextReaderView(
 
     androidx.compose.runtime.key(resetScrollKey) {
         Box(modifier = modifier.fillMaxSize().background(Color(style.skin.background))) {
+        // 整列共享一个 SelectionContainer（原先每段一个，段落多时选择机制开销大）
+        SelectionContainer {
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -119,32 +121,31 @@ fun UnifiedTextReaderView(
                 } else {
                     para
                 }
-                SelectionContainer {
-                    Text(
-                        text = displayText,
-                        color = Color(style.skin.textColor),
-                        fontSize = style.fontSize.sp,
-                        lineHeight = (style.fontSize * style.lineSpacing).sp,
-                        fontFamily = typeface?.let { FontFamily(it) } ?: FontFamily.Default,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .combinedClickable(
-                                onClick = {},
-                                onLongClick = { barPara = para; barParaIdx = index }
-                            )
-                            .background(
-                                color = when {
-                                    highlighted -> Color(style.skin.textColor).copy(alpha = 0.12f)
-                                    index in markedParagraphs -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                    else -> Color.Transparent
-                                },
-                                shape = RoundedCornerShape(6.dp)
-                            )
-                            .padding(horizontal = 4.dp)
-                            .padding(bottom = style.paragraphSpacing.dp)
-                    )
-                }
+                Text(
+                    text = displayText,
+                    color = Color(style.skin.textColor),
+                    fontSize = style.fontSize.sp,
+                    lineHeight = (style.fontSize * style.lineSpacing).sp,
+                    fontFamily = typeface?.let { FontFamily(it) } ?: FontFamily.Default,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = { barPara = para; barParaIdx = index }
+                        )
+                        .background(
+                            color = when {
+                                highlighted -> Color(style.skin.textColor).copy(alpha = 0.12f)
+                                index in markedParagraphs -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                else -> Color.Transparent
+                            },
+                            shape = RoundedCornerShape(6.dp)
+                        )
+                        .padding(horizontal = 4.dp)
+                        .padding(bottom = style.paragraphSpacing.dp)
+                )
             }
+        }
         }
         // 划词操作浮条
         barPara?.let { paraText ->
