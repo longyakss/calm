@@ -30,8 +30,9 @@
 
 **做了什么**
 - `AiSettingsSheet` 表单第一行新增「服务商」FilterChip：OpenAI / DeepSeek / Ollama / 自定义。
-- `AiAssistantManager` 新增 `AiProvider` 预设（地址 + 默认模型 + 提示文案）：OpenAI→`api.openai.com/v1`/`gpt-4o-mini`；DeepSeek→`api.deepseek.com/v1`/`deepseek-chat`；Ollama→`10.0.2.2:11434/v1`/`qwen3-coder:30b`；自定义不覆盖用户已填地址/模型。
+- `AiAssistantManager` 新增 `AiProvider` 预设（地址 + 默认模型 + 提示文案）：OpenAI→`api.openai.com/v1`/`gpt-4o-mini`；DeepSeek→`api.deepseek.com/v1`/`deepseek-chat`；Ollama→`127.0.0.1:11434`（**不带 /v1**，模型不预置、按地址自动检测）；自定义不覆盖用户已填地址/模型；自定义不覆盖用户已填地址/模型。
 - 选择预设只覆盖地址与模型，**保留 API Key 与系统提示词**；Ollama 时 Key 标签提示可留空。
+- **Ollama 地址去 /v1 + 模型自动检测**（用户要求）：`AiProvider.apiBase()` 统一规范化根地址，Ollama 请求时自动补 `/v1`（已带不重复）；选中 Ollama 且模型为空时自动拉 `/v1/models` 填入第一个模型，本机 `127.0.0.1` 与模拟器宿主 `10.0.2.2` 互为备选（`ollamaAltHosts`），连不上换另一个再试，仍失败给可见错误；`chatStream` 对空模型报错而非发空请求。
 - `AiConfig` 新增持久化字段 `provider`；旧配置无该字段时按地址推断（openai/deepseek/11434→ollama/其余→自定义），避免把中转站显示成 OpenAI。
 
 **改动文件**
@@ -40,6 +41,7 @@
 **验证**
 - `AiProviderTest` 覆盖预设地址/模型、applyTo 覆盖与保留规则、未知 id 回落；`testDebugUnitTest`、`lintDebug`、`assembleDebug` 通过。
 - MuMu 实例 1 实测：四个 Chip 可切换；OpenAI→DeepSeek→Ollama 地址/模型/提示语实时切换；Ollama 保存后重开面板仍选中 Ollama；点「测试连接」→「连接成功」（host Ollama qwen3-coder:30b，10.0.2.2:11434）。
+- 真机 dc513474（本机 Ollama，`qwen3:4b` Q4_K_M）：选中 Ollama 后自动填 `http://127.0.0.1:11434` + `qwen3:4b`，保存后重开仍在；App 内「测试连接」→「连接成功」（qwen3 默认思考模式，一次测试约 1 分钟）。该版本流式 delta 的思考内容在独立 `reasoning` 字段、`content` 干净，不会把 `<think>` 显示到对话里。
 
 ## 2026-12-02｜EPUB 阅读器：章末被底栏遮挡 + 嵌套目录 + 原版拆章聚合
 

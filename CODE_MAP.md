@@ -130,8 +130,8 @@
 
 | 功能模块 | 核心文件 | 关键函数 |
 |---|---|---|
-| AI 服务（OpenAI 兼容 / Ollama） | `plugins/ai/AiAssistantManager.kt` | `AiConfig`(含 provider)、`AiProvider`(OpenAI/DeepSeek/Ollama/自定义预设 + `applyTo`)、`configFlow`、`loadConfig`、`saveConfig`、`listModels()`、`chatStream()`（SSE） |
-| AI 设置 | `plugins/ai/AiSettingsSheet.kt` | `AiSettingsSheet()`：第一行服务商 FilterChip（自动填接口地址/默认模型，保留 Key 与系统提示词）；Ollama 预设 10.0.2.2 + Key 可留空提示 |
+| AI 服务（OpenAI 兼容 / Ollama） | `plugins/ai/AiAssistantManager.kt` | `AiConfig`(含 provider)、`AiProvider`(OpenAI/DeepSeek/Ollama/自定义预设 + `applyTo`/`apiBase`/`ollamaAltHosts`)、`configFlow`、`loadConfig`、`saveConfig`、`listModels()`、`chatStream()`（SSE） |
+| AI 设置 | `plugins/ai/AiSettingsSheet.kt` | `AiSettingsSheet()`：第一行服务商 FilterChip（自动填接口地址/默认模型，保留 Key 与系统提示词）；Ollama 预设 `127.0.0.1:11434`（不带 /v1，`AiProvider.apiBase` 自动补）+ 模型按地址自动检测（`ollamaAltHosts` 本机↔模拟器宿主互探）+ Key 可留空提示 |
 | AI 对话 | `plugins/ai/AiChatSheet.kt` | `AiChatSheet()`、`send()` |
 | 网页 AI 总结 | `plugins/ai/AiSummaryDialog.kt` | `AiSummaryDialog()`（由阅读模式调用） |
 

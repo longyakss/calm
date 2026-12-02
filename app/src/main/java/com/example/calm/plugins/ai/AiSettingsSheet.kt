@@ -38,6 +38,35 @@ fun AiSettingsSheet(onDismiss: () -> Unit) {
 
     val provider = AiProvider.fromId(config.provider)
 
+    // Ollama：模型不预置，按地址自动检测（/v1/models），取第一个填入；失败可见不静默
+    var detecting by remember { mutableStateOf(false) }
+    var detectError by remember { mutableStateOf<String?>(null) }
+    val latestConfig by rememberUpdatedState(config)
+    LaunchedEffect(config.provider, config.baseUrl) {
+        if (provider != AiProvider.OLLAMA || config.baseUrl.isBlank() || config.model.isNotBlank()) return@LaunchedEffect
+        detecting = true
+        detectError = null
+        // 首选地址连不上时换备选（本机 127.0.0.1 ↔ 模拟器宿主 10.0.2.2）
+        val candidates = listOf(config.baseUrl) + AiProvider.ollamaAltHosts(config.baseUrl)
+        var picked: Pair<String, List<String>>? = null
+        var lastError: Throwable? = null
+        for (addr in candidates) {
+            runCatching { AiAssistantManager.listModels(latestConfig.copy(baseUrl = addr)) }
+                .onSuccess { if (it.isNotEmpty() && picked == null) picked = addr to it }
+                .onFailure { lastError = it }
+            if (picked != null) break
+        }
+        val hit = picked
+        if (hit != null) {
+            // 备选地址探测成功 → 连地址一起换掉，保存后直接可用
+            update(latestConfig.copy(baseUrl = hit.first, model = hit.second.first()))
+        } else {
+            detectError = if (lastError == null) "地址可达但未返回模型，请点「加载」"
+            else "模型检测失败：${lastError.message?.take(80) ?: "网络错误"}"
+        }
+        detecting = false
+    }
+
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -106,8 +135,11 @@ fun AiSettingsSheet(onDismiss: () -> Unit) {
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(8.dp))
+                if (detecting) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                }
                 TextButton(
-                    enabled = !loadingModels && config.baseUrl.isNotBlank(),
+                    enabled = !loadingModels && !detecting && config.baseUrl.isNotBlank(),
                     onClick = {
                         loadingModels = true
                         scope.launch {
@@ -132,6 +164,9 @@ fun AiSettingsSheet(onDismiss: () -> Unit) {
                         Text("加载")
                     }
                 }
+            }
+            detectError?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
             }
             Spacer(Modifier.height(6.dp))
             OutlinedTextField(

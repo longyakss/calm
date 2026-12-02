@@ -13,6 +13,7 @@ class AiProviderTest {
         assertEquals("gpt-4o-mini", AiProvider.OPENAI.defaultModel)
         assertEquals("https://api.deepseek.com/v1", AiProvider.DEEPSEEK.baseUrl)
         assertEquals("deepseek-chat", AiProvider.DEEPSEEK.defaultModel)
+        assertEquals("", AiProvider.OLLAMA.defaultModel) // 模型靠地址自动检测，不预置
         assertTrue("Ollama 预设应指向 11434", AiProvider.OLLAMA.baseUrl.contains("11434"))
     }
 
@@ -38,6 +39,21 @@ class AiProviderTest {
         assertEquals(AiProvider.CUSTOM.id, custom.provider)
         assertEquals("https://my.proxy/v1", custom.baseUrl)
         assertEquals("my-model", custom.model)
+    }
+
+    @Test
+    fun apiBase_ollamaAppendsV1_othersUntouched() {
+        assertEquals("http://10.0.2.2:11434/v1", AiProvider.apiBase("ollama", "http://10.0.2.2:11434"))
+        assertEquals("http://10.0.2.2:11434/v1", AiProvider.apiBase("ollama", "http://10.0.2.2:11434/v1/"))
+        assertEquals("https://api.openai.com/v1", AiProvider.apiBase("openai", "https://api.openai.com/v1/"))
+        assertEquals("https://my.proxy/v1", AiProvider.apiBase("custom", "https://my.proxy/v1"))
+    }
+
+    @Test
+    fun ollamaAltHosts_swapsLoopbackAndEmulatorHost() {
+        assertEquals(listOf("http://10.0.2.2:11434"), AiProvider.ollamaAltHosts("http://127.0.0.1:11434"))
+        assertEquals(listOf("http://127.0.0.1:11434"), AiProvider.ollamaAltHosts("http://10.0.2.2:11434/"))
+        assertEquals(emptyList<String>(), AiProvider.ollamaAltHosts("http://192.168.1.10:11434"))
     }
 
     @Test

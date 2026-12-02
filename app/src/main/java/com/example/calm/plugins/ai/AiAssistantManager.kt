@@ -37,8 +37,8 @@ enum class AiProvider(
     ),
     OLLAMA(
         "ollama", "Ollama",
-        "http://10.0.2.2:11434/v1", "qwen3-coder:30b",
-        "本地服务：MuMu/模拟器用 10.0.2.2，真机填电脑局域网 IP（如 http://192.168.1.10:11434/v1）"
+        "http://127.0.0.1:11434", "",
+        "本地服务：地址填到端口即可（不带 /v1），模型自动检测。手机本机 Ollama 用 127.0.0.1，模拟器宿主用 10.0.2.2（两者自动互探）"
     ),
     CUSTOM(
         "custom", "自定义",
@@ -53,6 +53,29 @@ enum class AiProvider(
 
     companion object {
         fun fromId(id: String?): AiProvider = entries.firstOrNull { it.id == id } ?: OPENAI
+
+        /**
+         * 规范化 OpenAI 兼容接口根地址：去尾斜杠；Ollama 用户只填到端口，
+         * 这里自动补 /v1（已带 /v1 的不重复补）。
+         */
+        fun apiBase(providerId: String, baseUrl: String): String {
+            val base = baseUrl.trim().trimEnd('/')
+            return if (providerId == OLLAMA.id && !base.endsWith("/v1")) "$base/v1" else base
+        }
+
+        /**
+         * Ollama 探测候选地址：本机(127.0.0.1/localhost)与模拟器宿主(10.0.2.2)互为备选，
+         * 首选地址连不上时换另一个再试；其他地址（局域网电脑）不替换。
+         */
+        fun ollamaAltHosts(baseUrl: String): List<String> {
+            val host = baseUrl.trim().trimEnd('/')
+            return when {
+                host.contains("127.0.0.1") -> listOf(host.replace("127.0.0.1", "10.0.2.2"))
+                host.contains("localhost") -> listOf(host.replace("localhost", "10.0.2.2"))
+                host.contains("10.0.2.2") -> listOf(host.replace("10.0.2.2", "127.0.0.1"))
+                else -> emptyList()
+            }
+        }
     }
 }
 
@@ -95,7 +118,7 @@ object AiAssistantManager {
      */
     suspend fun listModels(config: AiConfig): List<String> = withContext(Dispatchers.IO) {
         if (config.baseUrl.isBlank()) throw IOException("请先填写 API 地址")
-        val url = config.baseUrl.trimEnd('/') + "/models"
+        val url = AiProvider.apiBase(config.provider, config.baseUrl) + "/models"
         val request = Request.Builder()
             .url(url)
             .apply { if (config.apiKey.isNotBlank()) header("Authorization", "Bearer ${config.apiKey}") }
@@ -130,7 +153,8 @@ object AiAssistantManager {
         onDelta: (String) -> Unit
     ): String = withContext(Dispatchers.IO) {
         if (!isConfigured(config)) throw IOException("AI 未配置，请先在设置中填写 API 地址与密钥")
-        val url = config.baseUrl.trimEnd('/') + "/chat/completions"
+        if (config.model.isBlank()) throw IOException("未选择模型，请在 AI 设置中加载模型列表")
+        val url = AiProvider.apiBase(config.provider, config.baseUrl) + "/chat/completions"
         val body = JSONObject().apply {
             put("model", config.model)
             put("stream", true)
