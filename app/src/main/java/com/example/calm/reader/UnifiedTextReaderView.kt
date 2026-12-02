@@ -55,6 +55,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.defaultMinSize
 
@@ -77,7 +79,9 @@ fun UnifiedTextReaderView(
     listState: LazyListState? = null,
     markedParagraphs: Set<Int> = emptySet(),
     onMark: ((paraIndex: Int, text: String) -> Unit)? = null,
-    contentPadding: PaddingValues = PaddingValues(0.dp)
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    // 点正文（段落或空白处）回调；阅读器用它切换顶/底栏显隐。有操作浮条时，单击先关浮条
+    onTap: (() -> Unit)? = null
 ) {
     val typeface = rememberReaderTypeface(style.customFontPath)
     // 外部可传入共享 listState（进度条/书签定位用），未传则内部自持
@@ -114,11 +118,12 @@ fun UnifiedTextReaderView(
     var pressedBottomPx by remember { mutableStateOf(0f) }
     var containerHeightPx by remember { mutableIntStateOf(0) }
     val listDensity = LocalDensity.current
-    // 段落在 LazyColumn 内容区（已扣掉外层 24dp 上下 padding）里的位置
+    // 段落在正文容器里的位置 = 外层 24dp padding + contentPadding.top + item.offset
+    //（LazyListItemInfo.offset 相对「内容区起点」计，不含 beforeContentPadding，必须补回）
     fun locateParagraph(index: Int): Pair<Float, Float>? {
         val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return null
-        val pad = with(listDensity) { 24.dp.toPx() }
-        return (pad + info.offset) to (pad + info.offset + info.size)
+        val topPad = with(listDensity) { (24.dp + contentPadding.calculateTopPadding()).toPx() }
+        return (topPad + info.offset) to (topPad + info.offset + info.size)
     }
 
     androidx.compose.runtime.key(resetScrollKey) {
@@ -142,6 +147,8 @@ fun UnifiedTextReaderView(
                     horizontal = style.horizontalPadding.dp,
                     vertical = 24.dp
                 )
+                // 空白处（上下留白）的点击：段落上的点击被 combinedClickable 先消费，不会重复触发
+                .tapGestures(onTap)
         ) {
             itemsIndexed(paragraphs) { index, para ->
                 val highlighted = index == currentHighlight
@@ -172,7 +179,7 @@ fun UnifiedTextReaderView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .combinedClickable(
-                            onClick = {},
+                            onClick = { if (barPara != null) barPara = null else onTap?.invoke() },
                             onLongClick = {
                                 barPara = para; barParaIdx = index
                                 locateParagraph(index)?.let { (t, b) -> pressedTopPx = t; pressedBottomPx = b }
@@ -200,7 +207,11 @@ fun UnifiedTextReaderView(
             ParagraphActionBar(
                 paragraphTopPx = pressedTopPx,
                 paragraphBottomPx = pressedBottomPx,
-                containerHeightPx = containerHeightPx
+                containerHeightPx = containerHeightPx,
+                topLimitPx = with(listDensity) { contentPadding.calculateTopPadding().toPx() },
+                bottomLimitPx = (containerHeightPx - with(listDensity) {
+                    contentPadding.calculateBottomPadding().toPx()
+                }).coerceAtLeast(0f)
             ) {
                 TextButton(onClick = {
                     aiDialogText = paraText; aiDialogMode = "translate"; barPara = null
@@ -238,6 +249,10 @@ fun UnifiedTextReaderView(
     }
 }
 
+/** 可空的点击手势：onTap 为 null 时不挂 pointerInput，避免无谓的手势节点 */
+private fun Modifier.tapGestures(onTap: (() -> Unit)?): Modifier =
+    if (onTap == null) this else pointerInput(onTap) { detectTapGestures { onTap() } }
+
 /** 空的系统文本工具栏：屏蔽长按后安卓自带的「复制/全选」气泡 */
 private object NoOpTextToolbar : TextToolbar {
     override val status: TextToolbarStatus = TextToolbarStatus.Hidden
@@ -260,6 +275,9 @@ private fun BoxScope.ParagraphActionBar(
     paragraphTopPx: Float,
     paragraphBottomPx: Float,
     containerHeightPx: Int,
+    // 可用区间：正文留白区的上下界（避开顶栏/底栏），浮条不越界
+    topLimitPx: Float,
+    bottomLimitPx: Float,
     content: @Composable RowScope.() -> Unit
 ) {
     val density = LocalDensity.current
@@ -270,9 +288,9 @@ private fun BoxScope.ParagraphActionBar(
     val bottom = paragraphBottomPx.takeIf { it > 0f } ?: top
     val y = when {
         containerHeightPx <= 0 || top <= 0f -> Float.NaN // 拿不到段落位置：退回底部居中
-        top - gap - barH >= 0f -> top - gap - barH
-        bottom + gap + barH <= containerHeightPx -> bottom + gap
-        else -> ((top + bottom) / 2f - barH / 2f).coerceIn(0f, (containerHeightPx - barH).coerceAtLeast(0f))
+        top - gap - barH >= topLimitPx -> top - gap - barH
+        bottom + gap + barH <= bottomLimitPx -> bottom + gap
+        else -> ((top + bottom) / 2f - barH / 2f).coerceIn(topLimitPx, (bottomLimitPx - barH).coerceAtLeast(topLimitPx))
     }
     val barModifier = if (y.isNaN()) {
         Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)

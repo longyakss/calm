@@ -4,6 +4,11 @@ import com.example.calm.ui.icons.CalmIcons
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -157,6 +162,8 @@ fun NovelReaderScreen(
     var topBarHeightDp by remember { mutableFloatStateOf(0f) }
     var bottomBarHeightDp by remember { mutableFloatStateOf(0f) }
     var lastScrolledChapter by remember { mutableIntStateOf(currentChapter) }
+    // 点正文：收起/弹出顶部栏与底部栏（沉浸阅读）
+    var barsVisible by remember { mutableStateOf(true) }
     // 切章回到顶部：LazyListState 是跨章共享的，不重置会停在新章的中段/末尾
     //（若新章更短则直接卡在其末尾，表现为「下一章打不开/看不到开头」）。
     LaunchedEffect(currentChapter) {
@@ -321,6 +328,7 @@ fun NovelReaderScreen(
                         top = (topBarHeightDp + 8f).dp,
                         bottom = (bottomBarHeightDp + 36f).dp
                     ),
+                    onTap = { barsVisible = !barsVisible },
                     markedParagraphs = marks.filter { it.chapter == currentChapter }.map { it.para }.toSet(),
                     onMark = { paraIdx, text ->
                         scope.launch {
@@ -335,12 +343,17 @@ fun NovelReaderScreen(
             }
         }
 
-        // 顶部浮动栏
+        // 顶部浮动栏（点正文可收起/弹出；收起动画中尺寸会变，只在显示时更新实测高度，正文不跟着跳）
+        AnimatedVisibility(
+            visible = barsVisible,
+            enter = fadeIn() + expandVertically(expandFrom = Alignment.Top),
+            exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top)
+        ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .onSizeChanged { topBarHeightDp = with(readerDensity) { it.height.toDp().value } }
+                .onSizeChanged { if (barsVisible) topBarHeightDp = with(readerDensity) { it.height.toDp().value } }
                 .background(Color(style.skin.background).copy(alpha = 0.92f))
                 .statusBarsPadding()
                 .padding(horizontal = 4.dp, vertical = 2.dp)
@@ -372,8 +385,16 @@ fun NovelReaderScreen(
                 Icon(Icons.Default.Settings, contentDescription = "排版", tint = Color(style.skin.textColor))
             }
         }
+        }
 
-        // 底部浮动操作栏
+        // 底部浮动操作栏（进度条 + 功能栏一起随 barsVisible 收起/弹出）
+        AnimatedVisibility(
+            visible = barsVisible,
+            enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
+            exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
 // 段内进度条（功能清单 #12：拖动定位段落；跟随滚动实时更新）
         if (chapterParagraphs.size > 3) {
             val paraIdx = readerListState.firstVisibleItemIndex.coerceIn(0, chapterParagraphs.size - 1)
@@ -389,8 +410,7 @@ fun NovelReaderScreen(
                 },
                 valueRange = 0f..(chapterParagraphs.size - 1).coerceAtLeast(1).toFloat(),
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = (bottomBarHeightDp + 4f).dp, start = 24.dp, end = 24.dp)
+                    .padding(top = 4.dp, start = 24.dp, end = 24.dp)
                     .height(22.dp)
             )
         }
@@ -398,9 +418,8 @@ fun NovelReaderScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .onSizeChanged { bottomBarHeightDp = with(readerDensity) { it.height.toDp().value } }
+                .onSizeChanged { if (barsVisible) bottomBarHeightDp = with(readerDensity) { it.height.toDp().value } }
                 .background(Color(style.skin.background).copy(alpha = 0.92f))
                 .navigationBarsPadding()
                 .padding(vertical = 4.dp)
@@ -450,6 +469,8 @@ fun NovelReaderScreen(
             IconButton(onClick = { showTtsPanel = true }) {
                 Icon(Icons.Default.MoreVert, contentDescription = "听书设置", tint = Color(style.skin.textColor))
             }
+        }
+        }
         }
 
         // 书签/划线列表（功能清单 #12：点击跳转、删除）
