@@ -126,6 +126,101 @@ class BookParserTest {
 
     // ================= EPUB =================
 
+    /** 嵌套 NCX：章 navPoint 下再挂节 navPoint（真实书《反惰性》的结构） */
+    private fun epubNestedTocSample(): File = zipFile(
+        "nested.epub",
+        mapOf(
+            "mimetype" to "application/epub+zip".toByteArray(),
+            "META-INF/container.xml" to """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+                  <rootfiles>
+                    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+                  </rootfiles>
+                </container>
+            """.trimIndent().toByteArray(),
+            "OEBPS/content.opf" to """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <package xmlns="http://www.idpf.org/2007/opf" version="2.0">
+                  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                    <dc:title>嵌套目录</dc:title>
+                  </metadata>
+                  <manifest>
+                    <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+                    <item id="c1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>
+                    <item id="c2" href="text/ch1_part1.xhtml" media-type="application/xhtml+xml"/>
+                    <item id="c3" href="text/ch2.xhtml" media-type="application/xhtml+xml"/>
+                    <item id="c4" href="text/ch1_part2.xhtml" media-type="application/xhtml+xml"/>
+                  </manifest>
+                  <spine toc="ncx">
+                    <itemref idref="c1"/>
+                    <itemref idref="c2"/>
+                    <itemref idref="c4"/>
+                    <itemref idref="c3"/>
+                  </spine>
+                </package>
+            """.trimIndent().toByteArray(),
+            "OEBPS/toc.ncx" to """
+                <?xml version='1.0' encoding='utf-8'?>
+                <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+                  <navMap>
+                    <navPoint id="n1" playOrder="1">
+                      <navLabel><text>第一章</text></navLabel>
+                      <content src="text/ch1.xhtml"/>
+                      <navPoint id="n2" playOrder="2">
+                        <navLabel><text>第一节</text></navLabel>
+                        <content src="text/ch1_part1.xhtml"/>
+                      </navPoint>
+                      <navPoint id="n3" playOrder="3">
+                        <navLabel><text>第二节</text></navLabel>
+                        <content src="text/ch2.xhtml"/>
+                      </navPoint>
+                    </navPoint>
+                  </navMap>
+                </ncx>
+            """.trimIndent().toByteArray(),
+            "OEBPS/text/ch1.xhtml" to
+                "<html><body><h1>第一章</h1><p>第一章开头</p></body></html>".toByteArray(),
+            "OEBPS/text/ch1_part1.xhtml" to
+                "<html><body><h2>第一节</h2><p>第一章续</p></body></html>".toByteArray(),
+            "OEBPS/text/ch2.xhtml" to
+                "<html><body><h2>第二节</h2><p>第二章正文</p></body></html>".toByteArray(),
+            "OEBPS/text/ch1_part2.xhtml" to
+                "<html><body><p>第一节续（无目录条目）</p></body></html>".toByteArray()
+        )
+    )
+
+    @Test
+    fun epub_nestedNcx_keepsFirstChildSection() {
+        // 历史 bug：非贪婪正则整段匹配 navPoint，父节点会吞掉第一个子节点，
+        // 导致该子节点无目录标题被误判为「拆章」并入上一章（反惰性丢 8 条目录）。
+        val book = BookParser.parse(epubNestedTocSample())
+        assertEquals("嵌套 navPoint 应全部保留为独立章节", 3, book.chapters.size)
+        assertEquals(
+            listOf("第一章", "第一节", "第二节"),
+            book.chapters.map { it.title }
+        )
+        assertTrue(book.chapters[1].content.contains("第一章续"))
+    }
+
+    @Test
+    fun epubViewChapters_aggregateSplitFilesAndMatchTextSplit() {
+        // 原版排版与纯文本必须用同一套章节划分：一个目录条目 = 一章，
+        // 无目录条目的续章文件并入上一章（否则两模式章号/标题错位）。
+        val file = epubNestedTocSample()
+        val outDir = File.createTempFile("calm_epub_view_", "").apply {
+            delete()
+            mkdirs()
+        }
+        val viewChapters = BookParser.extractEpubForWebView(file, outDir)
+        val textChapters = BookParser.parse(file).chapters
+        assertEquals(textChapters.map { it.title }, viewChapters.map { it.title })
+        assertEquals(3, viewChapters.size)
+        assertEquals("第一节", viewChapters[1].title)
+        assertEquals("续章文件应并入上一章", 2, viewChapters[1].files.size)
+        outDir.deleteRecursively()
+    }
+
     @Test
     fun epub_spineOrderRespected() {
         val book = BookParser.parse(epubSample())

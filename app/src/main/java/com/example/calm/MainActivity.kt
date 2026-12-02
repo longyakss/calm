@@ -1143,17 +1143,21 @@ fun CalmBrowserShell() {
             }
 
             // 小说阅读器（书架/文件管理打开，章节进度回写书架）
+            // key(路径)：换书时丢弃上一本的阅读状态（章节/滚动/原版模式），否则
+            // 同一调用位会复用 remember，打开新书会停在上本书的章号甚至原版模式。
             openedNovel?.let { (file, startChapter) ->
-                NovelReaderScreen(
-                    book = file,
-                    initialChapter = startChapter,
-                    onExit = { openedNovel = null },
-                    onProgressChanged = { chapter, para ->
-                        readerScope.launch {
-                            BookshelfStore.updateProgress(context, file.absolutePath, chapter, para)
+                androidx.compose.runtime.key(file.absolutePath) {
+                    NovelReaderScreen(
+                        book = file,
+                        initialChapter = startChapter,
+                        onExit = { openedNovel = null },
+                        onProgressChanged = { chapter, para ->
+                            readerScope.launch {
+                                BookshelfStore.updateProgress(context, file.absolutePath, chapter, para)
+                            }
                         }
-                    }
-                )
+                    )
+                }
             }
 
             // 极客插件面板
@@ -1184,12 +1188,14 @@ fun CalmBrowserShell() {
                         onDismiss = { ExternalBook.file = null }
                     )
                 } else {
-                    NovelReaderScreen(
-                        book = bf,
-                        initialChapter = 0,
-                        onExit = { ExternalBook.file = null },
-                        onProgressChanged = { _, _ -> }
-                    )
+                    androidx.compose.runtime.key(bf.absolutePath) {
+                        NovelReaderScreen(
+                            book = bf,
+                            initialChapter = 0,
+                            onExit = { ExternalBook.file = null },
+                            onProgressChanged = { _, _ -> }
+                        )
+                    }
                 }
             }
 

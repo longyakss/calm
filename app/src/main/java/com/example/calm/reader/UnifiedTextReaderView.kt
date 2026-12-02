@@ -66,12 +66,24 @@ fun UnifiedTextReaderView(
     resetScrollKey: Any? = null,
     listState: LazyListState? = null,
     markedParagraphs: Set<Int> = emptySet(),
-    onMark: ((paraIndex: Int, text: String) -> Unit)? = null
+    onMark: ((paraIndex: Int, text: String) -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val typeface = rememberReaderTypeface(style.customFontPath)
     // 外部可传入共享 listState（进度条/书签定位用），未传则内部自持
     val internalListState = rememberLazyListState()
     val listState = listState ?: internalListState
+
+    // 切换章节/文章时回到顶部。首次组合不处理，避免覆盖阅读器的「恢复上次位置」。
+    // 注意不能只靠 key(resetScrollKey)：listState 在 key 之外 remember，
+    // key 重建的只是 LazyColumn 组合，滚动位置仍留在旧内容上。
+    var lastResetKey by remember { mutableStateOf(resetScrollKey) }
+    LaunchedEffect(resetScrollKey) {
+        if (resetScrollKey != lastResetKey) {
+            lastResetKey = resetScrollKey
+            listState.scrollToItem(0)
+        }
+    }
 
     // 听书高亮自动滚动跟随
     LaunchedEffect(currentHighlight, autoScrollOnHighlight, paragraphs.size) {
@@ -94,6 +106,7 @@ fun UnifiedTextReaderView(
         SelectionContainer {
         LazyColumn(
             state = listState,
+            contentPadding = contentPadding,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(

@@ -94,19 +94,18 @@
 
 | 功能模块 | 核心文件 | 关键函数 |
 |---|---|---|
-| 格式解析总入口 | `reader/novel/BookParser.kt` | `novelExtensions`、`parse()`、`buildTxtIndex()`、`loadTxtChapter()`、`parseEpub()`(含 `parseEpubToc` NCX/nav 目录标题)、`parseUmd()`、`parseJarBook()`、`parseMobi()`、`parsePptx()`、`extractEpubForWebView()`(原版排版解包) |
+| 格式解析总入口 | `reader/novel/BookParser.kt` | `novelExtensions`、`parse()`、`buildTxtIndex()`、`loadTxtChapter()`、`parseEpub()`(含 `parseEpubToc` NCX/nav 目录标题，支持嵌套 navPoint)、`parseUmd()`、`parseJarBook()`、`parseMobi()`、`parsePptx()`、`extractEpubForWebView()`(原版排版解包+按目录条目聚合为 `EpubViewChapter(title, files)`) |
 | **docx 阅读（WebView 渲染）** | `reader/OfficeDocumentReader.kt` + `assets/docxviewer/viewer.html` | `OfficeDocumentReader()`；JS 侧 `window.calmRenderDocx(b64, opts)` |
 | **pptx 阅读** | `assets/docxviewer/pptx-renderer.js` | `window.calmRenderPptx(b64, opts)`：`parseParagraph()` / `renderTextBox()` / `renderTable()` / `mediaPathFromRels()` |
 | docx 渲染库 | `assets/docxviewer/docx-preview.min.js`、`jszip.min.js` | 离线打包，Apache-2.0 / MIT |
-| 小说阅读界面 | `reader/NovelReaderScreen.kt` | `NovelReaderScreen()`(docx/pptx 分流 Office 阅读器;epub 顶栏「原版/纯文本」切换 EpubReaderScreen)、`loadChapter()`、`startTtsForChapter()`、`TtsSourcePanel()`。**入口按钮**:顶栏 目录/书签列表/原版;底栏 上一章·听书·书签·页码·下一章·听书设置;底栏上方段内进度 Slider |
-| 正文渲染 / 排版面板 | `reader/UnifiedTextReaderView.kt` | `UnifiedTextReaderView()`(参数含 listState/markedParagraphs/onMark 书签回调)、长按段落浮条(翻译/AI解释/复制/书签)、`ReaderStyleSheet()`、`rememberReaderTypeface()`、`ReaderTextActionDialog` |
+| 小说阅读界面 | `reader/NovelReaderScreen.kt` | `NovelReaderScreen()`(docx/pptx 分流 Office 阅读器;epub 顶栏「原版/纯文本」切换 EpubReaderScreen)、`loadChapter()`、`startTtsForChapter()`、`TtsSourcePanel()`。**入口按钮**:顶栏 目录/书签列表/原版;底栏 上一章·听书·书签·页码·下一章·听书设置;底栏上方段内进度 Slider。**布局**:顶/底浮动栏实测高度(`onSizeChanged`)→正文 `contentPadding`，保证章首章末可滚出栏外；切章 `scrollToItem(0)` 回顶 |
+| 正文渲染 / 排版面板 | `reader/UnifiedTextReaderView.kt` | `UnifiedTextReaderView()`(参数含 listState/markedParagraphs/onMark 书签回调/contentPadding 上下安全区)、长按段落浮条(翻译/AI解释/复制/书签)、`ReaderStyleSheet()`、`rememberReaderTypeface()`、`ReaderTextActionDialog`；`resetScrollKey` 变化时回到顶部 |
 | 排版模型 / 持久化 | `reader/ReaderStyle.kt` | `ReaderStyle`、`ReaderSkin`、`ReaderScene`(NOVEL/WEB/RSS)、`ReaderSettings.styleFlow/load/save` |
 | 书架 / 进度 | `reader/BookshelfScreen.kt` | `BookshelfStore.addBook/removeBook/updateProgress`、`BookshelfScreen()` 三 Tab(小说/漫画/文档,PDF 归文档);进度 存 lastChapter(章)/lastPosition(页) |
 | 漫画阅读 | `reader/comic/ComicReaderScreen.kt` | `ComicReaderScreen()`(:76)、`ComicPage`、`ComicMode`、`WebtoonPager()`、`PagedPager()`、`ComicPageImage()`、`renderPdfPageToCache()` |
 | 进度云同步 | `reader/CloudSync.kt` | `CloudSync.push/pullAndMerge/configFlow`(WebDAV);入口:书架右上⋮→进度云同步 |
-| EPUB 原版排版 | `reader/EpubReaderScreen.kt` | `EpubReaderScreen()` WebView 逐章渲染;spine 用 AtomicReference 避免重组;插图失败占位;入口:小说阅读器顶栏「原版」 |
+| EPUB 原版排版 | `reader/EpubReaderScreen.kt` | `EpubReaderScreen()`：WebView 按目录条目渲染章节（一章可含多个 spine 文件，续章在 `onPageFinished` 用 base64→UTF-8 插入）；章列表用 AtomicReference 避免重组；标题/页码与纯文本模式一致；插图失败占位；入口：小说阅读器顶栏「原版」 |
 | 书签/划线存储 | `reader/ReaderMarks.kt` | `ReaderMarks.marksFlow/addMark/removeMark`(DataStore calm_reader_marks,路径 sha1 为 key);UI:小说阅读器顶栏书签列表按钮 | `CalmTtsManager`(:62)、`speak()`、`seekToParagraph()`、`applySource()`、`setSleepTimer()`、`availableEngines()`、`prefetchNext()` |
-| **EPUB 原版排版** | `reader/EpubReaderScreen.kt` | `EpubReaderScreen()`:WebView 渲染 spine 章节,保留 CSS/字体/图片;入口:NovelReaderScreen 顶栏「原版」 |
 | 同步桥/脚本菜单 | `browser/CalmWebViewContainer.kt` | CalmBridge:`registerMenuCommand`(脚本菜单)、`onPasswordFormDetected`(密码表单探测);同步 fetch* 已 @Deprecated |
 | 离线保存/整页截图 | `MainActivity.kt` | `savePageOffline`(MHTML)/`captureFullPage`(PNG);入口:浏览器右上⋮菜单 |
 | 密码自动填充 | `vault/PasswordVaultRepository.kt` + `CalmWebViewContainer` | `matchEntries`(模糊域名)、`injectPasswordProbe`、`injectAutofill`;长按或表单自动探测触发 |

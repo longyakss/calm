@@ -9,6 +9,30 @@
 > **写什么**：为什么这样改（决策依据）、踩到的坑与解法、影响到的其他模块。
 > **不写**：逐行 diff（git 里有）、纯状态同步。
 
+## 2026-12-02｜EPUB 阅读器：章末被底栏遮挡 + 嵌套目录 + 原版拆章聚合
+
+**背景**：用户实测「阅读器打开 epub 还是卡着无法完全看到单章」。排查发现设备上装的是 13:24 的旧包（不含 17:58 的拆章修复），但截图本身也暴露了真实 UI bug：章末最后一行被底部浮动栏/进度条永久盖住，短章内容不足以滚动，表现为「卡着」。
+
+**做了什么**
+- 章末不可见：`NovelReaderScreen` 用 `onSizeChanged` 实测顶/底浮动栏高度（含状态栏/导航栏 inset），传给 `UnifiedTextReaderView` 新的 `contentPadding`；底栏进度 Slider 改为锚定底栏高度。正文因此多出可滚动安全区，章首/章末都能滚出栏外。
+- 切章回到顶部：共享 `LazyListState` 不随章重置，下一章会停在中段/末尾（新章更短时直接卡在末尾）。`NovelReaderScreen` 记录上一章，切章时 `scrollToItem(0)`；`UnifiedTextReaderView` 内部对 `resetScrollKey` 变化同样回顶（RSS/网页阅读切文章受益，首次组合不重置以免覆盖进度恢复）。
+- 嵌套 NCX：`parseEpubToc` 原用 `<navPoint>…</navPoint>` 非贪婪整段匹配，父节点会吞掉第一个子节点——《反惰性》50 条目录只解析出 42 条，子节被误判为「拆章」并错位合并。改为按 `navPoint` 起始位置切片，父节点自己的 label/content 必在首个子节点之前。
+- 原版排版聚合（架构已知问题 #7）：`extractEpubForWebView` 改为返回 `EpubViewChapter(title, files)`，按目录条目聚合章节（一个目录条目 = 一章，其 href 到下一个条目之间的文件为续章），空正文封面/壳页跳过；`EpubReaderScreen` 在 `onPageFinished` 把续章正文插入当前页。两模式章节数/标题/序号从此一致（原版曾 51 章对齐错位）。
+- 换书状态泄漏：MainActivity 两处 `NovelReaderScreen` 用 `key(book.absolutePath)` 包裹，避免同一调用位复用 remember 把上一本的章号/原版模式带到新书。
+
+**改动文件**
+- `reader/UnifiedTextReaderView.kt`、`reader/NovelReaderScreen.kt`、`reader/EpubReaderScreen.kt`、`reader/novel/BookParser.kt`、`MainActivity.kt`
+- `app/src/test/.../BookParserTest.kt`：新增嵌套 NCX 用例 + 原版/纯文本章节划分一致性用例
+
+**踩坑**
+1. `atob()` 返回字节串，直接 `innerHTML` 会把 UTF-8 中文按 Latin-1 显示成乱码；必须 `Uint8Array` + `TextDecoder('utf-8')` 再插入。
+2. `key(resetScrollKey)` 只重建 LazyColumn 组合，`listState` 在 key 之外 remember，滚动位置不会重置——必须显式 `scrollToItem(0)`。
+3. 浮动栏是 overlay 不参与布局，`Modifier.padding(bottom=24.dp)` 救不了章末；要用 `LazyColumn(contentPadding=...)` 产生可滚动留白。
+
+**验证**
+- `:app:testDebugUnitTest`（含新增 2 用例）、`:app:lintDebug`、`:app:assembleDebug` 全绿。
+- MuMu 同款 API35 AVD e2e：《反惰性》纯文本 50 章标题全对、章末「电话：（010）83670070」可完整滚出；原版 50 章与纯文本对齐；自造「一节拆两文件」样书原版续章正确拼接（中文无乱码）。
+
 ## 2026-12-02｜阅读器体验改进：性能 + 长段落 + 进度 + EPUB 拆章修复
 
 **做了什么**

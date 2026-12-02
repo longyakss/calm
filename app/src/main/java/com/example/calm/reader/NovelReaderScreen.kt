@@ -22,7 +22,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -149,6 +151,20 @@ fun NovelReaderScreen(
     var lastAutoAdvanced by remember { mutableIntStateOf(-1) }
     // 功能清单 #12：段内进度 + 书签/划线
     val readerListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // 顶部/底部浮动栏实测高度（含状态栏/导航栏 inset），用于给正文留出可滚动的安全区，
+    // 否则章末最后几行会被底栏和进度条永久盖住，滚动到底也看不到（用户实测反馈）。
+    val readerDensity = LocalDensity.current
+    var topBarHeightDp by remember { mutableFloatStateOf(0f) }
+    var bottomBarHeightDp by remember { mutableFloatStateOf(0f) }
+    var lastScrolledChapter by remember { mutableIntStateOf(currentChapter) }
+    // 切章回到顶部：LazyListState 是跨章共享的，不重置会停在新章的中段/末尾
+    //（若新章更短则直接卡在其末尾，表现为「下一章打不开/看不到开头」）。
+    LaunchedEffect(currentChapter) {
+        if (currentChapter != lastScrolledChapter) {
+            lastScrolledChapter = currentChapter
+            readerListState.scrollToItem(0)
+        }
+    }
     val marks by ReaderMarks.marksFlow(context, book.absolutePath)
         .collectAsStateWithLifecycle(initialValue = emptyList())
     var showMarks by remember { mutableStateOf(false) }
@@ -299,6 +315,12 @@ fun NovelReaderScreen(
                     autoScrollOnHighlight = listening,
                     resetScrollKey = currentChapter,
                     listState = readerListState,
+                    // 上下浮动栏（含状态栏/导航栏）不参与布局，正文要多留可滚动空间，
+                    // 否则短章节的最后一行会永久藏在底栏/进度条下面
+                    contentPadding = PaddingValues(
+                        top = (topBarHeightDp + 8f).dp,
+                        bottom = (bottomBarHeightDp + 36f).dp
+                    ),
                     markedParagraphs = marks.filter { it.chapter == currentChapter }.map { it.para }.toSet(),
                     onMark = { paraIdx, text ->
                         scope.launch {
@@ -318,6 +340,7 @@ fun NovelReaderScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
+                .onSizeChanged { topBarHeightDp = with(readerDensity) { it.height.toDp().value } }
                 .background(Color(style.skin.background).copy(alpha = 0.92f))
                 .statusBarsPadding()
                 .padding(horizontal = 4.dp, vertical = 2.dp)
@@ -367,7 +390,7 @@ fun NovelReaderScreen(
                 valueRange = 0f..(chapterParagraphs.size - 1).coerceAtLeast(1).toFloat(),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 52.dp, start = 24.dp, end = 24.dp)
+                    .padding(bottom = (bottomBarHeightDp + 4f).dp, start = 24.dp, end = 24.dp)
                     .height(22.dp)
             )
         }
@@ -377,6 +400,7 @@ fun NovelReaderScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .onSizeChanged { bottomBarHeightDp = with(readerDensity) { it.height.toDp().value } }
                 .background(Color(style.skin.background).copy(alpha = 0.92f))
                 .navigationBarsPadding()
                 .padding(vertical = 4.dp)

@@ -1403,11 +1403,26 @@ return ParsedBook(file.nameWithoutExtension, "JAR", chapters)
         val ncx = readZipEntry(zip, ncxEntry)?.let { String(it, Charsets.UTF_8) }
         if (ncx != null) {
             val ncxBase = ncxEntry.substringBeforeLast('/', "")
-            Regex("<navpoint\b[\\s\\S]*?</navpoint>", RegexOption.IGNORE_CASE).findAll(ncx).forEach { np ->
-                val label = Regex("<text[^>]*>([\\s\\S]*?)</text>", RegexOption.IGNORE_CASE)
-                    .find(np.value)?.groupValues?.get(1)?.trim()
+            // navPoint 可嵌套（章 → 节）。不能再用 <navPoint>...</navPoint> 非贪婪整段匹配：
+            // 父节点会匹配到第一个子节点的结束标签，导致每个父节点的第一个子节点被整体跳过
+            // （《反惰性》50 条目录丢 8 条，标题错位/被误判为拆章）。
+            // 改为按 navPoint 起始位置切片：父节点自己的 navLabel/content 一定在第一个子节点之前。
+            val starts = Regex("<navPoint\\b", RegexOption.IGNORE_CASE).findAll(ncx)
+                .map { it.range.first }
+                .toList()
+            for (i in starts.indices) {
+                val end = if (i + 1 < starts.size) starts[i + 1] else ncx.length
+                val seg = ncx.substring(starts[i], end)
+                val label = Regex("<navLabel\\b[\\s\\S]*?</navLabel>", RegexOption.IGNORE_CASE)
+                    .find(seg)?.value
+                    ?.let {
+                        Regex("<text[^>]*>([\\s\\S]*?)</text>", RegexOption.IGNORE_CASE)
+                            .find(it)?.groupValues?.get(1)
+                    }
+                    ?.trim()
                     ?.replace(Regex("<[^>]+>"), "")
-                val src = Regex("<content\b[^>]*").find(np.value)?.value?.let { attr(it, "src") }
+                val src = Regex("<content\\b[^>]*>", RegexOption.IGNORE_CASE)
+                    .find(seg)?.value?.let { attr(it, "src") }
                 if (!label.isNullOrBlank() && src != null) {
                     titles[resolveZipPath(ncxBase, src.substringBefore('#')).substringAfterLast('/')] = label
                 }
@@ -1437,11 +1452,18 @@ return ParsedBook(file.nameWithoutExtension, "JAR", chapters)
     }.getOrDefault(emptyMap())
 
     /**
-     * EPUB 原版排版（功能清单 #11）：把 zip 内条目解到 outDir（保持相对结构），
-     * 返回按 spine 顺序的章节 HTML 相对路径（相对 outDir）。防御性：
-     * 路径穿越条目跳过；单条目 >50MB 跳过；失败返回空列表由调用方给用户提示。
+     * 原版排版的一章：目录标题 + 该章包含的 spine 文件（相对 outDir）。
+     * 一个 NCX/nav 目录条目 = 一章；其 href 之后、下一个目录条目之前的文件为续章，合并进来。
      */
-    fun extractEpubForWebView(file: File, outDir: File): List<String> = runCatching {
+    data class EpubViewChapter(val title: String, val files: List<String>)
+
+    /**
+     * EPUB 原版排版（功能清单 #11）：把 zip 内条目解到 outDir（保持相对结构），
+     * 并按目录条目聚合章节 —— 与纯文本 parseEpub 的章节划分保持一致
+     * （空正文的封面/壳页跳过；无目录条目的续章文件并入上一章）。
+     * 防御性：路径穿越条目跳过；单条目 >50MB 跳过；失败返回空列表由调用方给用户提示。
+     */
+    fun extractEpubForWebView(file: File, outDir: File): List<EpubViewChapter> = runCatching {
         val zip = ZipFile(file)
         val container = readZipEntry(zip, "META-INF/container.xml")
             ?: return emptyList()
@@ -1451,6 +1473,10 @@ return ParsedBook(file.nameWithoutExtension, "JAR", chapters)
         val opfBytes = readZipEntry(zip, opfPath) ?: return emptyList()
         val opfText = String(opfBytes, detectCharset(opfBytes).charset)
         val opfBase = opfPath.substringBeforeLast('/', "")
+
+        val bookTitle = Regex("<dc:title[^>]*>([\\s\\S]*?)</dc:title>", RegexOption.IGNORE_CASE)
+            .find(opfText)?.groupValues?.get(1)?.trim().takeUnless { it.isNullOrEmpty() }
+            ?: file.nameWithoutExtension
 
         val manifest = Regex("<item\\b[^>]*/?>", RegexOption.IGNORE_CASE).findAll(opfText)
             .mapNotNull { tag ->
@@ -1477,15 +1503,34 @@ return ParsedBook(file.nameWithoutExtension, "JAR", chapters)
             }
         }
 
-        val files = mutableListOf<String>()
+        val tocTitles = parseEpubToc(zip, opfBase, opfText, manifest)
+        val hasToc = tocTitles.isNotEmpty()
+        val chapters = mutableListOf<EpubViewChapter>()
         for (href in spineHrefs) {
             val rel = runCatching { java.net.URLDecoder.decode(href.substringBefore('#'), "UTF-8") }
                 .getOrDefault(href.substringBefore('#'))
-            val f = File(outDir, if (opfBase.isEmpty()) rel else "$opfBase/$rel")
-            if (f.exists()) files.add(if (opfBase.isEmpty()) rel else "$opfBase/$rel")
+            val relPath = if (opfBase.isEmpty()) rel else "$opfBase/$rel"
+            val f = File(outDir, relPath)
+            if (!f.exists()) continue
+            val bytes = runCatching { f.readBytes() }.getOrNull() ?: continue
+            val (htmlTitle, content) = extractHtml(bytes)
+            if (content.isBlank()) continue // 封面/壳页：与纯文本模式一致地跳过
+            val tocTitle = tocTitles[rel.substringAfterLast('/')]?.takeIf { it.isNotBlank() }
+            if (hasToc && tocTitle == null) {
+                // 无独立目录条目的续章文件，并入上一章（与 parseEpub 相同规则）
+                val last = chapters.lastOrNull()
+                if (last != null) {
+                    chapters[chapters.size - 1] = last.copy(files = last.files + relPath)
+                    continue
+                }
+            }
+            val name = tocTitle
+                ?: htmlTitle.takeIf { it.isNotBlank() && it != bookTitle }
+                ?: "章节 ${chapters.size + 1}"
+            chapters.add(EpubViewChapter(name, listOf(relPath)))
         }
         zip.close()
-        files
+        chapters
     }.getOrDefault(emptyList())
 
     /** XHTML/HTML → (标题, 纯正文) */
