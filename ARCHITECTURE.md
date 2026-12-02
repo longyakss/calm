@@ -352,6 +352,7 @@ OpenAI 兼容接口（Ollama 同此路径）：配置 baseUrl/apiKey/model/系�
 5. 压缩包支持仅 zip 系（zip/cbz/jar/epub）与 PDF 页，**不支持 rar/7z 免解压**（即功能清单 #2）。
 6. **PDF 清晰度低于 WPS**（2026-12-01 用户实测）：Calm 用 `PdfRenderer` 以 **2x 固定倍率**渲染 + JPEG 90 存盘，低倍率下文字发糊；WPS 按屏幕 DPI 与缩放级别动态渲染（分辨率随缩放提升、用 LCD 子像素渲染）。候选改进：按 `displayMetrics.density` 计算倍率（通常需 2.5~3.5x）、改 `RENDER_MODE_FOR_PRINT`/`LCD`、提高 JPEG 质量或改 PNG、缩放时按当前倍率重渲。涉及 `files/PdfViewerScreen.kt:renderPdfPageToCacheFile` 与 `reader/comic/ComicReaderScreen.kt:renderPdfPageToCache`（**两处需同步改**）。
 7. **EPUB 单章仍无法完整查看** ✅ 已修复（2026-12-02）：`EpubReaderScreen` 原先按 spine 单文件加载，一章拆多个 xhtml 时只见片段。现改为按 NCX/nav 目录条目聚合：一个目录条目 = 一章，其 href 到下一个目录条目之间的全部文件合并渲染（`BookParser.extractEpubForWebView` 返回 `EpubViewChapter(title, files)`），章节数/标题/序号与纯文本模式一致；顺带修了嵌套 navPoint 解析（父节点吞第一个子节点，曾丢 8 条目录）。
+8. **UA 净化漏删末尾 `wv` 标记**（2026-12-02 发现，**待修**）：`identity/IdentityManager.kt:sanitizedDefaultUa` 只做 `.replace("; wv", "")`，但 Android 10+ 主流 WebView UA 形态是 `... Safari/537.36 wv`（**空格**分隔，非分号），导致 `wv` 标记在相当一部分设备上**未被剥离**——而该功能的用途正是避免站点识别 WebView 后降级（踩坑经验 §2 记录轻小说文库正文只显示 104 字符即此因）。修复：改为同时处理 `" wv"` 与 `"; wv"` 两种形态，并补 JVM 单测（注意 `WebSettings.getDefaultUserAgent` 依赖 Android，需先做可测性重构：把默认 UA 作为参数传入）。
 
 > 已清理（2026-11-29）：#2 `rewriteUrl` 改按 host 匹配 `github.com` + 全部 `*.githubusercontent.com` 子域；#3 移除 `fallbackToDestructiveMigration`（缺迁移宁可崩溃也不清数据，后续加列必须配 Migration）；#4 RSS 注释改准；#7 删除 `parseDocx`/`extractDocxBlocks`/`assembleDocxChapters` 死代码及 `UnifiedTextReaderView` 的 `{{tbl:}}` 渲染分支与 `ReaderTable`（Office 文档全走 OfficeDocumentReader）。#6/#8 已被 pptx-renderer 与 ScriptMarket 覆盖，不再列为问题。
 

@@ -108,17 +108,25 @@ object IdentityManager {
     }
 
     /**
-     * 净化 Android WebView 默认 UA：去掉 `; wv`（WebView 标记）与 `Version/4.0`。
+     * 净化 Android WebView 默认 UA：去掉 `wv`（WebView 标记）与 `Version/4.0`。
      * 不少站点（如轻小说文库 bilinovel）识别到 wv 会直接返回「浏览器不受支持」占位页，
      * 剥离后等价于普通 Chrome 手机浏览器，正文正常渲染。
+     *
+     * 2026-12-02 修复：原先只删 `"; wv"`，但 Android 10+ 主流 WebView UA 末尾是
+     * `"... Safari/537.36 wv"`（**空格分隔**），导致 wv 未被剥离、功能失效。
+     * 现同时处理 `; wv` / ` wv` 两种形态，并兜底删除行尾孤立的 `wv`。
      */
-    fun sanitizedDefaultUa(context: Context): String {
-        val raw = android.webkit.WebSettings.getDefaultUserAgent(context)
-        return raw
-            .replace("; wv", "")
-            .replace("Version/4.0 ", "")
-            .replace("  ", " ")
-    }
+    fun sanitizedDefaultUa(context: Context): String =
+        sanitizeUa(android.webkit.WebSettings.getDefaultUserAgent(context))
+
+    /** 纯函数版本（可 JVM 单测）：剥离 WebView 标记与 Version/4.0 */
+    internal fun sanitizeUa(raw: String): String = raw
+        .replace("; wv", "")
+        .replace(" wv", "")
+        .replace("Version/4.0 ", "")
+        .replace("Version/4.0", "")
+        .replace(Regex("\\s{2,}"), " ")
+        .trim()
 
     private suspend fun persistIdentities(context: Context, list: List<BrowserIdentity>) {
         identitiesCached = list
