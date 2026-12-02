@@ -9,6 +9,38 @@
 > **写什么**：为什么这样改（决策依据）、踩到的坑与解法、影响到的其他模块。
 > **不写**：逐行 diff（git 里有）、纯状态同步。
 
+## 2026-12-02｜修复 UA 净化漏删末尾 wv（真实 bug）+ 本地模型 qwen3-coder:30b 能力实测
+
+**① 修复 UA 净化 bug**（`identity/IdentityManager.kt`）
+- **现象**：`sanitizedDefaultUa` 只做 `.replace("; wv", "")`，但 Android 10+ 主流 WebView UA 末尾是 `"... Safari/537.36 wv"`（**空格**分隔），wv 标记未被剥离 → 站点仍识别为 WebView 并降级（踩坑经验 §2 的「轻小说文库正文只显示 104 字符」即此因）。实测 4 种真实 UA 形态，仅「末尾空格 wv」这一种失效。
+- **修法**：抽出纯函数 `sanitizeUa(raw)`（可 JVM 单测），同时处理 `; wv` / ` wv` 两种形态 + 兜底删 `Version/4.0` + 连续空白折叠 + trim。
+- **验证**：新增 `UaSanitizeTest`（8 个用例，覆盖末尾空格/分号/括号内三种 wv 位置 + 干净 UA 不变 + 空串不崩）；全量单测 + assembleDebug + lint 全绿。
+
+**② qwen3-coder:30b 四级难度实测**（结论已写入 `AI-分工守则.md`）
+| 难度 | 任务 | 结果 |
+|---|---|---|
+| 1 | 按 checklist 写单测（UrlCleaner） | ✅ 10/10 全过 |
+| 2 | 需上下文 + 可测性设计（UA 解析） | ⚠️ 写出与生产签名不符的测试跑不了，**但引导发现了上面这个真 bug** |
+| 3 | 不提示主动找 bug（文件名生成） | ❌ **0 真 4 假**，且分析中途自我否定 |
+| 4 | 改生产代码 | 跳过（难度 3 已证明判断力不可靠） |
+
+**结论**：该模型只适合「执行明确指令」，**不能承担判断力工作**（找 bug / 设计 / 风险评估 / 改生产代码）；其「我发现一个 bug」的断言误报率高，必须人工逐条核对。
+
+## 2026-12-02｜AI 配置：第一行加服务商选择（OpenAI/DeepSeek/Ollama/自定义）
+
+**做了什么**
+- `AiSettingsSheet` 表单第一行新增「服务商」FilterChip：OpenAI / DeepSeek / Ollama / 自定义。
+- `AiAssistantManager` 新增 `AiProvider` 预设（地址 + 默认模型 + 提示文案）：OpenAI→`api.openai.com/v1`/`gpt-4o-mini`；DeepSeek→`api.deepseek.com/v1`/`deepseek-chat`；Ollama→`10.0.2.2:11434/v1`/`qwen3-coder:30b`；自定义不覆盖用户已填地址/模型。
+- 选择预设只覆盖地址与模型，**保留 API Key 与系统提示词**；Ollama 时 Key 标签提示可留空。
+- `AiConfig` 新增持久化字段 `provider`；旧配置无该字段时按地址推断（openai/deepseek/11434→ollama/其余→自定义），避免把中转站显示成 OpenAI。
+
+**改动文件**
+- `plugins/ai/AiAssistantManager.kt`、`plugins/ai/AiSettingsSheet.kt`、`app/src/test/.../AiProviderTest.kt`（新增）
+
+**验证**
+- `AiProviderTest` 覆盖预设地址/模型、applyTo 覆盖与保留规则、未知 id 回落；`testDebugUnitTest`、`lintDebug`、`assembleDebug` 通过。
+- MuMu 实例 1 实测：四个 Chip 可切换；OpenAI→DeepSeek→Ollama 地址/模型/提示语实时切换；Ollama 保存后重开面板仍选中 Ollama；点「测试连接」→「连接成功」（host Ollama qwen3-coder:30b，10.0.2.2:11434）。
+
 ## 2026-12-02｜EPUB 阅读器：章末被底栏遮挡 + 嵌套目录 + 原版拆章聚合
 
 **背景**：用户实测「阅读器打开 epub 还是卡着无法完全看到单章」。排查发现设备上装的是 13:24 的旧包（不含 17:58 的拆章修复），但截图本身也暴露了真实 UI bug：章末最后一行被底部浮动栏/进度条永久盖住，短章内容不足以滚动，表现为「卡着」。

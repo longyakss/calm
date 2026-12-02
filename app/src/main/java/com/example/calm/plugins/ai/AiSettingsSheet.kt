@@ -14,6 +14,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import kotlinx.coroutines.launch
 
 /**
@@ -35,6 +36,8 @@ fun AiSettingsSheet(onDismiss: () -> Unit) {
     fun update(next: AiConfig) { config = next }
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
+    val provider = AiProvider.fromId(config.provider)
+
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -45,11 +48,36 @@ fun AiSettingsSheet(onDismiss: () -> Unit) {
         ) {
             Text("AI 服务配置", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                text = "填入任意 OpenAI 兼容接口（含本地 Ollama/LM Studio：http://127.0.0.1:11434/v1）",
+                text = "选择服务商会自动填入接口地址与默认模型，仍可手动修改",
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.padding(vertical = 4.dp)
             )
+
+            // 第一行：服务商选择（预设只填地址/模型，Key 与系统提示词保持不变）
+            Text("服务商", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
+            Spacer(Modifier.height(4.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+            ) {
+                AiProvider.entries.forEach { p ->
+                    FilterChip(
+                        selected = config.provider == p.id,
+                        onClick = { update(p.applyTo(config)) },
+                        label = { Text(p.label, fontSize = 12.sp) }
+                    )
+                }
+            }
+            Text(
+                text = provider.hint,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(vertical = 4.dp)
+            )
+
             OutlinedTextField(
                 value = config.baseUrl,
                 onValueChange = { update(config.copy(baseUrl = it)) },
@@ -61,7 +89,9 @@ fun AiSettingsSheet(onDismiss: () -> Unit) {
             OutlinedTextField(
                 value = config.apiKey,
                 onValueChange = { update(config.copy(apiKey = it)) },
-                label = { Text("API Key") },
+                label = {
+                    Text(if (provider == AiProvider.OLLAMA) "API Key（Ollama 可留空）" else "API Key")
+                },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth()

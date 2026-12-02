@@ -17,11 +17,51 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 
+/** AI 服务商预设（地址/默认模型会自动填入，仍可手动修改；CUSTOM 不覆盖已有内容） */
+enum class AiProvider(
+    val id: String,
+    val label: String,
+    val baseUrl: String,
+    val defaultModel: String,
+    val hint: String
+) {
+    OPENAI(
+        "openai", "OpenAI",
+        "https://api.openai.com/v1", "gpt-4o-mini",
+        "官方接口，Key 在 platform.openai.com 获取"
+    ),
+    DEEPSEEK(
+        "deepseek", "DeepSeek",
+        "https://api.deepseek.com/v1", "deepseek-chat",
+        "官方接口，Key 在 platform.deepseek.com 获取"
+    ),
+    OLLAMA(
+        "ollama", "Ollama",
+        "http://10.0.2.2:11434/v1", "qwen3-coder:30b",
+        "本地服务：MuMu/模拟器用 10.0.2.2，真机填电脑局域网 IP（如 http://192.168.1.10:11434/v1）"
+    ),
+    CUSTOM(
+        "custom", "自定义",
+        "", "",
+        "任意 OpenAI 兼容接口（LM Studio / vLLM / 中转站等），地址和模型请手动填写"
+    );
+
+    /** 应用预设：覆盖地址与默认模型；自定义仅记录选择，保留用户已填内容 */
+    fun applyTo(config: AiConfig): AiConfig =
+        if (this == CUSTOM) config.copy(provider = id)
+        else config.copy(provider = id, baseUrl = baseUrl, model = defaultModel)
+
+    companion object {
+        fun fromId(id: String?): AiProvider = entries.firstOrNull { it.id == id } ?: OPENAI
+    }
+}
+
 /** AI 服务配置（OpenAI 兼容接口，用户自填） */
 data class AiConfig(
-    val baseUrl: String = "https://api.openai.com/v1",
+    val provider: String = AiProvider.OPENAI.id,
+    val baseUrl: String = AiProvider.OPENAI.baseUrl,
     val apiKey: String = "",
-    val model: String = "gpt-4o-mini",
+    val model: String = AiProvider.OPENAI.defaultModel,
     val systemPrompt: String = "你是简洁的中文助手。"
 )
 
@@ -135,6 +175,7 @@ object AiAssistantManager {
     }
 
     private fun encode(config: AiConfig): String = JSONObject()
+        .put("provider", config.provider)
         .put("baseUrl", config.baseUrl)
         .put("apiKey", config.apiKey)
         .put("model", config.model)
@@ -143,11 +184,23 @@ object AiAssistantManager {
 
     private fun decode(json: String?): AiConfig = runCatching {
         val o = JSONObject(json ?: "")
+        val baseUrl = o.optString("baseUrl", AiConfig().baseUrl)
         AiConfig(
-            baseUrl = o.optString("baseUrl", AiConfig().baseUrl),
+            // 旧配置没有 provider 字段：按地址推断，避免把自定义中转站显示成 OpenAI
+            provider = o.optString("provider").ifBlank { inferProviderId(baseUrl) },
+            baseUrl = baseUrl,
             apiKey = o.optString("apiKey"),
             model = o.optString("model", AiConfig().model),
             systemPrompt = o.optString("systemPrompt", AiConfig().systemPrompt)
         )
     }.getOrDefault(AiConfig())
+
+    /** 旧配置迁移：根据已落盘的地址推断服务商 */
+    private fun inferProviderId(baseUrl: String): String = when {
+        baseUrl.contains("api.openai.com", ignoreCase = true) -> AiProvider.OPENAI.id
+        baseUrl.contains("api.deepseek.com", ignoreCase = true) -> AiProvider.DEEPSEEK.id
+        baseUrl.contains("11434", ignoreCase = true) ||
+            baseUrl.contains("ollama", ignoreCase = true) -> AiProvider.OLLAMA.id
+        else -> AiProvider.CUSTOM.id
+    }
 }
