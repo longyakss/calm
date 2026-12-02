@@ -36,6 +36,7 @@ import com.example.calm.reader.novel.TxtBookIndex
 import com.example.calm.reader.tts.CalmTtsManager
 import com.example.calm.reader.tts.TtsSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -102,7 +103,7 @@ fun NovelReaderScreen(
     book: File,
     initialChapter: Int = 0,
     onExit: () -> Unit,
-    onProgressChanged: (Int) -> Unit = {}
+    onProgressChanged: (Int, Int) -> Unit = { _, _ -> }
 ) {
     // Office 文档走专用渲染器：WebView + docx-preview 忠实还原原文排版
     // （标题层级/表格/列表/图片/加粗都能保留；纯文本提取做不到）
@@ -153,6 +154,7 @@ fun NovelReaderScreen(
     var showMarks by remember { mutableStateOf(false) }
     // 功能清单 #11：EPUB 原版排版(WebView 渲染,保留自带 CSS/字体/图片)
     var showEpubOriginal by remember { mutableStateOf(false) }
+    var didRestore by remember { mutableStateOf(false) }
     if (showEpubOriginal && book.extension.lowercase() == "epub") {
         EpubReaderScreen(book = book, initialChapter = currentChapter) { showEpubOriginal = false }
         return
@@ -208,8 +210,29 @@ fun NovelReaderScreen(
     LaunchedEffect(parsed, currentChapter, chapterCount) {
         if (parsed && chapterCount > 0) {
             loadChapter()
-            onProgressChanged(currentChapter)
+            onProgressChanged(currentChapter, 0)
         }
+    }
+
+    // 首次加载恢复段内位置（读书架保存的段落序号 lastPosition）
+    LaunchedEffect(chapterParagraphs) {
+        if (!didRestore && chapterParagraphs.isNotEmpty()) {
+            didRestore = true
+            val saved = BookshelfStore.currentBooks(context)
+                .firstOrNull { it.path == book.absolutePath }?.lastPosition ?: 0
+            if (saved > 0 && saved < chapterParagraphs.size) {
+                readerListState.scrollToItem(saved)
+            }
+        }
+    }
+
+    // 段内进度回写（滚动停止约 1 秒后防抖落盘）
+    LaunchedEffect(readerListState) {
+        snapshotFlow { readerListState.firstVisibleItemIndex }
+            .debounce(1000)
+            .collect { idx ->
+                if (idx >= 0 && !loadingChapter) onProgressChanged(currentChapter, idx)
+            }
     }
 
     // 3. 听书高亮跟随 + 章末自动连播

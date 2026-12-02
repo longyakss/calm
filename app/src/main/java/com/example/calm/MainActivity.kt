@@ -1148,9 +1148,9 @@ fun CalmBrowserShell() {
                     book = file,
                     initialChapter = startChapter,
                     onExit = { openedNovel = null },
-                    onProgressChanged = { chapter ->
+                    onProgressChanged = { chapter, para ->
                         readerScope.launch {
-                            BookshelfStore.updateProgress(context, file.absolutePath, chapter, 0)
+                            BookshelfStore.updateProgress(context, file.absolutePath, chapter, para)
                         }
                     }
                 )
@@ -1188,7 +1188,7 @@ fun CalmBrowserShell() {
                         book = bf,
                         initialChapter = 0,
                         onExit = { ExternalBook.file = null },
-                        onProgressChanged = { }
+                        onProgressChanged = { _, _ -> }
                     )
                 }
             }
