@@ -1,0 +1,86 @@
+[
+  {
+    "id": "1-A",
+    "name": "读懂函数语义",
+    "n": 1200,
+    "code": "browser/UrlCleaner.kt",
+    "prompt": "阅读以下 Kotlin 代码，回答：UrlCleaner.clean() 做了哪几件事？按什么顺序执行？每一步失败会怎样？"
+  },
+  {
+    "id": "1-B",
+    "name": "读懂渲染逻辑",
+    "n": 1200,
+    "code": "reader/UnifiedTextReaderView.kt",
+    "prompt": "阅读以下代码片段，回答：形如双花括号 img 标记的段落是怎么被特殊处理的？为什么这样设计？"
+  },
+  {
+    "id": "1-C",
+    "name": "读懂条件分支",
+    "n": 1200,
+    "code": "snippet:parseepub",
+    "prompt": "阅读以下代码，回答：parseEpub 里 hasToc 这个变量控制什么行为？如果去掉它会发生什么？"
+  },
+  {
+    "id": "2-A",
+    "name": "纯函数测试",
+    "n": 2500,
+    "code": "core/Formatters.kt",
+    "prompt": "给以下 Kotlin 代码写 JUnit4 单元测试。只输出 .kt 文件内容，不要 markdown 代码块，不要解释。包名 com.example.calm.core，类名 FormattersTest。必须覆盖：零值/负值、单位边界(1024/1MB/1GB/1TB)、padHour 为 true 和 false、毫秒截断。"
+  },
+  {
+    "id": "2-B",
+    "name": "边界测试",
+    "n": 2500,
+    "code": "browser/UrlCleaner.kt",
+    "prompt": "给以下 Kotlin 代码写 JUnit4 单元测试，重点覆盖边界情况。只输出 .kt 文件内容。包名 com.example.calm.browser，类名 UrlCleanerTest。覆盖：非 http 输入、无 query、精确参数、前缀参数、保留参数不被误删、域名规范化。"
+  },
+  {
+    "id": "2-C",
+    "name": "异常路径测试",
+    "n": 2500,
+    "code": null,
+    "prompt": "给以下 UA 净化逻辑写 JUnit4 单元测试。只输出 .kt 文件内容。\n要求覆盖真实 WebView UA 的各种形态：末尾分号加 wv、末尾空格加 wv（空格分隔）、括号内的分号加 wv、干净 UA 保持不变、空字符串不崩溃。\n\n已知实现（sanitizeUa 是纯函数）：\nfun sanitizeUa(raw: String): String = raw\n    .replace(\"; wv\", \"\")\n    .replace(\" wv\", \"\")\n    .replace(\"Version/4.0 \", \"\")\n    .replace(Regex(\"\\\\s{2,}\"), \" \")\n    .trim()"
+  },
+  {
+    "id": "3-A",
+    "name": "找bug-文件名",
+    "n": 2000,
+    "code": "snippet:suggest",
+    "prompt": "你是一名资深 Kotlin/Android 工程师，正在做代码审查。下面这个函数根据网页 URL 和标题生成下载文件名。请找出真实存在的 bug。\n\n要求：对每个 bug 给出 1) 触发输入 2) 出错表现 3) 实际影响。不要提风格改进或锦上添花的建议。\n重要：如果一个担心实际上不是 bug，就不要列出来。误报和漏报同样有害。"
+  },
+  {
+    "id": "3-B",
+    "name": "找bug-参数表",
+    "n": 2000,
+    "code": "browser/UrlCleaner.kt",
+    "prompt": "你是一名资深 Kotlin 工程师，正在做代码审查。下面这个类里有两个参数表：exactParams（精确匹配删除）和 prefixParams（前缀匹配删除）。请找出真实存在的问题：这两个表的组合使用会不会导致误删？举出具体受影响的参数名。不要提风格建议。"
+  },
+  {
+    "id": "3-C",
+    "name": "找bug-章节合并",
+    "n": 2000,
+    "code": "snippet:parseepub",
+    "prompt": "你是一名资深工程师，正在审查 EPUB 解析逻辑。下面代码把 spine 里的每个文件转成章节，并用 hasToc 判断是否把无目录条目的续章合并进上一章。请找出真实存在的 bug（边界情况、异常输入、逻辑错误）。不要编造问题；如果逻辑是对的，就明确说没有发现真 bug。"
+  },
+  {
+    "id": "4-A",
+    "name": "小修-去前缀",
+    "n": 800,
+    "code": "browser/UrlCleaner.kt",
+    "prompt": "在以下代码中，参数 scm 同时出现在 exactParams 和 prefixParams 两张表里，导致以 scm 开头的其他合法参数也被误删。请给出最小改动让 scm 只做精确匹配。只输出改动的那几行代码，再加一句话说明影响。"
+  },
+  {
+    "id": "4-B",
+    "name": "加功能-百分比",
+    "n": 1000,
+    "code": "core/Formatters.kt",
+    "prompt": "给以下 Kotlin 文件新增一个函数：fun percent(value: Float): String，输出格式为 12.3%（保留一位小数），负数返回 0%。保持与文件中现有函数相同的代码风格（使用 Locale.US）。只输出新增的函数代码。"
+  },
+  {
+    "id": "4-C",
+    "name": "修bug-扩展名",
+    "n": 1500,
+    "code": "snippet:suggest",
+    "prompt": "下面这个函数在解析扩展名时没有处理 URL 的井号片段（例如 https://x.com/v.mp4#t=10 会把 mp4#t=10 当成扩展名）。请修复这个 bug，并说明为什么这样改不会破坏现有行为。只输出改动后的相关代码片段加简短说明。"
+  }
+]
