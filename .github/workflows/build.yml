@@ -57,6 +57,8 @@ jobs:
   build:
     needs: unit-test
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # 创建 Release 与上传 APK 资产需要写权限
     steps:
       - uses: actions/checkout@v4
 
