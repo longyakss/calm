@@ -12,6 +12,7 @@
 - 结构性改动(新增模块、改数据存储表结构、改主路由)要同步回写 `ARCHITECTURE.md` 与 `CODE_MAP.md`。
 - 发版照 `RELEASE.md` 走;测试坑见 `TESTING.md`。
 - **模型分工见 `AI-分工守则.md`**:分四级(旗舰/标准/轻量/边缘);轻量、边缘级只做只读与限定微调,禁止碰核心逻辑与 git。
+- **跨项目方法论见 `Calm-可复用经验.md`**(规范文档体系/模型调教/对抗性平台/性能与数据/安全合规等八个方向提炼);新项目启动、接入新模型前先读。
 
 ## 防御性设计(新增功能强制)
 
@@ -57,6 +58,18 @@
 - Windows + JDK 17(Temurin)。Git Bash 用 `./gradlew :app:assembleDebug`;cmd 用 `gradlew.bat`。
 - **已接回 signingConfigs**(2026-11-29):读取 `keystore.properties` → 环境变量,缺签名时打未签名包不中断。密钥文件在 `../calm-旧版备份/`,**绝不能入库**(CI 走 GitHub Actions Secrets)。流程见 `RELEASE.md`。
 - 高频编译坑清单:`Calm-开发方案.md`(11+ 条);踩坑总集:`Calm-踩坑经验.md`。动手前先查这两个文件,不要重复踩。
+
+## 本机环境约定(2026-12-02)
+
+- **弱网下载一律用 aria2**:本机网络差,任何大文件下载(模型权重、SDK、依赖包、镜像)统一走
+  `C:\Users\LY\Tools\aria2\aria2c.exe`(v1.37.0),不要用浏览器/裸 curl 硬扛。
+  常用:`aria2c -x16 -s16 -k1M --continue=true -d <目录> -o <文件名> <URL>`
+- **本地模型目录分明**:每个模型独立 `OLLAMA_MODELS` 目录,互相隔离
+  - `C:\AI\zibiancheng\qwen3-coder30b` —— qwen3-coder:30b(18.6GB)
+  - `C:\AI\zibiancheng\deepseek-r114b` —— deepseek-r1:14b
+  - 启动:`start-ollama.bat`(需按目标模型改 `OLLAMA_MODELS`)
+  - 注意:`OLLAMA_FLASH_ATTENTION` 必须为 0(该机 CUDA runner 在 FA=1 下会崩)
+- **模型能力实测结论**见 `AI-分工守则.md`:qwen3-coder:30b 只适合"执行明确指令",不能承担判断力工作。
 
 ## 设备与测试
 
