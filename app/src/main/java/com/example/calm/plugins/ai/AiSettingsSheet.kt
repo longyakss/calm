@@ -165,6 +165,28 @@ fun AiSettingsSheet(onDismiss: () -> Unit) {
                     }
                 }
             }
+            // 关闭思考：仅 Ollama 显示（本地思考模型一次要生成几百 token 推理，很慢）
+            if (provider == AiProvider.OLLAMA) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("关闭思考", fontSize = 13.sp)
+                        Text(
+                            "不生成思考过程，响应更快；开启后回答更周全但更慢",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
+                    Switch(
+                        checked = config.disableThinking,
+                        onCheckedChange = { update(config.copy(disableThinking = it)) }
+                    )
+                }
+            }
             detectError?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
             }

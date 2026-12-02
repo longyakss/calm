@@ -85,8 +85,17 @@ data class AiConfig(
     val baseUrl: String = AiProvider.OPENAI.baseUrl,
     val apiKey: String = "",
     val model: String = AiProvider.OPENAI.defaultModel,
-    val systemPrompt: String = "你是简洁的中文助手。"
+    val systemPrompt: String = "你是简洁的中文助手。",
+    val disableThinking: Boolean = false   // Ollama：关闭模型思考（think=false），响应快很多
 )
+
+/**
+ * 请求体附加参数（纯函数，便于单测）：Ollama 的 OpenAI 兼容接口支持顶层 "think" 开关，
+ * 关闭后不生成思考 token，本地小模型响应快很多。其他服务商不附加（兼容接口不一定认）。
+ */
+internal fun extraBodyParams(config: AiConfig): JSONObject = JSONObject().apply {
+    if (config.provider == AiProvider.OLLAMA.id && config.disableThinking) put("think", false)
+}
 
 /**
  * AI 助手基础设施（OpenAI 兼容 /chat/completions）
@@ -158,6 +167,8 @@ object AiAssistantManager {
         val body = JSONObject().apply {
             put("model", config.model)
             put("stream", true)
+            // Ollama 专有参数放 messages 之前，避免覆盖标准字段
+            extraBodyParams(config).let { extra -> extra.keys().forEach { k -> put(k, extra.get(k)) } }
             put("messages", JSONArray().apply {
                 messages.forEach { (role, content) ->
                     put(JSONObject().put("role", role).put("content", content))
@@ -204,6 +215,7 @@ object AiAssistantManager {
         .put("apiKey", config.apiKey)
         .put("model", config.model)
         .put("systemPrompt", config.systemPrompt)
+        .put("disableThinking", config.disableThinking)
         .toString()
 
     private fun decode(json: String?): AiConfig = runCatching {
@@ -215,7 +227,8 @@ object AiAssistantManager {
             baseUrl = baseUrl,
             apiKey = o.optString("apiKey"),
             model = o.optString("model", AiConfig().model),
-            systemPrompt = o.optString("systemPrompt", AiConfig().systemPrompt)
+            systemPrompt = o.optString("systemPrompt", AiConfig().systemPrompt),
+            disableThinking = o.optBoolean("disableThinking", false)
         )
     }.getOrDefault(AiConfig())
 

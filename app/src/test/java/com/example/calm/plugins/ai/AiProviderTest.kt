@@ -57,6 +57,15 @@ class AiProviderTest {
     }
 
     @Test
+    fun extraBodyParams_thinkFalse_onlyForOllamaWhenDisabled() {
+        val ollamaOn = AiConfig(provider = "ollama", disableThinking = true)
+        assertEquals(false, extraBodyParams(ollamaOn).get("think"))
+        // 未开启开关 / 非 Ollama：不附加任何参数（兼容接口不一定认 think）
+        assertEquals(0, extraBodyParams(ollamaOn.copy(disableThinking = false)).length())
+        assertEquals(0, extraBodyParams(AiConfig(disableThinking = true)).length())
+    }
+
+    @Test
     fun fromId_unknownFallsBackToOpenAI() {
         assertEquals(AiProvider.OPENAI, AiProvider.fromId(null))
         assertEquals(AiProvider.OPENAI, AiProvider.fromId("nope"))

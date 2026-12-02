@@ -33,6 +33,8 @@
 - `AiAssistantManager` 新增 `AiProvider` 预设（地址 + 默认模型 + 提示文案）：OpenAI→`api.openai.com/v1`/`gpt-4o-mini`；DeepSeek→`api.deepseek.com/v1`/`deepseek-chat`；Ollama→`127.0.0.1:11434`（**不带 /v1**，模型不预置、按地址自动检测）；自定义不覆盖用户已填地址/模型；自定义不覆盖用户已填地址/模型。
 - 选择预设只覆盖地址与模型，**保留 API Key 与系统提示词**；Ollama 时 Key 标签提示可留空。
 - **Ollama 地址去 /v1 + 模型自动检测**（用户要求）：`AiProvider.apiBase()` 统一规范化根地址，Ollama 请求时自动补 `/v1`（已带不重复）；选中 Ollama 且模型为空时自动拉 `/v1/models` 填入第一个模型，本机 `127.0.0.1` 与模拟器宿主 `10.0.2.2` 互为备选（`ollamaAltHosts`），连不上换另一个再试，仍失败给可见错误；`chatStream` 对空模型报错而非发空请求。
+- **「关闭思考」开关**（仅 Ollama 显示，持久化 `disableThinking`）：请求体加顶层 `"think": false`（`extraBodyParams` 纯函数，其他服务商不附加）。
+  **实测该开关对手机 Ollama 0.32.2-termux + qwen3:4b 无加速效果**：① OpenAI 兼容端点不认 `think:false`（reasoning 照出）；② 原生 `/api/chat` 的 `think:false` 被 Ollama 执行（thinking 字段为空），但模型把推理当正文直接输出（4B 混合模型，`/no_think` 属软开关不保证）；③ 当时手机内存吃紧（空闲 82MB、swap 已用 6.4GB），推理仅约 7 tok/s。要真正快需换非思考模型（如 qwen3 instruct-2507 系）或减负，开关保留给支持的服务商/模型。
 - `AiConfig` 新增持久化字段 `provider`；旧配置无该字段时按地址推断（openai/deepseek/11434→ollama/其余→自定义），避免把中转站显示成 OpenAI。
 
 **改动文件**
