@@ -206,17 +206,27 @@ object BookParser {
         val hrefs = if (spineIds.isNotEmpty()) spineIds.mapNotNull { manifest[it] } else manifest.values
         // NCX/nav 目录：href(去片段) → 目录标题（比 <title> 更友好，如「第一章 xxx」）
         val tocTitles = parseEpubToc(zip, opfBase, opfText, manifest)
+        val hasToc = tocTitles.isNotEmpty()
         for (href in hrefs) {
             val plainHref = href.substringBefore('#')
             val entryPath = resolveZipPath(opfBase, plainHref)
             val bytes = readZipEntry(zip, entryPath) ?: continue
             val (title, content) = extractHtml(bytes)
-            if (content.isNotBlank()) {
-                val name = tocTitles[plainHref]?.takeIf { it.isNotBlank() }
-                    ?: title.takeIf { it.isNotBlank() && it != bookTitle }
-                    ?: "章节 ${chapters.size + 1}"
-                chapters.add(BookChapter(name, content))
+            if (content.isBlank()) continue
+            // 目录标题按「文件名」匹配（parseEpubToc 的 key 是 basename，非完整相对路径）
+            val tocTitle = tocTitles[plainHref.substringAfterLast('/')]?.takeIf { it.isNotBlank() }
+            if (hasToc && tocTitle == null) {
+                // 有目录时，无独立目录条目的续章（如 part0004_split_001）合并进上一章
+                val last = chapters.lastOrNull()
+                if (last != null) {
+                    chapters[chapters.size - 1] = last.copy(content = last.content + "\n" + content)
+                    continue
+                }
             }
+            val name = tocTitle
+                ?: title.takeIf { it.isNotBlank() && it != bookTitle }
+                ?: "章节 ${chapters.size + 1}"
+            chapters.add(BookChapter(name, content))
         }
         if (chapters.isEmpty()) throw IllegalArgumentException("EPUB 未解析到章节内容")
         return ParsedBook(bookTitle, "EPUB", chapters)
