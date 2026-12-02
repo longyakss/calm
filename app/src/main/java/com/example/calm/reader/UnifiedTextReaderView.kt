@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,8 +36,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.platform.TextToolbar
+import androidx.compose.ui.platform.TextToolbarStatus
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -99,10 +109,29 @@ fun UnifiedTextReaderView(
     var barParaIdx by remember { mutableStateOf(-1) }
     var aiDialogText by remember { mutableStateOf<String?>(null) }
     var aiDialogMode by remember { mutableStateOf("ai") }
+    // 被长按段落在正文容器里的上下边界（px），操作条据此锚定；容器高度用于判断上下方是否放得下
+    var pressedTopPx by remember { mutableStateOf(0f) }
+    var pressedBottomPx by remember { mutableStateOf(0f) }
+    var containerHeightPx by remember { mutableIntStateOf(0) }
+    val listDensity = LocalDensity.current
+    // 段落在 LazyColumn 内容区（已扣掉外层 24dp 上下 padding）里的位置
+    fun locateParagraph(index: Int): Pair<Float, Float>? {
+        val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return null
+        val pad = with(listDensity) { 24.dp.toPx() }
+        return (pad + info.offset) to (pad + info.offset + info.size)
+    }
 
     androidx.compose.runtime.key(resetScrollKey) {
-        Box(modifier = modifier.fillMaxSize().background(Color(style.skin.background))) {
-        // 整列共享一个 SelectionContainer（原先每段一个，段落多时选择机制开销大）
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .onSizeChanged { containerHeightPx = it.height }
+                .background(Color(style.skin.background))
+        ) {
+        // 整列共享一个 SelectionContainer（原先每段一个，段落多时选择机制开销大）。
+        // 系统自带的「复制/全选」气泡换成空实现：长按只弹 Calm 自己的操作条
+        //（翻译/AI解释/复制/书签），避免两个菜单同时出现；拖拽选区手柄仍可用。
+        CompositionLocalProvider(LocalTextToolbar provides NoOpTextToolbar) {
         SelectionContainer {
         LazyColumn(
             state = listState,
@@ -144,7 +173,11 @@ fun UnifiedTextReaderView(
                         .fillMaxWidth()
                         .combinedClickable(
                             onClick = {},
-                            onLongClick = { barPara = para; barParaIdx = index }
+                            onLongClick = {
+                                barPara = para; barParaIdx = index
+                                locateParagraph(index)?.let { (t, b) -> pressedTopPx = t; pressedBottomPx = b }
+
+                            }
                         )
                         .background(
                             color = when {
@@ -160,15 +193,14 @@ fun UnifiedTextReaderView(
             }
         }
         }
-        // 划词操作浮条
+        }
+        // 划词操作浮条：锚定在被长按的段落旁（上方优先，放不下则下方），
+        // 不再固定在底部——底部有进度条/功能栏，会被压住看不到。
         barPara?.let { paraText ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 24.dp)
-                    .background(Color.Black.copy(alpha = 0.85f), RoundedCornerShape(24.dp))
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ParagraphActionBar(
+                paragraphTopPx = pressedTopPx,
+                paragraphBottomPx = pressedBottomPx,
+                containerHeightPx = containerHeightPx
             ) {
                 TextButton(onClick = {
                     aiDialogText = paraText; aiDialogMode = "translate"; barPara = null
@@ -204,6 +236,58 @@ fun UnifiedTextReaderView(
             )
         }
     }
+}
+
+/** 空的系统文本工具栏：屏蔽长按后安卓自带的「复制/全选」气泡 */
+private object NoOpTextToolbar : TextToolbar {
+    override val status: TextToolbarStatus = TextToolbarStatus.Hidden
+    override fun showMenu(
+        rect: androidx.compose.ui.geometry.Rect,
+        onCopyRequested: (() -> Unit)?,
+        onPasteRequested: (() -> Unit)?,
+        onCutRequested: (() -> Unit)?,
+        onSelectAllRequested: (() -> Unit)?
+    ) = Unit
+    override fun hide() = Unit
+}
+
+/**
+ * 段落操作浮条：优先贴在被长按段落上方，上方放不下则贴下方，都放不下则落在段落中部。
+ * 底部固定位置会被进度条/功能栏盖住，所以不再使用。
+ */
+@Composable
+private fun BoxScope.ParagraphActionBar(
+    paragraphTopPx: Float,
+    paragraphBottomPx: Float,
+    containerHeightPx: Int,
+    content: @Composable RowScope.() -> Unit
+) {
+    val density = LocalDensity.current
+    var barHeightPx by remember { mutableIntStateOf(0) }
+    val gap = with(density) { 6.dp.toPx() }
+    val barH = barHeightPx.toFloat()
+    val top = paragraphTopPx
+    val bottom = paragraphBottomPx.takeIf { it > 0f } ?: top
+    val y = when {
+        containerHeightPx <= 0 || top <= 0f -> Float.NaN // 拿不到段落位置：退回底部居中
+        top - gap - barH >= 0f -> top - gap - barH
+        bottom + gap + barH <= containerHeightPx -> bottom + gap
+        else -> ((top + bottom) / 2f - barH / 2f).coerceIn(0f, (containerHeightPx - barH).coerceAtLeast(0f))
+    }
+    val barModifier = if (y.isNaN()) {
+        Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)
+    } else {
+        Modifier.align(Alignment.TopCenter).offset { IntOffset(0, y.toInt()) }
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = barModifier
+            .onSizeChanged { barHeightPx = it.height }
+            .shadow(6.dp, RoundedCornerShape(24.dp))
+            .background(Color.Black.copy(alpha = 0.92f), RoundedCornerShape(24.dp))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        content = content
+    )
 }
 
 /**

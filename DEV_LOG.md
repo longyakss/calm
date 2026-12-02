@@ -26,6 +26,20 @@
 
 **结论**：该模型只适合「执行明确指令」，**不能承担判断力工作**（找 bug / 设计 / 风险评估 / 改生产代码）；其「我发现一个 bug」的断言误报率高，必须人工逐条核对。
 
+## 2026-12-03｜阅读器长按：去掉系统「复制」气泡 + 操作条锚定到段落
+
+**背景**：用户真机实测（2026-12-03）——长按段落后，安卓系统自带的「复制」气泡和 Calm 的操作条同时出现；且 Calm 的操作条固定在底部，被进度条/功能栏压住看不清。
+
+**做了什么**
+- `UnifiedTextReaderView` 的 `SelectionContainer` 外包一层 `CompositionLocalProvider(LocalTextToolbar provides NoOpTextToolbar)`：系统文本工具栏换成空实现，「复制/全选」气泡不再弹出；拖拽选区与手柄保留。（当前 compose 1.6.8，接口方法名是 `showMenu`，`Rect` 为 `androidx.compose.ui.geometry.Rect`。）
+- 新增 `BoxScope.ParagraphActionBar`：长按时从 `listState.layoutInfo.visibleItemsInfo` 取被按段落的上下边界（加回外层 24dp padding），操作条优先贴段落上方、放不下贴下方、再不行居中于段落；取不到位置时退回旧的底部位置。小说/网页阅读模式/RSS 三个场景共用，均不再被底部栏遮挡。
+
+**改动文件**：`reader/UnifiedTextReaderView.kt`
+
+**验证**：calm_api35 模拟器 e2e——《反惰性》目录章长按，操作条出现在该段正上方，无系统气泡；临时日志确认 `showMenu` 落到空实现。真机 dc513474 当时锁屏，未能复测。
+
+**已知取舍**：操作条作用于整段（翻译/AI 解释/复制/书签均取段落全文），拖拽选中的局部文字不会改变作用对象——系统气泡去掉后，局部选择没有对应的操作入口，后续如需可把操作条改为对选区生效。
+
 ## 2026-12-02｜AI 配置：第一行加服务商选择（OpenAI/DeepSeek/Ollama/自定义）
 
 **做了什么**

@@ -99,7 +99,7 @@
 | **pptx 阅读** | `assets/docxviewer/pptx-renderer.js` | `window.calmRenderPptx(b64, opts)`：`parseParagraph()` / `renderTextBox()` / `renderTable()` / `mediaPathFromRels()` |
 | docx 渲染库 | `assets/docxviewer/docx-preview.min.js`、`jszip.min.js` | 离线打包，Apache-2.0 / MIT |
 | 小说阅读界面 | `reader/NovelReaderScreen.kt` | `NovelReaderScreen()`(docx/pptx 分流 Office 阅读器;epub 顶栏「原版/纯文本」切换 EpubReaderScreen)、`loadChapter()`、`startTtsForChapter()`、`TtsSourcePanel()`。**入口按钮**:顶栏 目录/书签列表/原版;底栏 上一章·听书·书签·页码·下一章·听书设置;底栏上方段内进度 Slider。**布局**:顶/底浮动栏实测高度(`onSizeChanged`)→正文 `contentPadding`，保证章首章末可滚出栏外；切章 `scrollToItem(0)` 回顶 |
-| 正文渲染 / 排版面板 | `reader/UnifiedTextReaderView.kt` | `UnifiedTextReaderView()`(参数含 listState/markedParagraphs/onMark 书签回调/contentPadding 上下安全区)、长按段落浮条(翻译/AI解释/复制/书签)、`ReaderStyleSheet()`、`rememberReaderTypeface()`、`ReaderTextActionDialog`；`resetScrollKey` 变化时回到顶部 |
+| 正文渲染 / 排版面板 | `reader/UnifiedTextReaderView.kt` | `UnifiedTextReaderView()`(参数含 listState/markedParagraphs/onMark 书签回调/contentPadding 上下安全区)、长按段落浮条(翻译/AI解释/复制/书签;`ParagraphActionBar` 锚定在被按段落上方;`LocalTextToolbar` 置空屏蔽系统复制气泡)、`ReaderStyleSheet()`、`rememberReaderTypeface()`、`ReaderTextActionDialog`；`resetScrollKey` 变化时回到顶部 |
 | 排版模型 / 持久化 | `reader/ReaderStyle.kt` | `ReaderStyle`、`ReaderSkin`、`ReaderScene`(NOVEL/WEB/RSS)、`ReaderSettings.styleFlow/load/save` |
 | 书架 / 进度 | `reader/BookshelfScreen.kt` | `BookshelfStore.addBook/removeBook/updateProgress`、`BookshelfScreen()` 三 Tab(小说/漫画/文档,PDF 归文档);进度 存 lastChapter(章)/lastPosition(页) |
 | 漫画阅读 | `reader/comic/ComicReaderScreen.kt` | `ComicReaderScreen()`(:76)、`ComicPage`、`ComicMode`、`WebtoonPager()`、`PagedPager()`、`ComicPageImage()`、`renderPdfPageToCache()` |
