@@ -65,10 +65,14 @@
   `C:\Users\LY\Tools\aria2\aria2c.exe`(v1.37.0),不要用浏览器/裸 curl 硬扛。
   常用:`aria2c -x16 -s16 -k1M --continue=true -d <目录> -o <文件名> <URL>`
 - **本地模型目录分明**:每个模型独立 `OLLAMA_MODELS` 目录,互相隔离
-  - `C:\AI\zibiancheng\qwen3-coder30b` —— qwen3-coder:30b(18.6GB)
-  - `C:\AI\zibiancheng\deepseek-r114b` —— deepseek-r1:14b
+  - `C:\AI\zibiancheng\qwen3-coder30b` —— qwen3-coder:30b(18.6GB)**唯一可用**
+  - `C:\AI\zibiancheng\deepseek-r114b` —— 已废弃清空
   - 启动:`start-ollama.bat`(需按目标模型改 `OLLAMA_MODELS`)
   - 注意:`OLLAMA_FLASH_ATTENTION` 必须为 0(该机 CUDA runner 在 FA=1 下会崩)
+- **Ollama 版本**:0.40.19(2026-12-02 升级,旧版备份在 `C:\AI\zibiancheng\_backup_ollama_0.40.16`)。30B 升级后验证正常。
+- **14B 踩坑结论(勿重蹈)**:`deepseek-r1:14b` 无论走 registry blob 还是 HF 原始 GGUF,在当前 Ollama 下**输出全乱码**
+  (`tokenizer.ggml.pre = deepseek-r1-qwen` 新预分词器问题,见 Ollama Issue #8547),升级 0.40.19 未解决。
+  完整 7 轮排查记录见 `scripts/model-bench-results.md`。
 - **模型能力实测结论**见 `AI-分工守则.md`:qwen3-coder:30b 只适合"执行明确指令",不能承担判断力工作。
 
 ## 设备与测试

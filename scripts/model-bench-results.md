@@ -46,4 +46,49 @@
 
 ## 待评测
 
-- deepseek-r1:14b（下载中，需验证 GGUF 完整性）
+### deepseek-r1:14b —— ❌ 已放弃（Ollama 无法正确加载）
+
+**完整排查过程（2026-12-02，共 7 轮）**：
+
+| 轮次 | 尝试 | 结果 |
+|---|---|---|
+| 1 | `ollama pull` | 太慢，8.37GB 下不完 |
+| 2 | aria2 直接下 registry blob | 下到了，但哈希两次不一致 |
+| 3 | 手工拼 manifest | Ollama 不识别（需 `manifests-v2/ollama.com/library/` 路径） |
+| 4 | 用 Modelfile 从 blob 建模型 | 报 `duplicate tensor ""` |
+| 5 | 分析 blob 结构 | **发现 579 个 tensor 名全是空字符串**——registry blob 是压缩格式 |
+| 6 | 改用 HuggingFace 原始 GGUF（经 hf-mirror） | GGUF 结构完好（579 tensor、kv=30、名字正常），但**输出全是乱码** |
+| 7 | 升级 Ollama 0.40.16 → 0.40.19（含 llama-server 更新） | **仍然乱码** |
+
+**根因分析**：
+- GGUF 元数据标注 `tokenizer.ggml.pre = deepseek-r1-qwen`（新预分词器）
+- 对应 [Ollama Issue #8547](https://github.com/ollama/ollama/issues/8547)：该 pre-tokenizer 在旧 llama.cpp 版本未实现
+- 但升级到 0.40.19 后问题依旧 → **该 GGUF 打包（bartowski 版）在当前 Ollama 下无法正确分词**
+- GGUF 内嵌的 chat_template 完整，排除了模板问题
+
+**结论**：**放弃 14B，不在本机部署**。回收磁盘 25GB。
+
+**若未来要跑 14B**，可尝试：
+- 用 Ollama 官方 registry 的模型（`ollama pull deepseek-r1:14b` 挂长时间跑通，走它自己的 manifest 生成流程）
+- 或换其它打包版本（如 unsloth 的 GGUF）
+- 或换推理后端（llama.cpp / LM Studio）
+
+## 环境状态（2026-12-02 最终）
+
+- **Ollama 已升级**：0.40.16 → **0.40.19**（旧版备份在 `C:\AI\zibiancheng\_backup_ollama_0.40.16`）
+- **30B 验证正常**：升级后 `qwen3-coder:30b` 回答准确、中文流畅（46.6s）
+- **14B 已清理**：`C:\AI\zibiancheng\deepseek-r114b` 目录清空，回收 25GB
+
+## 环境问题记录（排查中遇到，供以后参考）
+
+| 问题 | 现象 | 处理 |
+|---|---|---|
+| Ollama pull 慢 | 8.37GB 下不完 | 改用 aria2 多线程 |
+| registry blob 是压缩格式 | tensor 名全空、`duplicate tensor ""` | **不能直接当 GGUF 用** |
+| manifest 手工拼接失败 | 模型不识别 | 需 `manifests-v2/ollama.com/library/` 结构 |
+| registry blob 哈希不稳定 | 两次下载哈希不同 | 改用 hf-mirror 原始 GGUF |
+| HuggingFace 直连失败 | curl 超时 | 改用 `hf-mirror.com` |
+| Ollama 新版 GGUF 分词 bug | 输出全乱码 | 升级到 0.40.19 仍未解决 |
+| GitHub release 下载中断 | zip 缺中央目录 | aria2 加 `--max-tries=5 --retry-wait=5` 重下 |
+| PowerShell here-string 转义 | Kotlin 代码里的 `$` `{` 被解析 | 题库改独立 JSON + 代码从文件读 |
+| PS1 文件编码 | 无 BOM 时中文乱码报语法错 | 统一加 UTF-8 BOM |
