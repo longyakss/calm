@@ -424,6 +424,12 @@ fun CalmBrowserShell() {
         context.startActivity(Intent.createChooser(send, "分享链接"))
     }
 
+    // 整页阅读器覆盖层（小说/漫画，含外部打开的电子书）打开期间，内容区不再组合浏览器页/主页：
+    // 阅读器自己铺满内容区，底下留一个活着的网页只是个隐藏的可交互层
+    val externalBookFile = ExternalBook.file
+    val readerOverlayOpen = openedNovel != null || openedComic != null ||
+        (externalBookFile != null && externalBookFile.extension.lowercase() != "pdf")
+
     Scaffold(
         topBar = {
             Column {
@@ -795,6 +801,7 @@ fun CalmBrowserShell() {
                 .padding(paddingValues)
         ) {
             when {
+                readerOverlayOpen -> Spacer(Modifier.fillMaxSize())
                 activeSubModule == SubModule.DOWNLOADS -> DownloadCenterScreen(
                     onClose = { activeSubModule = SubModule.NONE },
                     onOpenNovel = { file, chapter -> openNovel(file, chapter) },
@@ -1181,7 +1188,7 @@ fun CalmBrowserShell() {
             }
 
             // 外部「用 Calm 打开」的电子书/文档（txt/epub/umd/jar/mobi/azw3 → 阅读器；pdf → 查看器）
-            ExternalBook.file?.let { bf ->
+            externalBookFile?.let { bf ->
                 if (bf.extension.lowercase() == "pdf") {
                     com.example.calm.files.PdfViewerOverlay(
                         file = bf,
