@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableIntStateOf
+import com.example.calm.ui.blockTouchPassthrough
 
 /**
  * Office 文档阅读器（docx）：WebView + docx-preview 渲染。
@@ -106,9 +107,11 @@ fun OfficeDocumentReader(
         )
     }
 
+    // 根节点挡住触摸：顶栏（文件名/留白）不在自家 WebView 的范围内，点击会穿透到后面更靠后的兄弟节点。见 ui/TouchIsolation.kt
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .blockTouchPassthrough()
             .background(MaterialTheme.colorScheme.surface)
             .statusBarsPadding()
     ) {

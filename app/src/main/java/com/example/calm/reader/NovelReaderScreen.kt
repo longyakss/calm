@@ -42,6 +42,7 @@ import com.example.calm.reader.novel.BookParser
 import com.example.calm.reader.novel.TxtBookIndex
 import com.example.calm.reader.tts.CalmTtsManager
 import com.example.calm.reader.tts.TtsSource
+import com.example.calm.ui.blockTouchPassthrough
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
@@ -293,9 +294,12 @@ fun NovelReaderScreen(
     // 初始化排版配置
     LaunchedEffect(Unit) { style = ReaderSettings.load(context, ReaderScene.NOVEL) }
 
+    // 根节点挡住触摸：加载中/切章/出错时内容区只有进度圈或一行提示，没有 pointer-input，
+    // 点击会穿透到同一容器里更靠后的兄弟节点（曾因此点到底下的浏览器网页）。见 ui/TouchIsolation.kt
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .blockTouchPassthrough()
             .background(Color(style.skin.background))
     ) {
         // 正文渲染

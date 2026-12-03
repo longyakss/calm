@@ -1,5 +1,6 @@
 package com.example.calm.reader.comic
 
+import com.example.calm.ui.blockTouchPassthrough
 import com.example.calm.ui.icons.CalmIcons
 
 import androidx.activity.compose.BackHandler
@@ -105,9 +106,12 @@ fun ComicReaderScreen(
     // 音量键翻页接管
     com.example.calm.reader.ReaderShortcutsActiveMarker()
 
+    // 根节点挡住触摸：加载中/无图片时内容区只有进度圈或一行提示，没有 pointer-input，
+    // 点击会穿透到同一容器里更靠后的兄弟节点（曾因此点到底下的浏览器网页）。见 ui/TouchIsolation.kt
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .blockTouchPassthrough()
             .background(Color.Black)
     ) {
         when {

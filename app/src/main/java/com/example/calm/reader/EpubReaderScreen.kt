@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.calm.reader.novel.BookParser
+import com.example.calm.ui.blockTouchPassthrough
 import com.example.calm.ui.icons.CalmIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -73,9 +74,11 @@ fun EpubReaderScreen(
 
     BackHandler { onExit() }
 
+    // 根节点挡住触摸：解包中/出错时内容区没有 pointer-input，点击会穿透到后面更靠后的兄弟节点。见 ui/TouchIsolation.kt
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .blockTouchPassthrough()
             .statusBarsPadding()
     ) {
         // 顶栏
