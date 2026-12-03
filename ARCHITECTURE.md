@@ -17,7 +17,7 @@
 | JVM | 17（Temurin） |
 | 入口 Activity | `MainActivity`（singleTask） |
 | Application | `CalmApp`（注册 Coil ImageLoader） |
-| 代码规模 | 86 个 .kt 文件，约 25,400 行（2026-12-01 实测） |
+| 代码规模 | 91 个 .kt 文件，约 26,750 行（2026-12-03 实测） |
 
 ---
 
@@ -95,9 +95,10 @@ DownloadManager.init → ThemeManager.init → GithubProxyManager.init → LogSt
 
 规则：`needsPage=false` → 底部「更多」抽屉，整页跳转；`needsPage=true` → 网页内 ⋮ 菜单，弹出面板（GITHUB_ACCEL 例外，走整页）。
 
-### 2.4 主路由 switch（`MainActivity.kt:764~891`，按优先级）
+### 2.4 主路由 switch（`MainActivity.kt:803~931`，按优先级）
 
 ```
+阅读器覆盖层打开 → 内容区留空 Spacer（openedNovel / openedComic / 外部打开的电子书；PDF 走 Dialog 不算）
 DOWNLOADS      → DownloadCenterScreen(onOpenNovel, onOpenComic, onOpenFile)
 BOOKMARKS      → BookmarkScreen
 HISTORY        → HistoryScreen
@@ -111,7 +112,9 @@ isHomePage     → HomePageContent + 剪贴板链接提示
 else           → CalmWebViewContainer(manager)
 ```
 
-其上再无条件叠加覆盖层：`openedComic`（漫画阅读器）、`openedNovel`（小说阅读器）、`playingMedia`（全屏播放器）、`FloatingVideoOverlay`（小窗）、扫码、AI 面板等。
+其上再无条件叠加覆盖层：`openedComic`（漫画阅读器）、`openedNovel`（小说阅读器）、`playingMedia`（全屏播放器）、`FloatingVideoOverlay`（小窗）、AI 面板等。
+
+**阅读器覆盖层与浏览器的隔离**（2026-12-03）：小说/漫画阅读器是叠在内容区上面的整页层，不是独立页面。两层保证它们不干扰底下的网页——① 覆盖层打开期间内容区只放 `Spacer`，不组合浏览器页/主页（`readerOverlayOpen`）；② 阅读器根节点带 `Modifier.blockTouchPassthrough()`（`ui/TouchIsolation.kt`），没有 pointer-input 的区域（加载进度圈 / 提示文字 / 顶栏文字）不会把点击漏给同一 Box 里更靠后的兄弟节点。
 
 **返回键优先级**（`BackHandler`）：关闭子模块 → WebView `goBack` → 关闭当前标签 → 回主页。
 **底部五键栏**：返回 / 前进 / 更多（底部抽屉）/ 主页 / 标签页。
@@ -347,12 +350,14 @@ OpenAI 兼容接口（Ollama 同此路径）：配置 baseUrl/apiKey/model/系�
 3. WebView 创建时 `userScripts` 必须传 getter（`{ userScripts }`），传快照会导致导入脚本不生效。
 4. 用户脚本注入用 `evaluateJavascript`，**不要用** `loadUrl("javascript:")`（`%`/`#` 会被截断）。
 5. 编译坑先查 `Calm-开发方案.md` 与 `Calm-踩坑经验.md`。
+6. **叠在内容区上面的整页覆盖层，根节点必须带 pointer-input**：统一用 `Modifier.blockTouchPassthrough()`（`ui/TouchIsolation.kt`）。Compose 命中测试会跳过没有 pointer-input 的布局，覆盖层里只有进度圈 / 文字的区域会被点击穿透到同一 Box 后面的兄弟节点（2026-12-03「加载中点屏幕触发浏览器打开网页」即此因）。
 
 **已知问题 / 待清理**
 5. 压缩包支持仅 zip 系（zip/cbz/jar/epub）与 PDF 页，**不支持 rar/7z 免解压**（即功能清单 #2）。
 6. **PDF 清晰度低于 WPS**（2026-12-01 用户实测）：Calm 用 `PdfRenderer` 以 **2x 固定倍率**渲染 + JPEG 90 存盘，低倍率下文字发糊；WPS 按屏幕 DPI 与缩放级别动态渲染（分辨率随缩放提升、用 LCD 子像素渲染）。候选改进：按 `displayMetrics.density` 计算倍率（通常需 2.5~3.5x）、改 `RENDER_MODE_FOR_PRINT`/`LCD`、提高 JPEG 质量或改 PNG、缩放时按当前倍率重渲。涉及 `files/PdfViewerScreen.kt:renderPdfPageToCacheFile` 与 `reader/comic/ComicReaderScreen.kt:renderPdfPageToCache`（**两处需同步改**）。
 7. **EPUB 单章仍无法完整查看** ✅ 已修复（2026-12-02）：`EpubReaderScreen` 原先按 spine 单文件加载，一章拆多个 xhtml 时只见片段。现改为按 NCX/nav 目录条目聚合：一个目录条目 = 一章，其 href 到下一个目录条目之间的全部文件合并渲染（`BookParser.extractEpubForWebView` 返回 `EpubViewChapter(title, files)`），章节数/标题/序号与纯文本模式一致；顺带修了嵌套 navPoint 解析（父节点吞第一个子节点，曾丢 8 条目录）。
 8. **UA 净化漏删末尾 `wv` 标记**（2026-12-02 发现，**待修**）：`identity/IdentityManager.kt:sanitizedDefaultUa` 只做 `.replace("; wv", "")`，但 Android 10+ 主流 WebView UA 形态是 `... Safari/537.36 wv`（**空格**分隔，非分号），导致 `wv` 标记在相当一部分设备上**未被剥离**——而该功能的用途正是避免站点识别 WebView 后降级（踩坑经验 §2 记录轻小说文库正文只显示 104 字符即此因）。修复：改为同时处理 `" wv"` 与 `"; wv"` 两种形态，并补 JVM 单测（注意 `WebSettings.getDefaultUserAgent` 依赖 Android，需先做可测性重构：把默认 UA 作为参数传入）。
+9. **阅读器加载中点击穿透到浏览器** ✅ 已修复（2026-12-03）：阅读器是叠在浏览器内容区上面的覆盖层，`openNovel` 把子模块置回 `NONE` 后底下重新组合出网页 WebView；加载态的阅读器内容区只有一圈进度指示器、没有 pointer-input，Compose 命中测试直接跳过它，点击落到网页上（表现为「加载中点屏幕，浏览器打开网页」）。修法：`Modifier.blockTouchPassthrough()` 挂到四个阅读器根节点 + 覆盖层打开期间内容区留空（见 §2.4、§7 约束 6）。正文渲染完成后原本没漏，只是因为 `SelectionContainer` 自带的 pointerInput 碰巧盖住了。
 
 > 已清理（2026-11-29）：#2 `rewriteUrl` 改按 host 匹配 `github.com` + 全部 `*.githubusercontent.com` 子域；#3 移除 `fallbackToDestructiveMigration`（缺迁移宁可崩溃也不清数据，后续加列必须配 Migration）；#4 RSS 注释改准；#7 删除 `parseDocx`/`extractDocxBlocks`/`assembleDocxChapters` 死代码及 `UnifiedTextReaderView` 的 `{{tbl:}}` 渲染分支与 `ReaderTable`（Office 文档全走 OfficeDocumentReader）。#6/#8 已被 pptx-renderer 与 ScriptMarket 覆盖，不再列为问题。
 

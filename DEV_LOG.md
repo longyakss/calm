@@ -4,10 +4,42 @@
 > 每条包含：日期 / 做了什么 / 改了哪些文件 / 遇到什么问题与怎么解决。
 >
 > **归档规则**：超过 **30 条**时，把当季之外的条目移到 `docs/dev-log-archive/<年>-Q<季>.md`，
-> 本文件只保留最近一个季度。当前 12 条，暂不归档。
+> 本文件只保留最近一个季度。当前 35 条（均为 2026-11/12，本季度内），暂不归档。
 >
 > **写什么**：为什么这样改（决策依据）、踩到的坑与解法、影响到的其他模块。
 > **不写**：逐行 diff（git 里有）、纯状态同步。
+
+## 2026-12-03｜修复：阅读器加载中点屏幕触发浏览器打开网页（触摸穿透）
+
+**现象**（用户真机截图）：浏览器开着 B 站标签页，从文件管理打开 EPUB，解析转圈时点屏幕，底下被盖住的网页被点到、跳了页。
+
+**根因**：两层叠加
+1. **阅读器不是独立页面，是叠在浏览器内容区上面的覆盖层**（`MainActivity` 的 `openedNovel`）。`openNovel` 会把 `activeSubModule` 置回 `NONE`，于是底下那个 `when` 分支重新组合出 `CalmWebViewContainer`——网页活着、可交互，只是被盖住（主页同理：快捷站点都在下面）。
+2. **Compose 命中测试只认「带 pointer-input 且指针在其边界内」的节点**（已核对 1.6.8 源码：`NodeCoordinator.hit` 只给这类节点记命中，`InnerNodeCoordinator.hitTestChild` 里前面的兄弟没命中就继续测后面的）。阅读器根 `Box` 只有 `background`，加载态整块内容区只有一圈 `CircularProgressIndicator`，没有任何 pointer-input → 整层被跳过，点击直接落到 WebView 上。
+
+正文渲染完成后之所以一直没漏，是因为 `SelectionContainer` 自带的 `pointerInput`（foundation 1.6.8 `SelectionContainer.kt:133`）碰巧铺满了内容区——属于侥幸，不是设计。
+
+**受影响范围**：小说阅读器加载中 / 解析出错 / 切章瞬间；EPUB 原版阅读器解包中 / 出错；漫画阅读器加载中 / 无图片；各阅读器顶栏的文字与留白处（Office 阅读器顶栏不在自家 WebView 范围内）。PDF 查看器与各网页插件面板走 `Dialog` / `ModalBottomSheet`（独立窗口），全屏播放器根节点已有 `pointerInput`，均不受影响。
+
+**改了什么**
+- 新增 `ui/TouchIsolation.kt`：`Modifier.blockTouchPassthrough()`，一个空的 `pointerInput`。节点被命中后父容器不再向后测试，但事件不消费，子节点手势照常。挂到 `NovelReaderScreen` / `EpubReaderScreen` / `ComicReaderScreen` / `OfficeDocumentReader` 根节点（放在 padding 类修饰符之前，才盖得住留白）。
+- `MainActivity`：`readerOverlayOpen`（小说/漫画/外部电子书覆盖层打开期间）时内容区只放 `Spacer`，不再把浏览器页/主页组合在底下。
+- 新增设备测试 `app/src/androidTest/.../ui/TouchIsolationTest.kt`（3 例：无隔离时确实穿透 / 有隔离不穿透 / 不影响覆盖层内子节点点击），为此加了 `androidTestImplementation("androidx.compose.ui:ui-test-junit4")`（仅测试依赖，不进 APK）。
+- 文档：`ARCHITECTURE.md` §2.4 / §7 约束 6 / 已知问题 #9，`CODE_MAP.md`。
+
+**验证**（calm_api35 模拟器；探针：本地 dufs 起一个整屏都是链接的网页 A → B，顶部网址胶囊标题 `PAGE-A`↔`CLICKED-B` 发生翻转即判定穿透）
+- **修复前**：打开书 0.4s 后点内容区中心 → 胶囊 `PAGE-A → CLICKED-B`，复现。
+- **只加根节点隔离**（临时摘掉 MainActivity 改动单独构建，网页仍在阅读器底下）：同样操作胶囊保持 `PAGE-A`；Office 阅读器顶栏文件名连点、主页场景连点 3 处，均不穿透。
+- **完整修复包**：点正文收起/弹出顶底栏、滚动、长按操作条、下一章、原版排版打开/滑动/返回、漫画阅读器（条漫/页漫/控制栏）均正常；退出阅读器后网页原样恢复（不重载）。
+- **最终包在冷重启后的模拟器上复跑**：冷启动 2.1s（`am start -W`）；浏览器场景、主页场景、Office 阅读器顶栏连点全部通过；设备测试 `TouchIsolationTest` `OK (3 tests)`。
+
+**踩坑**
+- `adb-ui.sh` 的 `has` **不支持** `=` 精确匹配前缀（`find` / `tap_text` 才支持），`has "=xxx"` 永远不命中。
+- `jseval` 走 `am broadcast --es js`，JS 里的 `; & ( ) '` 会被设备端 shell 吃掉，要 base64 包一层：`eval(atob('…'))`。
+- 直接调 adb 时路径会被 Git Bash 改写（`/sdcard/...` → `C:/Program Files/Git/sdcard/...`），必须 `export MSYS_NO_PATHCONV=1`（`adb-ui.sh` 内部已处理）。
+- **模拟器连续跑重活后会退化**：`adb install -r` 重装 87MB 的 debug 包后 `artd`（dex2oat）在后台跑 5 分钟，期间 Calm 冷启动全程在做运行时类校验，1～2 分钟才出界面并报「failed to complete startup」ANR。ANR 堆栈显示主线程停在 `MainActivity.onCreate` 的 `runBlocking(IdentityManager.load)`（既有问题，12-01 审查已记），等的是 DataStore 初始化时的类校验——与本次改动无关，冷重启模拟器（`-no-snapshot-load`）后恢复。**用 `adb install` 之后别立刻做时序敏感的验证。**
+
+**遗留观察（未改，待定）**：阅读器嵌在浏览器外壳的 Scaffold 内容区里，自己的顶/底栏又各加了一次 `statusBarsPadding` / `navigationBarsPadding`，上下各多出一条系统栏高度的空白（真机截图里网址栏和阅读器顶栏之间的那段）；是否改成全屏阅读器属于产品决定。
 
 ## 2026-12-02｜修复 UA 净化漏删末尾 wv（真实 bug）+ 本地模型 qwen3-coder:30b 能力实测
 

@@ -9,7 +9,7 @@
 
 | 功能模块 | 核心文件 | 关键函数 / 标识 |
 |---|---|---|
-| 应用入口 / 主路由 | `MainActivity.kt` | `CalmBrowserShell()`、`SubModule` 枚举（:194）、主 `when` 路由（:764~891）、`BackHandler`（:341） |
+| 应用入口 / 主路由 | `MainActivity.kt` | `CalmBrowserShell()`(:215)、`SubModule` 枚举（:196）、主 `when` 路由（:803~931）、`BackHandler`（:344）；**阅读器覆盖层打开期间内容区留空**：`readerOverlayOpen`（:430）→ 主 `when` 首分支（:804），底下不再组合浏览器页/主页 |
 | 主页 / 搜索 | `MainActivity.kt` | `HomePageContent()`（:1202）、`openUrlOrSearch()`（:378）、`checkClipboardLink()`（:396） |
 | 网页 ⋮ 菜单 | `MainActivity.kt` | :562~688（复制/分享链接、嗅探、调试、阅读/漫画模式、翻译、批量抓图、油猴、广告屏蔽、桌面版） |
 | 底部「更多」抽屉 | `MainActivity.kt` | :893~991（身份胶囊 :908、设置 :944、AI 助手 :963、其余 SubModule :972） |
@@ -105,7 +105,9 @@
 | 漫画阅读 | `reader/comic/ComicReaderScreen.kt` | `ComicReaderScreen()`(:76)、`ComicPage`、`ComicMode`、`WebtoonPager()`、`PagedPager()`、`ComicPageImage()`、`renderPdfPageToCache()` |
 | 进度云同步 | `reader/CloudSync.kt` | `CloudSync.push/pullAndMerge/configFlow`(WebDAV);入口:书架右上⋮→进度云同步 |
 | EPUB 原版排版 | `reader/EpubReaderScreen.kt` | `EpubReaderScreen()`：WebView 按目录条目渲染章节（一章可含多个 spine 文件，续章在 `onPageFinished` 用 base64→UTF-8 插入）；章列表用 AtomicReference 避免重组；标题/页码与纯文本模式一致；插图失败占位；入口：小说阅读器顶栏「原版」 |
-| 书签/划线存储 | `reader/ReaderMarks.kt` | `ReaderMarks.marksFlow/addMark/removeMark`(DataStore calm_reader_marks,路径 sha1 为 key);UI:小说阅读器顶栏书签列表按钮 | `CalmTtsManager`(:62)、`speak()`、`seekToParagraph()`、`applySource()`、`setSleepTimer()`、`availableEngines()`、`prefetchNext()` |
+| 书签/划线存储 | `reader/ReaderMarks.kt` | `ReaderMarks.marksFlow/addMark/removeMark`(DataStore calm_reader_marks,路径 sha1 为 key);UI:小说阅读器顶栏书签列表按钮 |
+| 听书（TTS） | `reader/tts/CalmTtsManager.kt` | `CalmTtsManager`(:62)、`speak()`、`seekToParagraph()`、`applySource()`、`setSleepTimer()`、`availableEngines()`、`prefetchNext()` |
+| **触摸隔离（覆盖层防点击穿透）** | `ui/TouchIsolation.kt` | `Modifier.blockTouchPassthrough()`：空的 `pointerInput`，挂在整页覆盖层的根节点上（不消费事件，子节点手势照常）。已用于 `NovelReaderScreen` / `EpubReaderScreen` / `ComicReaderScreen` / `OfficeDocumentReader` 的根节点。**新增叠在内容区上面的整页覆盖层必须加**，否则没有 pointer-input 的区域（进度圈/文字/留白）点击会穿透到同 Box 里更靠后的兄弟节点（如浏览器 WebView） |
 | 同步桥/脚本菜单 | `browser/CalmWebViewContainer.kt` | CalmBridge:`registerMenuCommand`(脚本菜单)、`onPasswordFormDetected`(密码表单探测);同步 fetch* 已 @Deprecated |
 | 离线保存/整页截图 | `MainActivity.kt` | `savePageOffline`(MHTML)/`captureFullPage`(PNG);入口:浏览器右上⋮菜单 |
 | 密码自动填充 | `vault/PasswordVaultRepository.kt` + `CalmWebViewContainer` | `matchEntries`(模糊域名)、`injectPasswordProbe`、`injectAutofill`;长按或表单自动探测触发 |
