@@ -110,11 +110,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
         p = self.path.split('?')[0]
         if p == '/sample.mp4':
             self._send_bytes(os.path.join(ROOT, 'sample.mp4'), 'video/mp4')
+        elif p == '/video_baseline.mp4':
+            # 兼容性最好的测试视频（H.264 Constrained Baseline / yuv420p）。
+            # 注意：不要用 ffmpeg 默认参数生成的 mp4 —— 那会是 High 4:4:4 Predictive / yuv444p，
+            # 手机硬解基本都不支持，播放器会报 DECODER_INIT_FAILED（2026-12-05 真机实测踩坑）。
+            self._send_bytes(os.path.join(ROOT, 'video_baseline.mp4'), 'video/mp4')
         elif p == '/big.bin':
             self._send_bytes(os.path.join(ROOT, 'big.bin'), 'application/octet-stream')
         elif p == '/slow.mp4':
             # 64KB / 0.25s ≈ 256KB/s；大文件下足够长，便于观察暂停
             self._send_bytes(os.path.join(ROOT, 'big.bin'), 'video/mp4', delay_per_chunk=0.25)
+        elif p == '/veryslow.mp4':
+            # 8KB / 0.15s ≈ 53KB/s：真机下载 40MB 需约 13 分钟，足够手动点暂停
+            self._send_bytes(os.path.join(ROOT, 'big.bin'), 'video/mp4', chunk=8 * 1024, delay_per_chunk=0.15)
         elif p == '/stream.m3u8':
             self._send_text((
                 "#EXTM3U\n"
