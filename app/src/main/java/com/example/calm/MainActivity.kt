@@ -89,52 +89,78 @@ import com.example.calm.reader.ShelfBook
 import com.example.calm.reader.comic.ComicReaderScreen
 
 /** 外部「用 Calm 打开」视频/音频的转交状态（ACTION_VIEW → CalmVideoPlayerScreen） */
-/** 系统级「用 Calm 打开」普通网页 URL：转交浏览器新开标签加载 */
-object ExternalWeb {
-    var pendingUrl by mutableStateOf<String?>(null)
-
-    fun resolve(intent: Intent?) {
-        if (intent == null || intent.action != Intent.ACTION_VIEW) return
-        val u = intent.data?.toString() ?: return
-        if (u.startsWith("http") && ExternalPlay.url == null && ExternalBook.file == null) {
-            pendingUrl = u
-        }
-    }
-}
-
 object ExternalPlay {
     var url by mutableStateOf<String?>(null)
     var title by mutableStateOf<String?>(null)
     var isAudio by mutableStateOf(false)
+}
 
-    fun resolve(intent: Intent?) {
-        if (intent == null || intent.action != Intent.ACTION_VIEW) return
-        val uri = intent.data ?: return
-        val type = intent.type ?: ""
-        val audioExts = Regex(".*\\.(m4a|mp3|flac|wav|ogg|aac)(\\?.*)?", RegexOption.IGNORE_CASE)
-        isAudio = type.startsWith("audio/") || uri.toString().matches(audioExts)
-        if (type.startsWith("video/") || type.startsWith("audio/") ||
-            uri.toString().matches(Regex(".*\\.(mp4|mkv|avi|mov|flv|webm|m4a|mp3|flac|wav|ogg|aac)(\\?.*)?", RegexOption.IGNORE_CASE))
-        ) {
-            url = uri.toString()
-            title = runCatching { uri.lastPathSegment ?: uri.toString() }.getOrNull()
-        }
-    }
+/** 系统级「用 Calm 打开」普通网页 URL：转交浏览器新开标签加载 */
+object ExternalWeb {
+    var pendingUrl by mutableStateOf<String?>(null)
 }
 
 /** 系统级「用 Calm 打开」电子书/文档（txt/epub/umd/jar/mobi/azw3/pdf） */
 object ExternalBook {
     var file by mutableStateOf<java.io.File?>(null)
+}
 
-    fun resolve(intent: Intent?) {
-        if (intent == null || intent.action != Intent.ACTION_VIEW) return
-        val uri = intent.data ?: return
-        val path = uri.path ?: return
-        val ext = path.substringAfterLast('.', "").lowercase()
-        val supported = com.example.calm.reader.novel.BookParser.novelExtensions + setOf("pdf")
-        if (ext in supported && java.io.File(path).exists()) {
-            file = java.io.File(path)
+/**
+ * 外部 Intent 的统一路由（2026-12-04 Code Review 问题 6）。
+ *
+ * 原实现是三个 `object` 各自 `resolve(intent)`，靠 **调用顺序 + 互相读对方的状态** 决定优先级：
+ * ```
+ * ExternalPlay.resolve(intent)   // 先
+ * ExternalBook.resolve(intent)   // 再
+ * ExternalWeb.resolve(intent)    // 最后，内部判断 ExternalPlay.url == null && ExternalBook.file == null
+ * ```
+ * 这是一条隐式的顺序契约——`onCreate` 里把三行换个位置就会静默变成「网页抢走视频链接」，
+ * 而且没人知道这条契约的存在。现在优先级只在一个函数里、按 视频/音频 → 电子书 → 网页 显式匹配一次。
+ */
+object ExternalIntentRouter {
+
+    /** 播放器能接的扩展名（与 ExternalPlay 原匹配集一致，保持行为不变） */
+    private val PLAY_EXTS = Regex(
+        ".*\\.(mp4|mkv|avi|mov|flv|webm|m4a|mp3|flac|wav|ogg|aac)(\\?.*)?",
+        RegexOption.IGNORE_CASE
+    )
+    private val AUDIO_EXTS = Regex(".*\\.(m4a|mp3|flac|wav|ogg|aac)(\\?.*)?", RegexOption.IGNORE_CASE)
+
+    /**
+     * 按优先级路由一次：视频/音频 → 电子书/PDF → 网页。
+     *
+     * @return 命中的目标（仅供日志/调试，调用方无需关心）
+     */
+    fun route(intent: Intent?): String? {
+        if (intent == null || intent.action != Intent.ACTION_VIEW) return null
+        val uri = intent.data ?: return null
+        val type = intent.type ?: ""
+
+        // ① 视频/音频：MIME 优先，其次按扩展名（部分文件管理器不给 MIME）
+        val looksPlayable = type.startsWith("video/") || type.startsWith("audio/") || uri.toString().matches(PLAY_EXTS)
+        if (looksPlayable) {
+            ExternalPlay.isAudio = type.startsWith("audio/") || uri.toString().matches(AUDIO_EXTS)
+            ExternalPlay.url = uri.toString()
+            ExternalPlay.title = runCatching { uri.lastPathSegment ?: uri.toString() }.getOrNull()
+            return "play"
         }
+
+        val path = uri.path ?: return null
+
+        // ② 电子书/PDF：扩展名在阅读器支持集内且文件确实存在
+        val ext = path.substringAfterLast('.', "").lowercase()
+        val supported = com.example.calm.core.FileTypes.ebook + setOf("pdf")
+        if (ext in supported && java.io.File(path).exists()) {
+            ExternalBook.file = java.io.File(path)
+            return "book"
+        }
+
+        // ③ 其余 http(s) 链接交给浏览器
+        if (path.startsWith("http") || uri.toString().startsWith("http")) {
+            ExternalWeb.pendingUrl = uri.toString()
+            return "web"
+        }
+        return null
     }
 }
 
@@ -150,12 +176,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         com.example.calm.browser.VideoPlayPolicy.init(this)
         com.example.calm.core.WebDebugBridge.install(this) // debug 期 WebView 可观测性（P5）
         com.example.calm.core.LogStore.log(this, "App", "应用启动")
-        kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
-            com.example.calm.identity.IdentityManager.load(this@MainActivity)
-        }
-        ExternalPlay.resolve(intent)
-        ExternalBook.resolve(intent)
-        ExternalWeb.resolve(intent)
+        // 身份态加载（2026-12-04 Code Review 问题 2①）：原实现是 runBlocking(IO) { IdentityManager.load() }，
+        // 冷启动时主线程要等 DataStore 建库 + 读盘 +（首次还要写回），是可感知的启动卡顿甚至 ANR 风险。
+        // 现在改为在 CalmApp.onCreate 后台发起（见 CalmApp），这里不再阻塞等待。
+        ExternalIntentRouter.route(intent)
         setContent {
             ThemeManager.AppThemeWrapper {
                 CalmBrowserShell()
@@ -165,9 +189,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        ExternalPlay.resolve(intent)
-        ExternalBook.resolve(intent)
-        ExternalWeb.resolve(intent)
+        ExternalIntentRouter.route(intent)
     }
 
     /** 阅读场景（漫画/小说）音量键翻页/翻章；dispatchKeyEvent 在 ComponentActivity 被 @RestrictTo，此处是有意覆盖 */

@@ -3,6 +3,7 @@ package com.example.calm
 import android.app.Application
 import coil.ImageLoader
 import coil.Coil
+import kotlinx.coroutines.launch
 
 /**
  * 全局 Application：注册带防盗链 Referer 的 Coil ImageLoader。
@@ -11,11 +12,24 @@ import coil.Coil
  */
 class CalmApp : Application() {
 
+    /** 应用级后台协程域（只放进程生命周期内的初始化，不承载任何 UI 逻辑） */
+    private val appScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO
+    )
+
     override fun onCreate() {
         super.onCreate()
         // 崩溃捕获必须最先安装：之后任何初始化崩了都能记录
         com.example.calm.core.CrashReporter.install(this)
         com.example.calm.core.LogStore.init(this)
+        // 身份态（当前身份 + 身份列表）后台加载（2026-12-04 Code Review 问题 2①）。
+        // 原先在 MainActivity.onCreate 里 runBlocking 等 DataStore 读盘，主线程被卡到首帧之后；
+        // 挪到 Application 并放到后台：activeIdCached 有默认值（default 身份），
+        // 首帧先按默认身份渲染，load() 写回 Compose 状态后浏览器容器自动切到真实身份。
+        appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.example.calm.identity.IdentityManager.load(this@CalmApp) }
+                .onFailure { com.example.calm.core.LogStore.log(this@CalmApp, "App", "身份态加载失败：${it.message}") }
+        }
         Coil.setImageLoader(
             ImageLoader.Builder(this)
                 .okHttpClient {
