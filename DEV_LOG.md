@@ -4,10 +4,30 @@
 > 每条包含：日期 / 做了什么 / 改了哪些文件 / 遇到什么问题与怎么解决。
 >
 > **归档规则**：超过 **30 条**时，把当季之外的条目移到 `docs/dev-log-archive/<年>-Q<季>.md`，
-> 本文件只保留最近一个季度。当前 36 条（均为 2026-11/12，本季度内），暂不归档。
+> 本文件只保留最近一个季度。当前 37 条（均为 2026-11/12，本季度内），暂不归档。
 >
 > **写什么**：为什么这样改（决策依据）、踩到的坑与解法、影响到的其他模块。
 > **不写**：逐行 diff（git 里有）、纯状态同步。
+
+## 2026-12-05｜重构补充：KDoc 反引号 + CalmDownloadWorker 三处去重（第 4 批）
+
+承接同日的前三批（见下一条）。两个 commit：
+
+1. `91c352e` **FileTypes.kt KDoc 反引号**
+   `[video]` / `[playable]` 是 dokka 会当「未解析链接」处理的**交叉引用**，不是 Markdown 链接。改成 `` `video` `` 后不再被判为坏链接。
+   这一处由本地 **qwen3-coder:30b** 改的，人工逐字比对后才落盘（30b 会把缩进弄丢、把反引号加成双份，第一遍校验 FAIL，加了「必须以 ` * ` 开头 / 只能用单反引号 / 其余字符不得变」才通过）。
+
+2. `b05d28b` **CalmDownloadWorker 去重（只挑可人工验证的三项）**
+   评审文档要求把整个 Worker「8 处条件更新 + 4 个工具」重写，我**没照做**——那会一次性改动下载主循环。只取了三个零风险项：
+   - `canNotify()`：`notifyProgress` / `notifyDone` 各写一遍的 5 行通知权限闸门
+   - `contentIntent`：`notifyDone` / `buildNotification` 各构造一次**完全相同**的 Intent + PendingIntent（同 requestCode 0、同 flags），改为一个 `lazy`
+   - `isHtmlResponse()`：`downloadSegmentToFile` / `downloadSingleStream` / `downloadSingleFileTo` 三处 `Content-Type` 判 `text/html`
+   剩下 6 处「仅当 status==DOWNLOADING 才更新」与 3 处重试循环**留到后面**，因为它们属于下载主循环，必须和真机回归一起做。
+
+**踩到的坑（重要）**：`CalmDownloadWorker.kt` 工作区是 **CRLF**（`git ls-files --eol` 显示 `i/lf w/crlf`），而同期改的 `FileTypes.kt` 是 LF。我按 LF 切片处理 Worker 时匹配全部失败，反复试了 5 次才发现，中途还把文件头写坏过一次（`package` 行以上的内容被插到文件开头），靠 `git checkout --` 还原后重做。
+**结论**：本仓库源码**行尾不统一**，任何按行/按子串的脚本改动前，先 `git ls-files --eol <file>` 确认，并按实际分隔符处理；脚本里必须带「锚点断言 + 替换计数断言」，不要盲改。
+
+**验证**：`:app:testDebugUnitTest` 72 用例全绿 × `:app:assembleDebug` 成功。
 
 ## 2026-12-05｜重构：按深度 Code Review 落地前三批（P0 修复 + 单一事实源 + 下载链路去 runBlocking）
 

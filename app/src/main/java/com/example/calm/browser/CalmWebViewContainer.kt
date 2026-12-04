@@ -938,26 +938,33 @@ class CalmBridge(
                     context, arrayOf(target.absolutePath), arrayOf(mimeType), null
                 )
             }
-            // 闭环：脚本产出同步到下载中心「已完成」+ 应用日志（此前只返回 "ok"，用户在别处找不到文件）
-            runCatching {
-                com.example.calm.core.LogStore.log(
-                    "脚本保存", "$safeName → ${target.absolutePath}"
-                )
-                kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
-                com.example.calm.downloader.DownloadDatabase.getInstance(context)
-                    .downloadDao().insert(
-                        com.example.calm.downloader.DownloadEntity(
-                            url = "calm-script://saveFile",
-                            fileName = safeName,
-                            localPath = target.absolutePath,
-                            downloadedBytes = data.size.toLong(),
-                            totalSize = data.size.toLong(),
-                            status = com.example.calm.downloader.DownloadEntity.STATUS_COMPLETED,
-                            supportResume = false
+            // 闭环：脚本产出登记到下载中心「已完成」+ 写应用日志（此前只返回 "ok"，用户在别处找不到文件）。
+            //
+            // 2026-12-05（Code Review 问题 2③）：原来是 runBlocking(IO) 在 JS 桥线程上同步写 Room。
+            // JS 桥线程是页面脚本调用的唯一通道，被一次 DB 写卡住时，脚本里后续的 fetch/save 全部排队；
+            // 大文件落盘 + Room 首写建表时最长可卡几百毫秒到数秒。
+            // 这里改为投递到容器后台作用域：文件已经写完，返回值仍立刻给 "ok"，登记失败只记 warning。
+            com.example.calm.core.LogStore.log(
+                "脚本保存", "$safeName → ${target.absolutePath}"
+            )
+            val savedPath = target.absolutePath
+            val savedSize = data.size.toLong()
+            containerScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    com.example.calm.downloader.DownloadDatabase.getInstance(context)
+                        .downloadDao().insert(
+                            com.example.calm.downloader.DownloadEntity(
+                                url = "calm-script://saveFile",
+                                fileName = safeName,
+                                localPath = savedPath,
+                                downloadedBytes = savedSize,
+                                totalSize = savedSize,
+                                status = com.example.calm.downloader.DownloadEntity.STATUS_COMPLETED,
+                                supportResume = false
+                            )
                         )
-                    )
-                }
-            }.onFailure { android.util.Log.w("CalmBridge", "脚本文件登记失败", it) }
+                }.onFailure { android.util.Log.w("CalmBridge", "脚本文件登记失败", it) }
+            }
             "ok"
         } catch (e: Exception) {
             "保存失败: ${e.message ?: e.javaClass.simpleName}"
