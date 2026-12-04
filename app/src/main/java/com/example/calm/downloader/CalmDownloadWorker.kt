@@ -40,6 +40,25 @@ class CalmDownloadWorker(
 ) : CoroutineWorker(context, params) {
 
     companion object {
+
+        /**
+         * 用户暂停信号的进程内通道（DownloadManager.pauseDownload → 本 Worker）。
+         *
+         * 为什么不从数据库读：WorkManager 的 cancel 是异步的，Worker 往往在收到取消前就已经在跑；
+         * 而用户在暂停后立刻点「继续」时，DB 里存的已经是 PAUSED（不只是自己的 ID），读 DB 会误判。
+         * 所以只认「这个任务 ID 有没有被主动暂停过」。
+         */
+        private val pauseSignals = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+
+        /** 记录用户暂停意图；Worker 在下一个检查点抛出 PAUSE_REQUESTED */
+        fun requestPause(id: Long) {
+            pauseSignals.add(id)
+        }
+
+        /** 新一次开始/继续时清除暂停意图 */
+        fun clearPause(id: Long) {
+            pauseSignals.remove(id)
+        }
         const val KEY_ID = "download_id"
         private const val CHANNEL_ID = "calm_download_channel"
         private const val NOTIF_ID = 1001
@@ -86,13 +105,36 @@ class CalmDownloadWorker(
         }
     }
 
+    /** 本次执行的任务 ID（成员化：暂停判定在多个私有函数里都要读） */
+    private val id: Long get() = inputData.getLong(KEY_ID, -1L)
+
     private val dao by lazy { DownloadDatabase.getInstance(applicationContext).downloadDao() }
+
+    /**
+     * 「用户暂停」标志（2026-12-05 MuMu 回归发现）。
+     *
+     * 不能只用基类 ListenableWorker 的 isStopped 判断：
+     * 1) 取消后协程在任意挂起点直接抛出 CancellationException，而 doWork 里的 catch 只捕 Exception，
+     *    状态回落（PAUSED/FAILED）那段根本不会执行，UI 上会永远停在「下载中」；
+     * 2) 仅靠协程取消，Worker 是「失败」语义，用 KEEP 策略重新入队会被忽略，用户点「继续」无反应；
+     * 3) 下载读循环里大量 isStopped 判断在真实暂停时也查不到「是谁停的」。
+     *
+     * 因此：主动暂停时先置 PAUSE_REQUESTED_ID，下载循环抛 IOException("PAUSE_REQUESTED")，
+     * Worker 以 Result.success() 正常收尾（进度保留在磁盘 + segmentState），UI 看到 PAUSED 即可继续。
+     */
+    @Volatile
+    private var pauseRequested = false
+
+    /** 用户暂停判定：本实例已收到暂停请求，或该任务被标记暂停，或基类已被取消 */
+    private val isPauseRequested: Boolean
+        get() = pauseRequested || pauseSignals.contains(id) || isStopped
+
     private val client by lazy { NetworkClient.okHttpClient }
 
     override suspend fun doWork(): Result {
         // 恢复全局限速设置（功能清单 #16；0 = 不限速）
         runCatching { DownloadSettings.loadBlocking(applicationContext) }
-        val id = inputData.getLong(KEY_ID, -1L)
+        clearPause(id) // 新一轮执行：清掉上次的暂停意图
         if (id <= 0) return Result.failure()
         val task = dao.getById(id) ?: return Result.failure()
         if (task.status == DownloadEntity.STATUS_COMPLETED) return Result.success()
@@ -102,7 +144,18 @@ class CalmDownloadWorker(
 
         // 并发闸：最多 3 个任务同时活跃下载；排队时优先级高的任务优先获得闸位
         while (true) {
-            if (isStopped) return Result.failure()
+            if (isPauseRequested) {
+                // 排队中被暂停：必须落 PAUSED，否则 UI 停在「等待中」且无法继续
+                withContext(kotlinx.coroutines.NonCancellable) {
+                    dao.getById(id)?.let { latest ->
+                        if (latest.status != DownloadEntity.STATUS_COMPLETED) {
+                            dao.update(latest.copy(status = DownloadEntity.STATUS_PAUSED))
+                        }
+                    }
+                }
+                liveStatus[id] = DownloadEntity.STATUS_PAUSED
+                return Result.success()
+            }
             // 每轮刷新自身优先级（支持排队中置顶即时生效）
             val myPriority = dao.getById(id)?.priority ?: task.priority
             val higherWaiting = runCatching {
@@ -135,7 +188,7 @@ class CalmDownloadWorker(
             return Result.success()
         } catch (e: Exception) {
             speedMap.remove(id)
-            val paused = isStopped || (e is IOException && e.message == "PAUSE_REQUESTED")
+            val paused = isPauseRequested || (e is IOException && e.message == "PAUSE_REQUESTED")
             // 保留最新进度落库；用户暂停→PAUSED，真实失败→FAILED
             withContext(NonCancellable) {
                 dao.getById(id)?.let { latest ->
@@ -155,7 +208,9 @@ class CalmDownloadWorker(
                     "失败：${task.fileName} — ${e.message ?: e.javaClass.simpleName}"
                 )
             }
-            return Result.failure()
+            // 暂停也是「正常收尾」：FAILURE 会让任务在下载中心显示「失败」，
+            // 而用户只是点了暂停。取消/暂时性失败另由 WorkManager 后台重试兜住。
+            return if (paused) Result.success() else Result.failure()
         } finally {
             liveProgress.remove(id) // 状态覆盖保留（与已落库状态一致），进度回退到 Room 值
             downloadSlots.release() // 归还并发闸位（含取消/失败路径）
@@ -281,7 +336,7 @@ class CalmDownloadWorker(
                 val segJobs = List(segCount) {
                     launch(Dispatchers.IO) {
                         while (true) {
-                            if (isStopped) throw IOException("PAUSE_REQUESTED")
+                            if (isPauseRequested) throw IOException("PAUSE_REQUESTED")
                             val i = nextSeg.getAndIncrement()
                             if (i >= segments.size) return@launch
                             downloadSegmentToFile(task, segments[i], urls, cookieHeader, refererHeader) { n ->
@@ -340,7 +395,7 @@ class CalmDownloadWorker(
         var attempt = 0
         while (true) {
             attempt++
-            if (isStopped) throw IOException("PAUSE_REQUESTED")
+            if (isPauseRequested) throw IOException("PAUSE_REQUESTED")
             // 镜像轮换：段号 + 尝试次数 → 负载均摊到各镜像，坏镜像自动跳过
             val url = urls[((seg.index + attempt - 1).mod(urls.size))]
             try {
@@ -365,7 +420,7 @@ class CalmDownloadWorker(
                 if (seg.done >= seg.end - seg.start + 1) return
                 throw IOException("连接提前中断") // 服务器断流：走重试续传
             } catch (e: IOException) {
-                if (isStopped || e.message == "PAUSE_REQUESTED") throw e
+                if (isPauseRequested || e.message == "PAUSE_REQUESTED") throw e
                 if (attempt >= 20) throw IOException("分段重试 20 次后仍失败", e)
                 delay(((1L shl (attempt - 1)) * 1000L).coerceAtMost(16_000L))
             }
@@ -386,7 +441,7 @@ class CalmDownloadWorker(
         var attempt = 0
         while (true) {
             attempt++
-            if (isStopped) throw IOException("PAUSE_REQUESTED")
+            if (isPauseRequested) throw IOException("PAUSE_REQUESTED")
             try {
                 val request = buildRequest(url, cookieHeader, refererHeader, "Range" to "bytes=$downloaded-")
                 client.newCall(request).execute().use { resp ->
@@ -408,7 +463,7 @@ class CalmDownloadWorker(
                             body.byteStream().use { ins ->
                                 val buf = ByteArray(64 * 1024)
                                 while (true) {
-                                    if (isStopped) throw IOException("PAUSE_REQUESTED")
+                                    if (isPauseRequested) throw IOException("PAUSE_REQUESTED")
                                     val n = ins.read(buf)
                                     if (n == -1) break
                                     out.write(buf, 0, n)
@@ -461,7 +516,7 @@ class CalmDownloadWorker(
                     return
                 }
             } catch (e: IOException) {
-                if (isStopped || e.message == "PAUSE_REQUESTED") throw e
+                if (isPauseRequested || e.message == "PAUSE_REQUESTED") throw e
                 if (attempt >= 10) throw IOException("网络重试 10 次后仍失败", e)
                 delay(((1L shl (attempt - 1)) * 1000L).coerceAtMost(16_000L))
             }
@@ -569,7 +624,7 @@ class CalmDownloadWorker(
         outFile.parentFile?.mkdirs()
         while (true) {
             attempt++
-            if (isStopped) throw IOException("PAUSE_REQUESTED")
+            if (isPauseRequested) throw IOException("PAUSE_REQUESTED")
             try {
                 client.newCall(
                     buildRequest(url, cookie, null, "Range" to "bytes=$done-")
@@ -588,7 +643,7 @@ class CalmDownloadWorker(
                 }
                 return
             } catch (e: IOException) {
-                if (isStopped || e.message == "PAUSE_REQUESTED") throw e
+                if (isPauseRequested || e.message == "PAUSE_REQUESTED") throw e
                 if (attempt >= 10) throw IOException("子流重试 10 次后仍失败", e)
                 delay(((1L shl (attempt - 1)) * 1000L).coerceAtMost(16_000L))
             }
@@ -617,7 +672,7 @@ class CalmDownloadWorker(
                     notifyProgress(task, doneSegs.toLong(), totalSegs.toLong())
                 }
             },
-            isStopped = { isStopped }
+            isStopped = { isPauseRequested }
         )
         // 完成后统一写入实际文件大小
         dao.getById(task.id)?.let { latest ->
@@ -746,7 +801,7 @@ class CalmDownloadWorker(
         var windowStart = System.currentTimeMillis()
         var windowBytes = 0L
         while (true) {
-            if (isStopped) throw IOException("PAUSE_REQUESTED")
+            if (isPauseRequested) throw IOException("PAUSE_REQUESTED")
             val n = ins.read(buf)
             if (n == -1) break
             raf.write(buf, 0, n)

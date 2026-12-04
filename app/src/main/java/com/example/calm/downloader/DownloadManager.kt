@@ -149,9 +149,19 @@ object DownloadManager {
         }
     }
 
-    /** 暂停：立即取消 Worker（同步、只发信号），状态落库在 IO 域完成（保留磁盘进度） */
+    /**
+     * 暂停：只发「暂停意图」信号，**不 cancel Worker**（2026-12-05 MuMu 回归发现）。
+     *
+     * 原实现调 cancelUniqueWork：WorksManager 取消后协程在挂起点直接抛 CancellationException，
+     * CalmDownloadWorker.doWork 里只 catch Exception，状态回落那段永远不执行 → UI 卡在「下载中」；
+     * 且被取消的 Worker 用 KEEP 重新入队会被忽略，点「继续」没反应。
+     * 现在改为：置暂停信号 → 下载循环在下一个检查点抛 PAUSE_REQUESTED → Worker 以 success 正常收尾并落 PAUSED。
+     */
     fun pauseDownload(id: Long) {
-        workManager.cancelUniqueWork(uniqueWorkName(id))
+        // 先发信号不落库：Worker 收到信号后自己会写 PAUSED（带最新进度），
+        // 这里若抢先写成「当前库里的旧进度」，会和 Worker 的补写打架。
+        CalmDownloadWorker.requestPause(id)
+        // 兜底：Worker 已经因为别的原因结束（不在跑）时不会有回调，直接落库
         ioScope.launch {
             runCatching {
                 dao.getById(id)?.let {
@@ -163,8 +173,14 @@ object DownloadManager {
         }
     }
 
-    /** 继续：状态复位为等待并重新入队（断网时 WorkManager 自动等待网络）。**非阻塞** */
+    /**
+     * 继续：清掉暂停意图 → 状态复位为等待 → 取消可能残留的旧 Worker 后重新入队。
+     *
+     * 「先 cancel 再 enqueue」是顺序敏感的：paused 的 Worker 用的是 KEEP 策略，同名工作还活着时新请求会被丢掉。
+     * **非阻塞**，状态落库与入队都在 ioScope 串行完成。
+     */
     fun resumeDownload(id: Long) {
+        CalmDownloadWorker.clearPause(id)
         ioScope.launch {
             runCatching {
                 dao.getById(id)?.let {
@@ -172,6 +188,8 @@ object DownloadManager {
                         dao.update(it.copy(status = DownloadEntity.STATUS_WAITING))
                     }
                 }
+                // 旧 Worker 可能仍在收尾（KEEP 策略下同名工作不结束就不会重新排），先取消
+                workManager.cancelUniqueWork(uniqueWorkName(id))
                 enqueueWork(id)
             }.onFailure { LogStore.log("下载", "继续下载失败：${it.message}") }
         }
