@@ -12,9 +12,12 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.net.URLDecoder
 import java.util.concurrent.TimeUnit
@@ -69,7 +72,12 @@ object DownloadManager {
         var mirrorList = mirrors.map { it.trim() }.filter { it.startsWith("http") }
 
         // Metalink：展开为 主链接 + 镜像列表
-        val expanded = runBlocking(Dispatchers.IO) { MetalinkParser.expandIfMetalink(primary, cookie) }
+        // 超时保护：该函数对普通直链会立即返回 null（见 MetalinkParser 的首行判断），
+        // 仅 .metalink/.meta4 才发网络请求。弱网下可能长时间阻塞主线程，故加 10s 上限；
+        // 超时则降级为「按普通直链处理」，不影响用户拿到下载任务。
+        val expanded = runBlocking(Dispatchers.IO) {
+            withTimeoutOrNull(10_000L) { MetalinkParser.expandIfMetalink(primary, cookie) }
+        }
         if (expanded != null) {
             val files = expanded.second
             val mf = files.first()
@@ -190,16 +198,20 @@ object DownloadManager {
     /** 删除任务；deleteFile 为 true 时同时删除本地文件与 m3u8 临时切片目录 */
     fun deleteDownload(id: Long, deleteFile: Boolean) {
         workManager.cancelUniqueWork(uniqueWorkName(id))
-        runBlocking(Dispatchers.IO) {
-            dao.getById(id)?.let { task ->
-                if (deleteFile) {
-                    try {
-                        File(task.localPath).delete()
-                        File(task.localPath + "_tmp").deleteRecursively()
-                    } catch (_: Exception) {
-                    }
-                }
-                dao.deleteById(id)
+        // 数据库删除很快（毫秒级），同步完成以保证 UI 立即刷新。
+        val task = runBlocking(Dispatchers.IO) {
+            dao.getById(id)?.also { dao.deleteById(id) }
+        }
+        if (task == null || !deleteFile) return
+        // 文件删除可能耗时（大文件 / m3u8 切片目录），放后台协程，不阻塞主线程；
+        // 失败不再静默吞掉，写操作日志便于排查（防御性设计：失败可见）。
+        CoroutineScope(Dispatchers.IO).launch {
+            val okFile = runCatching { File(task.localPath).delete() }.getOrDefault(false)
+            val okTmp = runCatching { File(task.localPath + "_tmp").deleteRecursively() }.getOrDefault(false)
+            if (!okFile || !okTmp) {
+                com.example.calm.core.LogStore.log(
+                    "Download", "删除文件未完全成功: ${task.fileName} (file=$okFile, tmp=$okTmp)"
+                )
             }
         }
     }
