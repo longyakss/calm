@@ -194,6 +194,8 @@
 | 第 4 批（P2 DRY） | ⬜ 未做 | — | Worker 的 `mutate/withRetry/ProgressReporter/canNotify`、`HttpBridge`、3 个 Store 迁 `JsonListStore` |
 | 第 5 批（P3） | ⬜ 本期不做 | — | `CalmTopBar`、JS 迁 assets、`CalmBrowserShell` 拆分 |
 
+**MuMu 回归结果（2026-12-05 04:00-04:25，127.0.0.1:16416）**：直链 / metalink / 外部 Intent 三分支 / 文件管理器 `.mpd` 全部通过；**暂停与 m3u8 两项发现真实缺陷并已修复**（commit `05550ec`、`71c3087`），修复后复测通过。详见 DEV_LOG 同日条目。真机回归待用户指令。
+
 **当前验证状态**：`./gradlew :app:testDebugUnitTest` 8 个测试类 / 72 用例全绿；`:app:assembleDebug` 成功。
 **待人工回归**（本机 Wi-Fi 下 30 分钟可完成）：
 

@@ -4,10 +4,64 @@
 > 每条包含：日期 / 做了什么 / 改了哪些文件 / 遇到什么问题与怎么解决。
 >
 > **归档规则**：超过 **30 条**时，把当季之外的条目移到 `docs/dev-log-archive/<年>-Q<季>.md`，
-> 本文件只保留最近一个季度。当前 37 条（均为 2026-11/12，本季度内），暂不归档。
+> 本文件只保留最近一个季度。当前 38 条（均为 2026-11/12，本季度内），暂不归档。
 >
 > **写什么**：为什么这样改（决策依据）、踩到的坑与解法、影响到的其他模块。
 > **不写**：逐行 diff（git 里有）、纯状态同步。
+
+## 2026-12-05｜MuMu 回归：发现并修复 2 个下载真实缺陷（暂停失效 / m3u8 必然失败）
+
+**背景**：前三批重构只过了单测与编译，未在设备上跑过。按要求先在 MuMu（`127.0.0.1:16416`）回归，
+真机等指令。搭了本地 HTTP 测试服务（`server.py`：Range 续传、20KB/s 慢速流、m3u8、metalink、HTML 页面），
+装 debug 包后用 `uiautomator dump` + 截图逐项验证。
+
+### 回归结果
+
+| 项 | 结果 |
+|---|---|
+| 冷启动、主页、下载中心 | ✅ 正常 |
+| 直链下载 → 落 `Download/Videos/` → 「已完成」 | ✅ 154916 字节一致 |
+| **暂停 / 继续** | ❌→✅ **发现缺陷并修复** |
+| **m3u8 下载** | ❌→✅ **发现缺陷并修复** |
+| metalink 展开（2 镜像） | ✅ 文件名取自 metalink，大小一致 |
+| 外部 Intent：video / web / ebook | ✅ 三条分支各自命中（播放器 / 浏览器 / 阅读器） |
+| 文件管理器 `.mpd` | ✅ 归「视频」分类 + 视频图标，点击给「暂不支持打开」 |
+
+### 缺陷 1：暂停后 UI 卡「下载中」且无法继续（`05550ec`）
+
+**现象**：点「暂停」后字节确实不再增长（WorkManager 日志 `was cancelled`），但下载中心仍显示
+「13% · 下载中」，按钮还是「暂停」，点不到「继续」。重装后读 DB 确认 `status=2(DOWNLOADING)`。
+
+**根因（两个叠加）**
+1. `pauseDownload` 用 `cancelUniqueWork` 取消 Worker。协程取消会在挂起点抛 `CancellationException`，
+   而 `doWork` 只 `catch (e: Exception)`，**状态回落那段根本不执行**；
+2. 被取消的 Worker 在 WorkManager 里是「失败」语义，`ExistingWorkPolicy.KEEP` 重新入队会被忽略。
+   另外读循环用的是基类 `ListenableWorker.isStopped`，它只反映「被 WorkManager 停掉」，
+   看不到「用户点了暂停」。
+
+**修复**：新增进程内暂停信号 `CalmDownloadWorker.requestPause/clearPause`；
+`isPauseRequested = pauseRequested || pauseSignals.contains(id) || isStopped`；
+读循环/重试/并发闸全部改用它；暂停不再 cancel Worker（信号到达 → 抛 `PAUSE_REQUESTED` → 正常收尾落 PAUSED）；
+暂停/失败改为 `paused ? Result.success() : Result.failure()`；排队中被暂停也落 PAUSED。
+
+### 缺陷 2：单层 m3u8 必然失败（`71c3087`）
+
+**现象**：`失败：stream.m3u8.mp4 — Expected URL scheme 'http' or 'https' but no scheme was found for #EXTM3...`
+
+**根因**：`downloadTo()` 把 `resolveMediaPlaylist()` 的**返回值（清单文本）**当 **URL** 用。
+清单含 `#EXT-X-STREAM-INF` 时递归返回的恰好是子列表 URL，所以碰巧能用；
+普通单层清单（绝大多数）直接返回文本 → 切片相对 URI 无从解析 → 必然失败。
+顺带修了两个状态问题：worker 完成 m3u8 后没写 `liveProgress`（UI 显示 `0B/0B · 下载中`）；
+下载中心无条件用 worker 内存表覆盖，残留项会把「已完成」盖回「下载中」。
+
+### 环境坑（记下来）
+
+- MuMu 实例 1 的 adb 端口是 **16416**（不是文档里的 16384）；`MuMuManager.exe control -v 1 launch` 启动。
+- 模拟器访问宿主机 HTTP 服务用 **`10.0.2.2`**。
+- 仓库源码**行尾不统一**（`CalmDownloadWorker.kt` 是 CRLF，`M3u8Downloader.kt`/`FileTypes.kt` 是 LF），
+  脚本按行/按子串改之前先 `git ls-files --eol`，并带锚点与替换计数断言。
+- `adb shell screencap -p` 重定向到文件会被 CRLF 污染导致 PNG 损坏；改用 `screencap` 落盘再 `pull`。
+- 读设备 Room 库要用 `adb exec-out run-as ... cat` 拉**主库 + -wal + -shm** 三个文件，否则读到旧数据。
 
 ## 2026-12-05｜重构补充：KDoc 反引号 + CalmDownloadWorker 三处去重（第 4 批）
 
