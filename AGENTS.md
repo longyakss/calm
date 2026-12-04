@@ -102,5 +102,5 @@
 
 | 分支 | 说明 |
 |---|---|
-| `main` | 本地单模块实现(当前主线,86 个 Kotlin 文件的 `com.example.calm`) |
+| `main` | 本地单模块实现(当前主线,91 个 Kotlin 文件 / 24,504 行的 `com.example.calm`) |
 | `remote-legacy` | 远端旧的**多模块**架构(`com.calm.core.*`,v0.1.0~v0.3.0),已归档保留,不再开发 |

@@ -19,3 +19,15 @@ build/
 # UI 回归测试截图（运行时产物）
 scripts/*.png
 *.hprof
+
+# ===== 大文件与本地模型产物（防误提交）=====
+*.gguf
+*.safetensors
+*.aria2
+*-partial
+*-partial-*
+
+# ===== 签名与密钥（绝不入库）=====
+*.keystore
+*.jks
+keystore.properties
