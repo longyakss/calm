@@ -41,7 +41,8 @@ internal class DetectedCharset(val charset: Charset, val bomLength: Int)
  */
 object BookParser {
 
-    val novelExtensions = setOf("txt", "epub", "umd", "jar", "mobi", "azw3", "docx", "pptx")
+    // 电子书扩展名的单一真源在 core/FileTypes（原先与 DownloadManagerScreen.EBOOK_EXTS 是两份逐字相同的集合）
+    val novelExtensions: Set<String> get() = com.example.calm.core.FileTypes.ebook
 
     fun isNovel(file: File): Boolean = file.extension.lowercase() in novelExtensions
 

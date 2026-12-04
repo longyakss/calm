@@ -16,16 +16,26 @@ data class ArchiveEntry(val path: String, val size: Long, val isDirectory: Boole
  */
 object ArchiveHelper {
 
-    val archiveExtensions = setOf("zip", "cbz", "jar", "epub", "rar", "7z")
-    val imageExtensions = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp")
-    val textExtensions = setOf("txt", "md", "json", "xml", "html", "htm", "log", "ini", "css", "js")
-    val videoExtensions = setOf("mp4", "mkv", "webm", "flv", "avi", "mov", "ts")
-    val audioExtensions = setOf("mp3", "m4a", "aac", "wav", "ogg", "flac")
+    // 扩展名集合的单一真源在 core/FileTypes，这里只做别名，避免 7 份集合各自漂移
+    // （2026-12-04 Code Review 问题 3b：ArchiveHelper 的 video 缺 m4v/mpd、audio/image 也各少几项）
+    val archiveExtensions: Set<String> get() = com.example.calm.core.FileTypes.archive
+    val imageExtensions: Set<String> get() = com.example.calm.core.FileTypes.image
+    val textExtensions: Set<String> get() = com.example.calm.core.FileTypes.text
+    val videoExtensions: Set<String> get() = com.example.calm.core.FileTypes.video
+    val audioExtensions: Set<String> get() = com.example.calm.core.FileTypes.audio
+
+    /** 删除时实际以压缩包方式处理的格式（gz/tar/bz2/xz 在 [archiveExtensions] 里但引擎暂未支持） */
+    private val engineArchiveExtensions = setOf("zip", "cbz", "jar", "epub", "rar", "7z")
 
     private val rarExtensions = setOf("rar")
     private val sevenZExtensions = setOf("7z")
 
-    fun isArchive(file: File): Boolean = file.extension.lowercase() in archiveExtensions
+    /**
+     * 是否交给压缩包引擎处理。
+     * 与 [archiveExtensions] 的差别：gz/tar/bz2/xz 在分类上算压缩包，但本引擎（zip4j/junrar/SevenZFile）
+     * 目前不支持它们，直接 open 会抛异常——所以这里只认引擎真正支持的 6 种。
+     */
+    fun isArchive(file: File): Boolean = file.extension.lowercase() in engineArchiveExtensions
 
     /** 列出压缩包全部条目（免解压），失败返回空列表（RAR5/加密包会失败，调用方应有空态提示） */
     fun listEntries(archive: File): List<ArchiveEntry> {

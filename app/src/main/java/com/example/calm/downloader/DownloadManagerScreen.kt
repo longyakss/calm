@@ -47,8 +47,8 @@ import java.io.File
  * - 进度条、网速与已下载大小、暂停/继续/删除
  * - 点击已完成视频直接调用 CalmVideoPlayerScreen 播放
  */
-/** 可直接加入书架的电子书扩展名（原为函数内联集，每次重组重建） */
-private val EBOOK_EXTS = setOf("txt", "epub", "umd", "jar", "mobi", "azw3", "docx", "pptx")
+/** 可直接加入书架的电子书扩展名（单一真源：core/FileTypes.ebook，原先与 BookParser.novelExtensions 两份逐字相同） */
+private val EBOOK_EXTS: Set<String> get() = com.example.calm.core.FileTypes.ebook
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -666,9 +666,14 @@ private fun statusText(status: Int): String = when (status) {
     else -> "未知"
 }
 
+/**
+ * 能否用内置播放器播放。
+ *
+ * 用 FileTypes.playable 而不是 FileTypes.video：`.mpd`（DASH 清单）在分类上算视频，
+ * 但项目没有 media3-exoplayer-dash 依赖，交给播放器必然失败。m3u8 任务完成后合并为 mp4，仍可播。
+ */
 private fun isPlayable(task: DownloadEntity): Boolean =
-    task.isM3u8 || task.fileName.substringAfterLast('.').lowercase() in
-        setOf("mp4", "ts", "mkv", "mov", "webm", "flv", "avi", "m4v")
+    task.isM3u8 || com.example.calm.core.FileTypes.isPlayable(task.fileName)
 
 /** 已完成文件用系统应用打开（FileProvider 安全 URI），无应用时提示 */
 private fun openFileWithSystem(context: android.content.Context, file: java.io.File, name: String) {

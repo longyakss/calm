@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -107,12 +108,14 @@ fun FileManagerScreen(
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
     fun dispatch(file: File, siblings: List<File> = emptyList()) {
+        val types = com.example.calm.core.FileTypes
+        val ext = file.extension.lowercase()
         when {
             file.isDirectory -> currentDir = file // 打开文件夹就是进入文件夹浏览
-            file.extension.lowercase() == "pdf" -> pdfView = file // PDF → 内置 PdfRenderer 查看器
+            ext == "pdf" -> pdfView = file // PDF → 内置 PdfRenderer 查看器
             // 小说格式优先于压缩包判断:epub/jar 同时是 zip 容器,
             // 若先走压缩包分支会打开"免解压预览"而不是阅读器
-            file.extension.lowercase() in com.example.calm.reader.novel.BookParser.novelExtensions -> onOpenNovel(file)
+            ext in types.ebook -> onOpenNovel(file)
             ArchiveHelper.isArchive(file) -> {
                 // 单击压缩包一律免解压预览（漫画模式请长按压缩包）
                 busy = true
@@ -124,16 +127,16 @@ fun FileManagerScreen(
                     archiveBrowse = file
                 }
             }
-            file.extension.lowercase() in ArchiveHelper.videoExtensions ||
-                file.extension.lowercase() in ArchiveHelper.audioExtensions -> videoPlay = file
-            file.extension.lowercase() in ArchiveHelper.imageExtensions -> {
+            // 视频/音频：用 playable（不含 mpd）——mpd 是 DASH 清单，项目没接 media3-dash 解码器
+            ext in types.playable || ext == "m3u8" || ext in types.audio -> videoPlay = file
+            ext in types.image -> {
                 // 图片预览：收集同级图片列表，支持左右滑动切换
                 busy = true
                 scope.launch {
                     val images = withContext(Dispatchers.IO) {
                         file.parentFile?.listFiles()
-                            ?.filter { it.isFile && it.extension.lowercase() in ArchiveHelper.imageExtensions }
-                            ?.sortedWith { a, b -> a.name.naturalCompare(b.name) }
+                            ?.filter { it.isFile && it.extension.lowercase() in types.image }
+                            ?.sortedWith { a, b -> types.naturalCompare(a.name, b.name) }
                             ?: listOf(file)
                     }
                     busy = false
@@ -1201,15 +1204,17 @@ private fun fileCategories(): List<FileCategory> {
     @Suppress("DEPRECATION") val docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
     @Suppress("DEPRECATION") val pictures = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
     @Suppress("DEPRECATION") val alarms = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_ALARMS)
+    // 扩展名分类全部取自 core/FileTypes 单一真源；视频含 mpd（分类/图标对，但点击仍提示不支持，见 dispatch）
+    val types = com.example.calm.core.FileTypes
     return listOf(
         FileCategory("all", "全部文件", CalmIcons.Folder),
         FileCategory("download", "下载", CalmIcons.Download, dirs = listOf(dl)),
-        FileCategory("video", "视频", CalmIcons.Movie, dirs = listOf(movies, File(dcim, "Camera")), exts = ArchiveHelper.videoExtensions),
-        FileCategory("audio", "音频", CalmIcons.Headphones, dirs = listOf(music, alarms), exts = ArchiveHelper.audioExtensions),
-        FileCategory("doc", "文档", CalmIcons.Description, dirs = listOf(docs), exts = setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "epub")),
-        FileCategory("image", "图片", CalmIcons.Image, dirs = listOf(pictures, dcim), exts = ArchiveHelper.imageExtensions),
-        FileCategory("archive", "压缩包", CalmIcons.FolderZip, dirs = listOf(dl, docs), exts = setOf("zip", "rar", "7z", "gz", "tar", "cbz")),
-        FileCategory("apk", "安装包", CalmIcons.Android, dirs = listOf(dl), exts = setOf("apk"))
+        FileCategory("video", "视频", CalmIcons.Movie, dirs = listOf(movies, File(dcim, "Camera")), exts = types.video),
+        FileCategory("audio", "音频", CalmIcons.Headphones, dirs = listOf(music, alarms), exts = types.audio),
+        FileCategory("doc", "文档", CalmIcons.Description, dirs = listOf(docs), exts = types.document),
+        FileCategory("image", "图片", CalmIcons.Image, dirs = listOf(pictures, dcim), exts = types.image),
+        FileCategory("archive", "压缩包", CalmIcons.FolderZip, dirs = listOf(dl, docs), exts = types.archive),
+        FileCategory("apk", "安装包", CalmIcons.Android, dirs = listOf(dl), exts = types.packageFile)
     )
 }
 
@@ -1260,37 +1265,16 @@ private fun CategoryRow(icon: ImageVector, label: String, subtitle: String, onCl
     }
 }
 
-/** 无水波纹点击（面包屑/图片预览用） */
-private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =
-    this.clickable(onClick = onClick)
-
-/** 自然排序：数字段按数值比较（1, 2, 10 而非 1, 10, 2） */
-private fun String.naturalCompare(other: String): Int {
-    var i = 0
-    var j = 0
-    while (true) {
-        if (i >= length && j >= other.length) return 0
-        if (i >= length) return -1
-        if (j >= other.length) return 1
-        val ca = this[i]
-        val cb = other[j]
-        if (ca.isDigit() && cb.isDigit()) {
-            var i2 = i
-            while (i2 < length && this[i2].isDigit()) i2++
-            var j2 = j
-            while (j2 < other.length && other[j2].isDigit()) j2++
-            val na = substring(i, i2).toLongOrNull() ?: 0L
-            val nb = other.substring(j, j2).toLongOrNull() ?: 0L
-            if (na != nb) return if (na < nb) -1 else 1
-            i = i2
-            j = j2
-        } else {
-            val d = ca.compareTo(cb)
-            if (d != 0) return d
-            i++
-            j++
-        }
-    }
+/**
+ * 无水波纹点击（面包屑 / 图片预览遮罩用）。
+ *
+ * 修复 2026-12-04 Code Review 问题 4：原实现是 `this.clickable(onClick)`——名字写「无水波纹」，
+ * 实际带着 Material 水波纹，注释与实现相反。这里用 `LocalIndication = null` 显式关掉指示器。
+ */
+@Composable
+private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier {
+    val source = remember { MutableInteractionSource() }
+    return this.clickable(interactionSource = source, indication = null, onClick = onClick)
 }
 
 /** 按类型返回图标与配色 */
@@ -1299,13 +1283,13 @@ private fun iconFor(file: File): Pair<ImageVector, Color> {
         CalmIcons.Folder to Color(0xFFFFB300)
     } else {
         val ext = file.extension.lowercase()
+        val types = com.example.calm.core.FileTypes
         when {
-            ext in ArchiveHelper.imageExtensions -> CalmIcons.Image to Color(0xFF43A047)
-            ext in ArchiveHelper.videoExtensions -> CalmIcons.Movie to Color(0xFF8E24AA)
-            ext in ArchiveHelper.audioExtensions -> CalmIcons.Headphones to Color(0xFF1E88E5)
+            ext in types.image -> CalmIcons.Image to Color(0xFF43A047)
+            ext in types.video -> CalmIcons.Movie to Color(0xFF8E24AA)
+            ext in types.audio -> CalmIcons.Headphones to Color(0xFF1E88E5)
             // 电子书(含 epub/jar 这类 zip 容器)先判书,再判压缩包,图标才不会显示成压缩包
-            ext in com.example.calm.reader.novel.BookParser.novelExtensions ->
-                CalmIcons.MenuBook to Color(0xFF6D4C41)
+            ext in types.ebook -> CalmIcons.MenuBook to Color(0xFF6D4C41)
             ArchiveHelper.isArchive(file) -> CalmIcons.FolderZip to Color(0xFFF4511E)
             else -> CalmIcons.Description to Color(0xFF78909C)
         }
@@ -1483,11 +1467,13 @@ internal fun FileActionSheet(
                     openRows.add("进入文件夹" to null)
                 } else {
                     val ext = file.extension.lowercase()
-                    val isNovel = ext in com.example.calm.reader.novel.BookParser.novelExtensions
+                    val types = com.example.calm.core.FileTypes
+                    val isNovel = ext in types.ebook
                     val isArchive = ArchiveHelper.isArchive(file)
-                    val isVideo = ext in ArchiveHelper.videoExtensions
-                    val isAudio = ext in ArchiveHelper.audioExtensions
-                    val isImage = ext in ArchiveHelper.imageExtensions
+                    // playable 而非 video：mpd 不提供「用播放器打开」，避免必然失败
+                    val isVideo = ext in types.playable || ext == "m3u8"
+                    val isAudio = ext in types.audio
+                    val isImage = ext in types.image
                     if (isNovel) openRows.add("用阅读器打开" to null)
                     if (isVideo || isAudio) openRows.add("用播放器打开" to null)
                     if (isImage) openRows.add("用图片查看器打开" to null)

@@ -418,7 +418,7 @@ private suspend fun loadComicPages(comic: File): List<ComicPage> = withContext(D
     } else if (comic.isDirectory) {
         comic.listFiles()
             ?.filter { it.isFile && it.extension.lowercase() in ArchiveHelper.imageExtensions }
-            ?.sortedWith { a, b -> a.name.naturalCompare(b.name) }
+            ?.sortedWith { a, b -> com.example.calm.core.FileTypes.naturalCompare(a.name, b.name) }
             ?.map { ComicPage.LocalFile(it) }
             ?: emptyList()
     } else {
@@ -428,37 +428,8 @@ private suspend fun loadComicPages(comic: File): List<ComicPage> = withContext(D
                     !entry.path.contains("__MACOSX") &&
                     entry.path.substringAfterLast('.').lowercase() in ArchiveHelper.imageExtensions
             }
-            .sortedWith(Comparator { a, b -> a.path.naturalCompare(b.path) })
+            .sortedWith(Comparator { a, b -> com.example.calm.core.FileTypes.naturalCompare(a.path, b.path) })
             .map { ComicPage.ZipEntry(comic, it.path) }
-    }
-}
-
-/** 自然排序：数字段按数值比较（1, 2, 10 而非 1, 10, 2） */
-private fun String.naturalCompare(other: String): Int {
-    var i = 0
-    var j = 0
-    while (true) {
-        if (i >= length && j >= other.length) return 0
-        if (i >= length) return -1
-        if (j >= other.length) return 1
-        val ca = this[i]
-        val cb = other[j]
-        if (ca.isDigit() && cb.isDigit()) {
-            var i2 = i
-            while (i2 < length && this[i2].isDigit()) i2++
-            var j2 = j
-            while (j2 < other.length && other[j2].isDigit()) j2++
-            val na = substring(i, i2).toLongOrNull() ?: 0L
-            val nb = other.substring(j, j2).toLongOrNull() ?: 0L
-            if (na != nb) return if (na < nb) -1 else 1
-            i = i2
-            j = j2
-        } else {
-            val d = ca.compareTo(cb)
-            if (d != 0) return d
-            i++
-            j++
-        }
     }
 }
 

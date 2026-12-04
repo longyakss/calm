@@ -1249,15 +1249,14 @@ fun handleWebVideoPlaying(tab: BrowserTab, manager: BrowserTabManager, url: Stri
 
 
 // ================= 资源嗅探特征匹配（五分类） =================
+// 扩展名集合全部来自 core/FileTypes 单一真源（2026-12-04 Code Review 问题 3b），本文件不再自持副本。
 
-private val videoExtensions = setOf("mp4", "webm", "flv", "mkv", "avi", "mov", "ts", "m4v", "mpd")
-private val audioExtensions = setOf("mp3", "aac", "m4a", "wav", "ogg", "flac")
-private val imageExtensions = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp")
-private val docExtensions = setOf(
-    "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt",
-    "epub", "zip", "rar", "7z", "gz", "tar",
-    "apk", "exe", "dmg", "ipa", "msi", "torrent"
-)
+/** 嗅探面板「文档」分类 = 文档/压缩包/安装包 + 嗅探专属杂项（torrent） */
+private val docExtensions: Set<String> =
+    com.example.calm.core.FileTypes.document +
+        com.example.calm.core.FileTypes.archive +
+        com.example.calm.core.FileTypes.packageFile +
+        com.example.calm.core.FileTypes.sniffDocumentExtra
 
 /** 图片 URL 原图化：剥离 B站 @缩放段 / OSS 处理参数 / 常见缩略图命名段 */
 private fun originalImageUrl(url: String): String = runCatching {
@@ -1282,10 +1281,11 @@ fun detectResourceType(url: String): String? {
         }
     }
     val ext = path.substringAfterLast('.', "")
+    val types = com.example.calm.core.FileTypes
     return when {
-        path.contains(".m3u8") || ext in videoExtensions -> "video"
-        ext in audioExtensions -> "audio"
-        ext in imageExtensions -> "image"
+        path.contains(".m3u8") || ext in types.video -> "video"
+        ext in types.audio -> "audio"
+        ext in types.image -> "image"
         ext in docExtensions -> "doc"
         else -> null
     }
