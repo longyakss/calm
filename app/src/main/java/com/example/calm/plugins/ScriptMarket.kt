@@ -107,12 +107,10 @@ object ScriptMarket {
                 }
                 val saved = UserscriptManager.addScript(context, code)
                     ?: return@withContext false to "脚本头解析失败（缺少 @name）"
-                val fixed = if (script.id.isNotBlank()) {
-                    // 用市场 id 固定脚本 id，避免脚本改名后重复安装
-                    saved
-                } else saved
-                markInstalled(context, script.id.ifBlank { fixed.id }, script.version)
-                return@withContext true to "已安装 ${fixed.name} v${script.version}"
+                // 原实现是 `if (script.id.isNotBlank()) saved else saved`——两个分支同值，纯噪声。
+                // 真正的作用在下行 markInstalled：市场 id 优先，避免脚本改名后重复安装。
+                markInstalled(context, script.id.ifBlank { saved.id }, script.version)
+                return@withContext true to "已安装 ${saved.name} v${script.version}"
             }
             false to lastError
         }

@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -202,13 +203,19 @@ fun FloatingVideoOverlay(
             playWhenReady = true
         }
     }
-    DisposableEffect(FloatingVideo.embedUrl) {
-        onDispose { runCatching { player?.stop(); player?.release() } }
-    }
-    DisposableEffect(url) {
+    // 播放器释放：只保留一个 DisposableEffect，key 同时覆盖 url 与 embedUrl。
+    // 原实现有两个 DisposableEffect 各自 dispose，都会释放同一个 player——第二次 stop()
+    // 在已 release 的实例上可能抛 IllegalStateException，且第二个 effect 没有 runCatching，
+    // 是实打实的崩溃路径（2026-12-04 Code Review 问题 5d）。
+    // 用 rememberUpdatedState 拿最新 player：effect 不必以 player 为 key（player 是 remember 的，非 State，
+    // 不能直接作 key），但 dispose 时一定要释放当次真正活跃的那个实例。
+    val currentPlayer by rememberUpdatedState(player)
+    DisposableEffect(url, FloatingVideo.embedUrl) {
         onDispose {
-            player?.stop()
-            player?.release()
+            runCatching {
+                currentPlayer?.stop()
+                currentPlayer?.release()
+            }
         }
     }
 

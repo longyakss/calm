@@ -15,9 +15,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,12 +70,18 @@ import java.net.URLDecoder
 /** 容器级后台协程域（历史记录等轻量后台任务） */
 private val containerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
+/**
+ * 主线程投递器（复用同一个实例）。
+ * shouldInterceptRequest 运行在 WebView 网络线程且多线程并发，每次 new Handler 会在广告密集页
+ * 制造大量短命对象；此处复用单例，与「跨线程改 Compose 状态必须回主线程」的规则配套使用。
+ */
+private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
 /** WebView 下载监听捕获的请求 */
 data class WebDownloadRequest(val url: String, val fileName: String)
 
-/** 桌面版 UA（UA 切换用） */
-private const val DESKTOP_UA =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+/** 桌面版 UA（UA 切换用）——单一真源见 IdentityManager.DESKTOP_UA，此处仅作别名避免两处 UA 串漂移 */
+private const val DESKTOP_UA = com.example.calm.identity.IdentityManager.DESKTOP_UA
 
 /**
  * 增强型多标签 WebView 核心组件
@@ -585,7 +588,7 @@ private fun createWebView(
             injectPasswordProbe(view)
             // 历史记录（隐私无痕身份不记录）
             if (url.startsWith("http") && tab.identityId != com.example.calm.identity.IdentityManager.INCOGNITO_ID) {
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                mainHandler.post {
                     containerScope.launch {
                         com.example.calm.browser.BookmarkHistoryStore.addHistory(
                             context.applicationContext, url, tab.title
@@ -624,7 +627,10 @@ private fun createWebView(
         override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
             val url = request?.url?.toString() ?: return null
             if (adBlockEnabled && AdBlockManager.shouldBlock(url, adBlockRules, subscribedDomains)) {
-                tab.adBlockedCount++
+                // 本回调在 WebView 网络线程：tab.adBlockedCount 是 Compose mutableIntStateOf，
+                // 直接 ++ 属于跨线程写 Compose 状态（与下方「投递主线程」的约定自相矛盾）。
+                // 统一投递主线程，保证状态写入与读取在同一线程语义下。
+                mainHandler.post { tab.adBlockedCount++ }
                 return WebResourceResponse(
                     "text/plain", "UTF-8", java.io.ByteArrayInputStream(ByteArray(0))
                 )
@@ -636,7 +642,7 @@ private fun createWebView(
             // 避免与去重遍历并发触发 ConcurrentModificationException 导致进程崩溃
             // 注意：网络线程严禁调用 view.url 等 WebView 方法（跨线程崩溃），页面地址用 tab.url 状态值
             val pageUrl = tab.url
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
+            mainHandler.post {
                 manager.addSniffed(tab, SniffedResource(finalUrl, type, tab.title, pageUrl = pageUrl))
             }
             return null
@@ -787,7 +793,7 @@ private fun autoScanDownloadCandidates(view: WebView, pageUrl: String, tab: Brow
                 }
             }
             if (links.isEmpty()) return@runCatching
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
+            mainHandler.post {
                 containerScopeLaunchProbe(pageUrl, links, tab)
             }
         }
@@ -981,7 +987,7 @@ class CalmBridge(
         }.getOrDefault(false)
         if (hasMatch && !tab.autofillPrompting) {
             tab.autofillPrompting = true
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
+            mainHandler.post {
                 onAutofillRequest(hostname, "password")
             }
         }
@@ -1012,7 +1018,7 @@ class CalmBridge(
     @JavascriptInterface
     fun toast(msg: String) {
         if (msg.isBlank() || msg.length > 200) return
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
+        mainHandler.post {
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         }
     }
@@ -1045,7 +1051,7 @@ class CalmBridge(
         val js = "window.__calmBridgeCb&&window.__calmBridgeCb(" +
                 org.json.JSONObject.quote(callbackId) + "," +
                 org.json.JSONObject.quote(payload) + ")"
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
+        mainHandler.post {
             runCatching { web.evaluateJavascript(js, null) }
         }
     }
@@ -1143,7 +1149,7 @@ class CalmBridge(
             )
         )
         // 回主线程处理自动填充请求
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
+        mainHandler.post {
             onAutofillRequest(domain, fieldType)
         }
     }
@@ -1152,7 +1158,7 @@ class CalmBridge(
     @JavascriptInterface
     fun onLinkCaptured(url: String) {
         if (url.isBlank() || url.length > 2000) return
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
+        mainHandler.post {
             onLinkCapturedCb(url.trim())
         }
     }
@@ -1161,7 +1167,7 @@ class CalmBridge(
     @JavascriptInterface
     fun onTextSelected(text: String) {
         if (text.isBlank() || text.length > 300) return
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
+        mainHandler.post {
             onTextSelectedCb(text.trim())
         }
     }
@@ -1170,7 +1176,7 @@ class CalmBridge(
     @JavascriptInterface
     fun onVideoClicked(url: String) {
         if (url.isBlank() || url.length > 2000) return
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
+        mainHandler.post {
             handleWebVideoPlaying(tab, manager, url.trim())
         }
     }
@@ -1231,7 +1237,7 @@ fun handleWebVideoPlaying(tab: BrowserTab, manager: BrowserTabManager, url: Stri
         // 提取 videoId → 小窗用官方 embed 播放器（SABR 流 ExoPlayer 解析不了）；
         // 非 YouTube → awaitingBlob 等嗅探直链，3 秒兜底用最近直链弹窗
         tryBlobPopup(tab, manager, null, tab.title)
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+        mainHandler.postDelayed({
             if (com.example.calm.media.FloatingVideo.awaitingBlob &&
                 com.example.calm.media.FloatingVideo.url == null
             ) {

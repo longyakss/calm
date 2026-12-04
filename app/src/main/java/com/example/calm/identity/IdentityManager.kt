@@ -50,10 +50,15 @@ data class BrowserIdentity(
  */
 object IdentityManager {
 
-    const val INCOGNITO_ID = "incognito"
-    const val UA_MOBILE = "mobile"
-    const val UA_DESKTOP = "desktop"
-    const val UA_CUSTOM = "custom"
+    // UA 模式与无痕 id 的常量只保留一份：BrowserIdentity.companion（2026-12-04 Code Review 问题 4）。
+    // 原来这里又抄了一遍 INCOGNITO_ID / UA_MOBILE / UA_DESKTOP / UA_CUSTOM，同一文件内两处定义，
+    // 改一处漏一处只是时间问题。外部代码引用 `IdentityManager.INCOGNITO_ID` 等仍然有效（别名）。
+    const val INCOGNITO_ID = BrowserIdentity.INCOGNITO_ID
+    const val UA_MOBILE = BrowserIdentity.UA_MOBILE
+    const val UA_DESKTOP = BrowserIdentity.UA_DESKTOP
+    const val UA_CUSTOM = BrowserIdentity.UA_CUSTOM
+
+    /** 桌面版 UA 串（全项目唯一真源；CalmWebViewContainer 曾另抄一份同值字符串） */
     const val DESKTOP_UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
 

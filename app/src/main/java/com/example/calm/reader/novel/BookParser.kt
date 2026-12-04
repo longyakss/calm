@@ -516,59 +516,22 @@ throw IllegalArgumentException("该 UMD 为加密变体（未知块类型 $hex�
         return ParsedBook(title, "UMD", chapters)
     }
 
-    /** UTF-16 双端序自适应解码：取中文/可读字符占比高的端序 */
+    /**
+     * UTF-16 双端序自适应解码：取中文/可读字符占比高的端序。
+     *
+     * 重构（2026-12-04 Code Review 问题 3）：原实现把「统计可读字符数」的循环写了两遍
+     * （le 一遍、be 一遍），只有遍历对象不同。抽成局部函数后，调整「可读字符」范围只需改一处。
+     */
     private fun bestUnicode(b: ByteArray): String {
         if (b.size < 2) return ""
-        var leScore = 0
-        var beScore = 0
+        fun score(s: String): Int = s.count { ch ->
+            val c = ch.code
+            c in 0x4E00..0x9FFF || c in 0x0020..0x007E || c in 0x3000..0x303F || c in 0xFF00..0xFFEF
+        }
         val le = runCatching { String(b, Charsets.UTF_16LE) }.getOrDefault("")
         val be = runCatching { String(b, Charsets.UTF_16BE) }.getOrDefault("")
-        for (ch in le) {
-            val c = ch.code
-            if (c in 0x4E00..0x9FFF || c in 0x0020..0x007E || c in 0x3000..0x303F || c in 0xFF00..0xFFEF) leScore++
-        }
-        for (ch in be) {
-            val c = ch.code
-            if (c in 0x4E00..0x9FFF || c in 0x0020..0x007E || c in 0x3000..0x303F || c in 0xFF00..0xFFEF) beScore++
-        }
-        return if (beScore > leScore) be else le
+        return if (score(be) > score(le)) be else le
     }
-
-    /** zlib 解压（标准 zlib 流） */
-    private fun inflateRaw(zdata: ByteArray): ByteArray {
-        val inflater = java.util.zip.Inflater()
-        inflater.setInput(zdata)
-        val output = ByteArrayOutputStream()
-        val buf = ByteArray(64 * 1024)
-        while (!inflater.finished()) {
-            val n = inflater.inflate(buf)
-            if (n == 0) {
-                if (inflater.needsInput() || inflater.needsDictionary()) break
-            } else output.write(buf, 0, n)
-        }
-        inflater.end()
-        return output.toByteArray()
-    }
-
-    private fun bestUnicodeLegacy(b: ByteArray): String? = runCatching {
-        if (b.size >= 2) {
-            val len = le16(b, 0)
-            if (len in 1..64 && b.size >= 2 + len * 2) {
-                return String(b, 2, len * 2, Charsets.UTF_16LE).trim()
-            }
-        }
-        String(b, Charsets.UTF_16LE).trim('\u0000', ' ').takeIf { it.isNotBlank() }
-    }.getOrNull()
-
-    private fun parseUmdHeaderTitle(data: ByteArray): String? = runCatching {
-        if (data.size >= 2) {
-            val len = le16(data, 0)
-            if (len in 1..64 && data.size >= 2 + len * 2) {
-                return String(data, 2, len * 2, Charsets.UTF_16LE).trim()
-            }
-        }
-        String(data, Charsets.UTF_16LE).trim('\u0000', ' ').takeIf { it.isNotBlank() }
-    }.getOrNull()
 
     /** 0x83：章节偏移数组（兼容带/不带数量头两种变体） */
     private fun parseUmdOffsets(data: ByteArray): List<Long> {
@@ -1203,21 +1166,6 @@ return ParsedBook(file.nameWithoutExtension, "JAR", chapters)
             size += (offsets[i + 1] - offsets[i]).toInt() * (if (compression == 2) 8 else 1) + 4096
         }
         return size.coerceAtLeast(4096)
-    }
-
-    /** 去除记录尾部 extra entries（依据 extraFlags 位标记） */
-    private fun removeTrailingEntries(data: ByteArray, flags: Int): ByteArray {
-        if (flags == 0) return data
-        var end = data.size
-        for (bit in 15 downTo 1) {
-            if ((flags and (1 shl bit)) != 0 && end > 0) {
-                end -= trailingEntrySize(data, end)
-            }
-        }
-        if ((flags and 1) != 0 && end > 0) {
-            end -= (data[end - 1].toInt() and 0x3) + 1
-        }
-        return if (end < 0) data else data.copyOf(end.coerceAtMost(data.size))
     }
 
     private fun trailingEntrySize(data: ByteArray, size: Int): Int {
