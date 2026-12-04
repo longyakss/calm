@@ -14,7 +14,7 @@ package com.example.calm.core
  * 已经漂移出的真实缺陷：`.mpd`（DASH 清单）在嗅探面板算「视频」，在文件管理器却是「未知类型」，
  * 点开得到「暂不支持打开此类型文件」——同一个文件两个入口两种结论。
  *
- * **取并集统一。** 这里刻意区分 [video] 与 [playable]：
+ * **取并集统一。** 这里刻意区分 `video` 与 `playable`：
  * 项目只依赖 `media3-exoplayer` + `media3-exoplayer-hls`，**没有 media3-exoplayer-dash**，
  * 所以 `.mpd` 可以被正确分类、显示正确图标、归入 Videos 目录，但不能交给播放器（否则必定加载失败）。
  * `.mpd` 的 DASH 播放支持已列入计划（见 Calm-重构执行计划.md）。
