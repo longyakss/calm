@@ -200,8 +200,7 @@ class CalmDownloadWorker(
             runCatching {
                 client.newCall(buildRequest(url, cookieHeader, refererHeader, "Range" to "bytes=0-0")).execute().use { resp ->
                     if (!resp.isSuccessful) return@runCatching null
-                    val ct = (resp.header("Content-Type") ?: "").substringBefore(';').trim().lowercase()
-                    if (ct.startsWith("text/html")) return@runCatching null // 返回网页=链接过期/需登录
+                    if (isHtmlResponse(resp)) return@runCatching null // 返回网页=链接过期或需登录
                     if (resp.code == 206) {
                         val total = (resp.header("Content-Range") ?: "").substringAfter('/').toLongOrNull() ?: -1L
                         if (total > 0) ProbeResult(url, total, true) else null
@@ -351,8 +350,7 @@ class CalmDownloadWorker(
                     buildRequest(url, cookieHeader, refererHeader, "Range" to "bytes=$rangeStart-${seg.end}")
                 ).execute().use { resp ->
                     if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
-                    val ct = (resp.header("Content-Type") ?: "").substringBefore(';').trim().lowercase()
-                    if (ct.startsWith("text/html")) throw IOException("链接返回网页（已过期或需登录）")
+                    if (isHtmlResponse(resp)) throw IOException("链接返回网页（已过期或需登录）")
                     val body = resp.body ?: throw IOException("空响应体")
                     java.io.RandomAccessFile(File(task.localPath), "rw").use { raf ->
                         raf.seek(rangeStart)
@@ -393,8 +391,7 @@ class CalmDownloadWorker(
                 val request = buildRequest(url, cookieHeader, refererHeader, "Range" to "bytes=$downloaded-")
                 client.newCall(request).execute().use { resp ->
                     if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
-                    val ct = (resp.header("Content-Type") ?: "").substringBefore(';').trim().lowercase()
-                    if (ct.startsWith("text/html")) throw IOException("链接返回网页（已过期或需登录）")
+                    if (isHtmlResponse(resp)) throw IOException("链接返回网页（已过期或需登录）")
                     val resumeAccepted = resp.code == 206 && downloaded > 0
                     if (!resumeAccepted) {
                         downloaded = 0 // 服务器不支持续传，从头下载
@@ -649,12 +646,36 @@ class CalmDownloadWorker(
         }
     }
 
-    private fun notifyProgress(task: DownloadEntity, current: Long, total: Long) {
-        if (!NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()) return
+    /**
+     * 通知闸门：系统层面关闭了通知，或 Android 13+ 未授予 POST_NOTIFICATIONS 时不发通知。
+     *
+     * 合并前 notifyProgress 与 notifyDone 各自逐字写了这 5 行（2026-12-04 Code Review 问题 6）。
+     */
+    private fun canNotify(): Boolean {
+        if (!NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
-        ) return
+        ) return false
+        return true
+    }
+
+    /**
+     * 通知点击 → 回到应用。原先 notifyDone 与 buildNotification 各构造一次完全相同的
+     * Intent + PendingIntent（同一 requestCode 0、同一 flags），这里复用同一个实例。
+     */
+    private val contentIntent: PendingIntent by lazy {
+        val launchIntent = Intent(applicationContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        PendingIntent.getActivity(
+            applicationContext, 0, launchIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+    }
+
+    private fun notifyProgress(task: DownloadEntity, current: Long, total: Long) {
+        if (!canNotify()) return
         val percent = if (total > 0) (current * 100 / total).toInt().coerceIn(0, 100) else 0
         val text = if (task.isM3u8 && total > 1) "切片 $current/$total" else task.fileName
         try {
@@ -667,25 +688,14 @@ class CalmDownloadWorker(
 
     /** 下载完成通知（独立 id，点击跳转应用） */
     private fun notifyDone(task: DownloadEntity) {
-        if (!NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS)
-            != PackageManager.PERMISSION_GRANTED
-        ) return
+        if (!canNotify()) return
         try {
-            val launchIntent = Intent(applicationContext, com.example.calm.MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
-            }
-            val pendingIntent = PendingIntent.getActivity(
-                applicationContext, 0, launchIntent,
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-            )
             val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
                 .setContentTitle("下载完成")
                 .setContentText(task.fileName)
                 .setAutoCancel(true)
-                .setContentIntent(pendingIntent)
+                .setContentIntent(contentIntent)
                 .build()
             NotificationManagerCompat.from(applicationContext)
                 .notify((task.id % 100000 + 3000).toInt(), notification)
@@ -693,24 +703,24 @@ class CalmDownloadWorker(
         }
     }
 
-    private fun buildNotification(title: String, percent: Int, current: Long?): android.app.Notification {
-        val launchIntent = Intent(applicationContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            applicationContext, 0, launchIntent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        return NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+    private fun buildNotification(title: String, percent: Int, current: Long?): android.app.Notification =
+        NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("Calm 下载")
             .setContentText(title)
             .setProgress(100, percent, percent == 0)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setContentIntent(pendingIntent)
+            .setContentIntent(contentIntent)
             .build()
-    }
+
+    /**
+     * 返回网页 = 链接过期/需登录（CDN 直链失效时常见：状态码正常但响应体是 HTML 登录页）。
+     * 原先 3 处各自写一遍「取 Content-Type → substringBefore(';') → trim → lowercase → startsWith(text/html)」。
+     */
+    private fun isHtmlResponse(resp: okhttp3.Response): Boolean =
+        (resp.header("Content-Type") ?: "").substringBefore(';').trim().lowercase()
+            .startsWith("text/html")
 
     override suspend fun getForegroundInfo(): ForegroundInfo =
         createForegroundInfo("下载任务进行中", 0)
