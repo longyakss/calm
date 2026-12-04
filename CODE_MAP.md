@@ -14,7 +14,9 @@
 | 网页 ⋮ 菜单 | `MainActivity.kt` | :562~688（复制/分享链接、嗅探、调试、阅读/漫画模式、翻译、批量抓图、油猴、广告屏蔽、桌面版） |
 | 底部「更多」抽屉 | `MainActivity.kt` | :893~991（身份胶囊 :908、设置 :944、AI 助手 :963、其余 SubModule :972） |
 | 底部五键栏 | `MainActivity.kt` | :706~757（返回/前进/更多/主页/标签页） |
-| 外部 Intent 入口 | `MainActivity.kt` | `ExternalWeb`(:91)、`ExternalPlay`、`ExternalBook`、分发 :140~190 |
+| 外部 Intent 入口 | `MainActivity.kt` | `ExternalIntentRouter.route()`(显式优先级 视频/音频→电子书→网页)、`ExternalPlay`/`ExternalBook`/`ExternalWeb`（只存状态）、分发 :140~190 |
+| **存储目录决策** | `core/StorageDirs.kt` | `hasFullAccess()`、`publicDownloads()`、`downloadsRoot()`、`downloadsSubDir(ctx, sub)`、`appPicturesDir()`；常量 `SUB_DOCUMENTS`/`SUB_OFFLINE_PAGE`/`SUB_IMAGE_GRAB`。**新增任何落盘位置都走这里**，不要再手写 `isExternalStorageManager()` 分支 |
+| **文件类型事实源** | `core/FileTypes.kt` | `video/audio/image/archive/text/ebook/document/packageFile`、**`playable`(=video−mpd)**、`extOf`/`isVideo`/`isPlayable`/`isEbook`、`downloadFolderFor`、`sanitizeName`、`naturalCompare`/`naturalOrder`。`.mpd` 能分类不能播放（缺 media3-dash） |
 | 打开小说/漫画 | `MainActivity.kt` | `openNovel(file, chapter, addToShelf)`（:300）、`openComic(file, page, addToShelf)`（:280） |
 | Application / 图片 Referer | `CalmApp.kt` | `CalmApp.onCreate`、`ImageRefererInterceptor`（:33） |
 | 全局网络单例 | `NetworkClient.kt` | `NetworkClient.okHttpClient`、`rewriteUrl`、`GithubMirrorInterceptor` |
@@ -61,7 +63,7 @@
 
 | 功能模块 | 核心文件 | 关键函数 |
 |---|---|---|
-| 任务入队 / 调度 | `downloader/DownloadManager.kt` | `enqueueDownload()`(:67)、`createTask()`、`enqueueYouTubeDownload()`、`enqueueBilibiliDownload()`、`pauseDownload`/`resumeDownload`/`deleteDownload`/`prioritize`/`observeAll`/`enqueueWork`/`downloadDir` |
+| 任务入队 / 调度 | `downloader/DownloadManager.kt` | **全部非阻塞**（`ioScope` 单线程 IO 域）：`enqueueDownload()`、`createTask()`、`enqueueYouTubeDownload()`、`enqueueBilibiliDownload()`、`pauseDownload`/`resumeDownload`/`deleteDownload`/`prioritize`/`observeAll`/`persist`/`enqueueWork`。`enqueue*` 返回 `Unit`，**不要再改回返回 id**（调用方拿不到也不必拿） |
 | 下载执行 | `downloader/CalmDownloadWorker.kt` | `doWork()`、`downloadNormal()`(:168)、`probeUrl()`、`downloadSegmented()`(:215)、`downloadSegmentToFile()`、`downloadSingleStream()`(:394)、`downloadM3u8()`(:632)、`createForegroundInfo()`、`notifyProgress/Done` |
 | 分段规划 | `downloader/Segments.kt` | `Segment`、`SegmentCodec.planLayout/encode/decode` |
 | m3u8 | `downloader/M3u8Downloader.kt` | `downloadTo()`(:49)、`downloadSegment()`、`parseSegments`、`parseKeyTag` |
@@ -175,6 +177,7 @@
 | 用途 | 文件 | 说明 |
 |---|---|---|
 | JVM 单元测试 | `app/src/test/java/com/example/calm/reader/novel/BookParserTest.kt` | TXT 编码/NUL/章节、EPUB spine、扩展名；`./gradlew :app:testDebugUnitTest` |
+| JVM 单元测试（文件类型） | `app/src/test/java/com/example/calm/core/FileTypesTest.kt` | 扩展名判定、`mpd` 可分类不可播放、下载目录归类、`sanitizeName`、`naturalCompare` 与旧实现逐位等价 |
 | 设备测试 | `app/src/androidTest/java/com/example/calm/reader/novel/OfficeParserTest.kt` | DOCX/PPTX 解析（需 Android XmlPullParser）；`./gradlew :app:connectedDebugAndroidTest`（**跑完会卸载 app**） |
 | UI 操作原语 | `calm/scripts/adb-ui.sh` | `tap/long(motionevent)/swipe/text/key/dump/find/has/wait/shot/start/stop` |
 | UI 回归 | `calm/scripts/ui-regress.sh` | 16 项断言；`--unit` 先跑单元测试，`--build` 先构建安装，`--all` 全量 |

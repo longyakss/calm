@@ -61,12 +61,15 @@
 - 不加 → 维持现状「未知类型 / 暂不支持打开」。
 
 → **建议**：`FileTypes.video` 收录 `mpd`（影响分类、图标、下载目录），但另设 `FileTypes.playable`（不含 `mpd`），`dispatch()` / `isPlayable()` 用 `playable`。这样「图标正确、打开仍提示不支持」，不制造新的播放失败。文档的「取并集直接修 Bug」在这点上会把一个 UI 缺陷换成一次播放崩溃。
+→ **已拍板并落地（用户 2026-12-05 选择）**：记录在案，`.mpd` 列入 DASH 支持计划，见 §八「关于 .mpd 的支持计划」。
 
 **D2｜执行到哪一批？**
 建议：先第 1~2 批（纯删除 + 单一事实源），第 3 批（下载主链路）单独评审后做，P2 再做，P3 不做。
+→ **用户 2026-12-05 决定**：规划任务，lead 与 30b 分工，**前三批做完**（已完成）；P2/P3 暂缓。
 
 **D3｜构建/单测怎么跑？**
 本会话 `workspace-write` 沙箱下 Gradle 无法写 `C:\Users\LY\.gradle\wrapper\dists\...lck`（已实测报「拒绝访问」）。
+→ **已解决**：本会话改为完全访问（danger-full-access），Gradle 可正常跑；三批改动都已实跑测试。
 → 两个选项：① 每次构建命令申请一次 `danger-full-access` 授权；② 由用户在 ZCode 本机会话里跑 `./gradlew :app:testDebugUnitTest`。
 **没有可跑测试就不动代码**（AGENTS.md 硬规则）。
 
@@ -177,3 +180,39 @@
 ---
 
 *本计划由逐项代码核对生成；行号以 `d98e8f9` 为准。*
+
+---
+
+## 八、执行记录（2026-12-05 00:30 更新）
+
+| 批次 | 状态 | commit | 内容 |
+|---|---|---|---|
+| 基线 | ✅ | 标签 `safe-2026-12-04` | `d98e8f9`，单测 63 例全绿 |
+| 第 1 批（P0 纯修复） | ✅ 已提交 | `2ad3525` | 小窗双释放 / `adBlockedCount` 跨线程 / BookParser 4 死函数 / 重复 import / ScriptMarket 同值分支 / IdentityManager 重复常量 |
+| 第 2 批（P1 单一事实源） | ✅ 已提交 | `098b402`、`596a3a9` | `core/StorageDirs.kt`（7 处目录）、`core/FileTypes.kt`（7 处扩展名 + naturalCompare）+ `FileTypesTest` 9 例 |
+| 第 3 批（P0 去 runBlocking） | ✅ 已提交 | `3667295` | `DownloadManager` 8 处清零 + `ioScope` 单线程；冷启动身份态挪到 `CalmApp` 后台；`ExternalIntentRouter` |
+| 第 4 批（P2 DRY） | ⬜ 未做 | — | Worker 的 `mutate/withRetry/ProgressReporter/canNotify`、`HttpBridge`、3 个 Store 迁 `JsonListStore` |
+| 第 5 批（P3） | ⬜ 本期不做 | — | `CalmTopBar`、JS 迁 assets、`CalmBrowserShell` 拆分 |
+
+**当前验证状态**：`./gradlew :app:testDebugUnitTest` 8 个测试类 / 72 用例全绿；`:app:assembleDebug` 成功。
+**待人工回归**（本机 Wi-Fi 下 30 分钟可完成）：
+
+1. 直链下载 → 暂停 → 继续 → 杀进程 → 重开 → 继续；
+2. `.m3u8` 切片下载（下载中心进度显示「切片 x/y」）；
+3. YouTube 双流合并（需代理 reverse）、B 站直链（需 Referer）；
+4. `.metalink` 文件：弱网下点下载，界面**不冻结**（10s 后仍能拿到任务）；
+5. 批量删除 + 删除文件；嗅探面板批量下载；
+6. 冷启动：从桌面图标冷启，首帧出现速度、身份胶囊显示的身份是否为上次选择；
+7. 小窗视频：打开 → 展开全屏 → 返回 → 关闭，全程不崩；
+8. 广告密集页（如任意资讯站）浏览时无 Compose 线程异常，拦截计数正常累加；
+9. 文件管理器：`.mpd` 文件显示视频图标（点击提示不支持）、`.jar` 显示电子书图标且可进阅读器。
+
+### 关于 .mpd（DASH）的支持计划
+
+- 现状：`FileTypes.video` 收录 `mpd`（分类/图标/下载目录正确），`FileTypes.playable` 不含它，
+  文件管理器点开给「暂不支持打开此类型文件」。原因：`app/build.gradle.kts` 只有 `media3-exoplayer-hls`。
+- 后续要做：加 `implementation("androidx.media3:media3-exoplayer-dash:$media3Version")`，
+  在 `CalmVideoPlayerScreen` / `FloatingVideoWindow` 的 `DefaultMediaSourceFactory` 里启用 `DashMediaSource.Factory`，
+  再把 `mpd` 并入 `playable`，同时补 `FileTypesTest` 的断言。
+- 先决条件：体积与混淆规则确认（新增一个 media3 模块，APK 约 +300KB）。
+

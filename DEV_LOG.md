@@ -4,10 +4,47 @@
 > 每条包含：日期 / 做了什么 / 改了哪些文件 / 遇到什么问题与怎么解决。
 >
 > **归档规则**：超过 **30 条**时，把当季之外的条目移到 `docs/dev-log-archive/<年>-Q<季>.md`，
-> 本文件只保留最近一个季度。当前 35 条（均为 2026-11/12，本季度内），暂不归档。
+> 本文件只保留最近一个季度。当前 36 条（均为 2026-11/12，本季度内），暂不归档。
 >
 > **写什么**：为什么这样改（决策依据）、踩到的坑与解法、影响到的其他模块。
 > **不写**：逐行 diff（git 里有）、纯状态同步。
+
+## 2026-12-05｜重构：按深度 Code Review 落地前三批（P0 修复 + 单一事实源 + 下载链路去 runBlocking）
+
+**背景**：外部评审文档《Calm 深度 Code Review 与重构方案》（WorkBuddy 会话产出）给了 6 大类问题与逐行方案。核对后发现主线判断成立，但有 3 类偏差：行号/数量不准（如扩展名集合实测 7 份、条件更新实测 6 次、顶部栏实测 23 个文件）、给出的替换代码有 8 处与现有 API/行为不符（如 `persist()` 用 `finalName` 作显示名会与磁盘名不一致）、P3 与 P0 风险量级混在一起。处理方案见仓库根的 `Calm-重构执行计划.md`（含核对表、可拍板事项、每批验收）。
+
+**共 4 个 commit（每批独立可回退，`safe-2026-12-04` 标签为基线）**
+
+1. `2ad3525` 批次1 P0 纯修复
+   - `FloatingVideoWindow`：两个 `DisposableEffect` 重复释放同一个 ExoPlayer，第二个 `stop()` 在已释放实例上可能抛 `IllegalStateException` 且没 `runCatching`（真实崩溃路径）。合并为一个 effect，key 覆盖 `url` + `embedUrl`，用 `rememberUpdatedState` 取最新 player。
+   - `CalmWebViewContainer`：`tab.adBlockedCount++` 写在 WebView 网络线程的 `shouldInterceptRequest` 里，而它是 Compose `mutableIntStateOf`——**和紧邻下方「投递主线程」的注释自相矛盾**。改投主线程；顺带把 12 处「每次 new 一个 Handler」收敛成单例 `mainHandler`。删除重复的 `Column/Row/Spacer` import；`DESKTOP_UA` 改引用 `IdentityManager.DESKTOP_UA`。
+   - `BookParser`：删 4 个零调用函数（`removeTrailingEntries` 与 `removeTrailingDataEntries` 逐字相同、`inflateRaw`、`bestUnicodeLegacy`、`parseUmdHeaderTitle`），`bestUnicode` 两段相同评分循环抽成局部函数。
+   - `ScriptMarket`：删 `if (id.isNotBlank()) saved else saved` 同值分支；`IdentityManager` 4 个常量改为 `BrowserIdentity.companion` 别名。
+
+2. `098b402` 批次2a：新增 `core/StorageDirs.kt`
+   - 「有全盘权限 → 公共 Download / 否则应用专属目录」这个权限模型原先有 7 份各自实现：`DownloadManager.downloadDir`、`CalmWebViewContainer.saveFile`、`MainActivity.offlineSaveDir`、`BatchImageGrabberSheet`、`DataBackup.exportDir`、`MainActivity.checkStoragePermission` + `FileManagerScreen` 权限自检、截图保存目录。全部收敛。
+   - 补上 API ≤ 29 的 `WRITE_EXTERNAL_STORAGE` 分支（原 4 份只判 API 30+，低版本恒走专属目录）。
+   - `getExternalStoragePublicDirectory` 的 `@Suppress` 从散落各处收敛到一处。
+
+3. `596a3a9` 批次2b：新增 `core/FileTypes.kt` + `FileTypesTest`
+   - 扩展名集合实测 7 份且已漂移出真 bug：`.mpd` 在嗅探面板算视频、在文件管理器算「未知类型」。
+   - **关键取舍**：`video` 收录 `mpd`（分类/图标/目录正确），但另设 `playable = video - {mpd}`——项目只有 `media3-exoplayer-hls`，**没有 `media3-exoplayer-dash`**，把 mpd 交给播放器必然失败。宁可「图标对、点了提示不支持」，不制造播放崩溃。DASH 播放支持列入后续计划。
+   - `naturalCompare` 合并两份逐字相同实现（漫画图片顺序完全依赖它），测试里用旧实现做逐位等价断言。
+   - 顺带：`clickableNoRipple` 真的关掉水波纹了（`indication = null`），名字不再撒谎。
+   - **行为变化（有意为之）**：`.mpd/.m4v` 在文件管理器从「未知类型」变「视频」；`.jar/.cbz` 下载归 Archives（原 Others）；`.md/.json` 归文本类。
+
+4. `3667295` 批次3：下载链路与冷启动去 `runBlocking`
+   - `DownloadManager` 8 处 `runBlocking` 清零，`ioScope` 改成**单线程** IO 域（读改写序列串行，避免暂停/续传互相覆盖）。`enqueueDownload` 内那段最长 10 秒的 metalink 探测现在只影响后台任务；7 个调用点全在 UI 事件里，原本弱网点一次下载就冻结界面。
+   - `enqueue*` 返回值 `Long → Unit`（二次核实无调用方使用返回值）。
+   - 冷启动：`MainActivity.onCreate` 的 `runBlocking { IdentityManager.load() }` 挪到 `CalmApp.onCreate` 的后台协程。
+   - 外部 Intent：三个 `object.resolve()` 靠调用顺序 + 互读状态决定优先级（隐式契约）→ `ExternalIntentRouter.route()` 显式匹配 视频/音频 → 电子书 → 网页。
+
+**遇到的问题**
+- 改 `ComicReaderScreen` 时手写行号偏移，误把 `} else if (comic.isDirectory) {` 覆盖掉了——编译报 `Unresolved reference` 才发现。教训：**行号切片前先用 `Read` 核对锚点内容，改完立刻 `git diff` 复核**，不要连着做两步切片。
+- 本会话沙箱一开始禁止 Gradle 写 `~/.gradle` 锁文件，只好先申请提权；后来会话策略改为完全访问。
+- `androidx.lifecycle.lifecycleScope` 在本工程解析不到（`FragmentActivity` 下未引入该扩展），改为 Application 级作用域，反而更合适（身份态是进程级的）。
+
+**验证**：`./gradlew :app:testDebugUnitTest` 全绿（8 个测试类 / 72 用例，新增 `FileTypesTest` 9 例）+ `:app:assembleDebug` 成功。**下载链路（直链续传 / m3u8 / YouTube 双流 / B 站 / 断网恢复）仍需真机或 MuMu 手测**，清单见 `Calm-重构执行计划.md` §四 第 3 批。
 
 ## 2026-12-03｜修复：阅读器加载中点屏幕触发浏览器打开网页（触摸穿透）
 
