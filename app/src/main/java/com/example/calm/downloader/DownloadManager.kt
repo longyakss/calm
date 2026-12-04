@@ -158,16 +158,20 @@ object DownloadManager {
      * 现在改为：置暂停信号 → 下载循环在下一个检查点抛 PAUSE_REQUESTED → Worker 以 success 正常收尾并落 PAUSED。
      */
     fun pauseDownload(id: Long) {
-        // 先发信号不落库：Worker 收到信号后自己会写 PAUSED（带最新进度），
-        // 这里若抢先写成「当前库里的旧进度」，会和 Worker 的补写打架。
+        // 只发信号 + 同步 UI 实时状态，**不直接写 DB**（2026-12-05 MuMu 实测后修正）：
+        // Worker 收到信号 → 抛 PAUSE_REQUESTED → doWork 的 catch 里用 NonCancellable 把「最新进度 + PAUSED」
+        // 一次性落库。如果这里也写 DB，会和 Worker 的心跳/收尾写库竞态，把状态互相覆盖回 DOWNLOADING，
+        // 结果就是「UI 显示已暂停、DB 还是下载中」，杀进程重开又变回下载中。
         CalmDownloadWorker.requestPause(id)
-        // 兜底：Worker 已经因为别的原因结束（不在跑）时不会有回调，直接落库
+        CalmDownloadWorker.liveStatusPut(id, DownloadEntity.STATUS_PAUSED)
+        // 兜底：Worker 已不在跑（例如刚被系统杀）时不会有回调，延迟确认一次状态是否落库
         ioScope.launch {
             runCatching {
-                dao.getById(id)?.let {
-                    if (it.status != DownloadEntity.STATUS_COMPLETED) {
-                        dao.update(it.copy(status = DownloadEntity.STATUS_PAUSED))
-                    }
+                kotlinx.coroutines.delay(1500)
+                val st = dao.getById(id)?.status
+                if (st == DownloadEntity.STATUS_DOWNLOADING) {
+                    // 确实没人收尾（Worker 已死）：补写 PAUSED，保留磁盘进度
+                    dao.getById(id)?.let { dao.update(it.copy(status = DownloadEntity.STATUS_PAUSED)) }
                 }
             }.onFailure { LogStore.log("下载", "暂停失败：${it.message}") }
         }

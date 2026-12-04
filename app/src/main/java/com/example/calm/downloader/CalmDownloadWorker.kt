@@ -55,6 +55,11 @@ class CalmDownloadWorker(
             pauseSignals.add(id)
         }
 
+        /** 供 DownloadManager 同步 UI 实时状态（暂停/继续等管理器侧动作） */
+        fun liveStatusPut(id: Long, status: Int) {
+            liveStatus[id] = status
+        }
+
         /** 新一次开始/继续时清除暂停意图 */
         fun clearPause(id: Long) {
             pauseSignals.remove(id)
@@ -134,8 +139,17 @@ class CalmDownloadWorker(
     override suspend fun doWork(): Result {
         // 恢复全局限速设置（功能清单 #16；0 = 不限速）
         runCatching { DownloadSettings.loadBlocking(applicationContext) }
-        clearPause(id) // 新一轮执行：清掉上次的暂停意图
         if (id <= 0) return Result.failure()
+        // 2026-12-05 修复（A3 回归）：原实现无条件 `clearPause(id)`。
+        // 用户点暂停后 Worker 可能因重试/重新入队再次启动，一旦清掉信号就会继续下完并 SUCCESS，
+        // 暂停完全失效（实测：点暂停后 Worker SUCCESS，状态卡在 DOWNLOADING）。
+        // 现在 pauseSignals 只在两处清除：新建任务（persist）与用户点"继续"（resumeDownload 会先把状态置 WAITING）。
+        // 这里不再自行清除暂停意图；若任务已明确为 PAUSED，直接结束，不碰文件。
+        if (pauseSignals.contains(id)) {
+            val st = dao.getById(id)?.status
+            if (st == DownloadEntity.STATUS_PAUSED) return Result.success()
+            // 为用户「继续」而重启的情况：resumeDownload 已把状态改为 WAITING 并清信号，走到这里说明信号已清
+        }
         val task = dao.getById(id) ?: return Result.failure()
         if (task.status == DownloadEntity.STATUS_COMPLETED) return Result.success()
 
@@ -200,6 +214,12 @@ class CalmDownloadWorker(
                         )
                     }
                 }
+                // 再用定向 SQL 保底一次：@Update 是全字段覆盖，若与心跳的读-改-写交错，
+                // 上面那次写入可能被覆盖回 DOWNLOADING（MuMu 实测：UI 已暂停、DB 仍是 2）。
+                dao.updateStatus(
+                    id,
+                    if (paused) DownloadEntity.STATUS_PAUSED else DownloadEntity.STATUS_FAILED
+                )
             }
             liveStatus[id] = if (paused) DownloadEntity.STATUS_PAUSED else DownloadEntity.STATUS_FAILED
             if (!paused) {
@@ -234,6 +254,11 @@ class CalmDownloadWorker(
             if (probe != null) break
         }
         val p = probe ?: throw IOException("无法连接下载源")
+
+        // 2026-12-05 修复（A3 回归）：探测阶段（Range: bytes=0-0）可能耗时数秒，
+        // 期间用户点暂停只会置暂停信号；这里必须再检查一次，否则会带着暂停信号继续下载，
+        // 各分段在 withRetry 入口抛 PAUSE_REQUESTED → 被 join() 吞掉 → 任务被误标 COMPLETED。
+        if (isPauseRequested) throw IOException("PAUSE_REQUESTED")
 
         val segCount = if (p.rangeOk && p.total > 0) SegmentCodec.segmentCountFor(p.total) else 1
         if (p.rangeOk && p.total >= 8L * 1024 * 1024 && segCount > 1) {
@@ -305,6 +330,10 @@ class CalmDownloadWorker(
                     var tick = 0
                     while (!allDone.get()) {
                         delay(600)
+                        // 暂停信号一到就停手：否则本协程会拿着「读出来的旧实体」继续写，
+                        // 把 DownloadManager.pauseDownload 刚写进去的 PAUSED 覆盖回 DOWNLOADING
+                        // （2026-12-05 MuMu 实测的竞态：UI 已显示已暂停，DB 仍是 DOWNLOADING）。
+                        if (isPauseRequested) break
                         if (++tick % 5 == 0) android.util.Log.i("CalmDL", "flusher tick ${task.id} dl=${downloadedSum.get()}")
                         val now = System.currentTimeMillis()
                         val dl = downloadedSum.get()
@@ -347,6 +376,16 @@ class CalmDownloadWorker(
                 }
                 // 关键：等全部分段协程结束后再终止 flusher（此前 launch 立即返回导致 flusher 只跑一轮即退出）
                 segJobs.forEach { it.join() }
+                // 2026-12-05 修复（A3 回归）：join() 只等待、不重抛子协程异常。
+                // 分段协程可能因「暂停」或「段内重试耗尽」提前退出，此时不能当成「全部分段完成」。
+                // 用**实际进度**判断，而不是依赖异常能否穿过 join()：
+                //   - 有暂停信号 → PAUSE_REQUESTED（交给 doWork 落 PAUSED）
+                //   - 没暂停但没下满 → 抛 IOException 走失败重试（不再把残文件标成 COMPLETED）
+                if (isPauseRequested) throw IOException("PAUSE_REQUESTED")
+                val downloadedSoFar = downloadedSum.get()
+                if (downloadedSoFar < total) {
+                    throw IOException("分段未完成（$downloadedSoFar/$total），放弃本轮")
+                }
                 allDone.set(true)
             }
 
@@ -391,43 +430,60 @@ class CalmDownloadWorker(
         cookieHeader: String?,
         refererHeader: String?,
         onChunk: (Int) -> Unit
+    ) = withRetry(maxAttempts = 20, label = "分段重试") { attempt ->
+        // 镜像轮换：段号 + 尝试次数 → 负载均摊到各镜像，坏镜像自动跳过
+        val url = urls[((seg.index + attempt - 1).mod(urls.size))]
+        val rangeStart = seg.start + seg.done
+        if (rangeStart > seg.end) return@withRetry // 本段已完成
+        client.newCall(
+            buildRequest(url, cookieHeader, refererHeader, "Range" to "bytes=$rangeStart-${seg.end}")
+        ).execute().use { resp ->
+            if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
+            if (isHtmlResponse(resp)) throw IOException("链接返回网页（已过期或需登录）")
+            val body = resp.body ?: throw IOException("空响应体")
+            java.io.RandomAccessFile(File(task.localPath), "rw").use { raf ->
+                raf.seek(rangeStart)
+                body.byteStream().use { ins ->
+                    readInto(raf, ins) { n ->
+                        seg.done += n
+                        onChunk(n)
+                    }
+                }
+            }
+        }
+        if (seg.done >= seg.end - seg.start + 1) return@withRetry
+        throw IOException("连接提前中断") // 服务器断流：走重试续传
+    }
+
+    // ================= 单流直链下载（小文件 / 不支持 Range 的回退路径） =================
+
+    /**
+     * 统一重试骨架：指数退避 1s→16s，超过 [maxAttempts] 抛出带上下文的异常。
+     *
+     * 原先三处（分段 20 次 / 单流 10 次 / 子流 10 次）各自实现同一段 while+catch+delay，
+     * 除上限数字与标签外逐字相同（2026-12-04 Code Review 方案 G）。
+     * [block] 收到「第几次尝试」（从 1 开始），分段下载用它做镜像轮换。
+     */
+    private suspend fun withRetry(
+        maxAttempts: Int,
+        label: String,
+        block: suspend (attempt: Int) -> Unit
     ) {
         var attempt = 0
         while (true) {
             attempt++
             if (isPauseRequested) throw IOException("PAUSE_REQUESTED")
-            // 镜像轮换：段号 + 尝试次数 → 负载均摊到各镜像，坏镜像自动跳过
-            val url = urls[((seg.index + attempt - 1).mod(urls.size))]
             try {
-                val rangeStart = seg.start + seg.done
-                if (rangeStart > seg.end) return // 本段已完成
-                client.newCall(
-                    buildRequest(url, cookieHeader, refererHeader, "Range" to "bytes=$rangeStart-${seg.end}")
-                ).execute().use { resp ->
-                    if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
-                    if (isHtmlResponse(resp)) throw IOException("链接返回网页（已过期或需登录）")
-                    val body = resp.body ?: throw IOException("空响应体")
-                    java.io.RandomAccessFile(File(task.localPath), "rw").use { raf ->
-                        raf.seek(rangeStart)
-                        body.byteStream().use { ins ->
-                            readInto(raf, ins) { n ->
-                                seg.done += n
-                                onChunk(n)
-                            }
-                        }
-                    }
-                }
-                if (seg.done >= seg.end - seg.start + 1) return
-                throw IOException("连接提前中断") // 服务器断流：走重试续传
+                block(attempt)
+                return
             } catch (e: IOException) {
                 if (isPauseRequested || e.message == "PAUSE_REQUESTED") throw e
-                if (attempt >= 20) throw IOException("分段重试 20 次后仍失败", e)
+                if (attempt >= maxAttempts) throw IOException("$label $maxAttempts 次后仍失败", e)
                 delay(((1L shl (attempt - 1)) * 1000L).coerceAtMost(16_000L))
             }
         }
     }
 
-    // ================= 单流直链下载（小文件 / 不支持 Range 的回退路径） =================
     private suspend fun downloadSingleStream(task: DownloadEntity, url: String, cookieHeader: String?, refererHeader: String? = null) {
         val outFile = File(task.localPath)
         var downloaded = 0L
@@ -438,87 +494,79 @@ class CalmDownloadWorker(
             outFile.createNewFile()
         }
 
-        var attempt = 0
-        while (true) {
-            attempt++
-            if (isPauseRequested) throw IOException("PAUSE_REQUESTED")
-            try {
-                val request = buildRequest(url, cookieHeader, refererHeader, "Range" to "bytes=$downloaded-")
-                client.newCall(request).execute().use { resp ->
-                    if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
-                    if (isHtmlResponse(resp)) throw IOException("链接返回网页（已过期或需登录）")
-                    val resumeAccepted = resp.code == 206 && downloaded > 0
-                    if (!resumeAccepted) {
-                        downloaded = 0 // 服务器不支持续传，从头下载
-                    }
-                    val body = resp.body ?: throw IOException("空响应体")
-                    val contentLength = body.contentLength()
-                    val total = if (contentLength > 0) contentLength + downloaded else -1L
-                    val supports = resumeAccepted || resp.header("Accept-Ranges")?.contains("bytes") == true
+        withRetry(maxAttempts = 10, label = "网络重试") {
+            val request = buildRequest(url, cookieHeader, refererHeader, "Range" to "bytes=$downloaded-")
+            client.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
+                if (isHtmlResponse(resp)) throw IOException("链接返回网页（已过期或需登录）")
+                val resumeAccepted = resp.code == 206 && downloaded > 0
+                if (!resumeAccepted) {
+                    downloaded = 0 // 服务器不支持续传，从头下载
+                }
+                val body = resp.body ?: throw IOException("空响应体")
+                val contentLength = body.contentLength()
+                val total = if (contentLength > 0) contentLength + downloaded else -1L
+                val supports = resumeAccepted || resp.header("Accept-Ranges")?.contains("bytes") == true
 
-                    var lastDbTime = System.currentTimeMillis()
-                    var lastBytes = downloaded
-                    withContext(Dispatchers.IO) {
-                        FileOutputStream(outFile, resumeAccepted).use { out ->
-                            body.byteStream().use { ins ->
-                                val buf = ByteArray(64 * 1024)
-                                while (true) {
-                                    if (isPauseRequested) throw IOException("PAUSE_REQUESTED")
-                                    val n = ins.read(buf)
-                                    if (n == -1) break
-                                    out.write(buf, 0, n)
-                                    downloaded += n
-                                    DownloadSpeedLimit.onBytes(n)
+                var lastDbTime = System.currentTimeMillis()
+                var lastBytes = downloaded
+                withContext(Dispatchers.IO) {
+                    FileOutputStream(outFile, resumeAccepted).use { out ->
+                        body.byteStream().use { ins ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                // 读循环内的暂停判断：数据块按 64KB 粒度检查，暂停能在一秒内生效
+                                if (isPauseRequested) throw IOException("PAUSE_REQUESTED")
+                                val n = ins.read(buf)
+                                if (n == -1) break
+                                out.write(buf, 0, n)
+                                downloaded += n
+                                DownloadSpeedLimit.onBytes(n)
 
-                                    val now = System.currentTimeMillis()
-                                    if (now - lastDbTime >= 600) {
-                                        val speed = ((downloaded - lastBytes) * 1000 / (now - lastDbTime + 1)).coerceAtLeast(0)
-                                        speedMap[task.id] = speed
-                                        lastDbTime = now
-                                        lastBytes = downloaded
-                                        liveProgress[task.id] = downloaded to total
-                                        // 用最新实体写入，避免覆盖并发状态变更（如暂停）
-                                        dao.getById(task.id)?.let { latest ->
-                                            if (latest.status == DownloadEntity.STATUS_DOWNLOADING) {
-                                                dao.update(
-                                                    latest.copy(
-                                                        downloadedBytes = downloaded,
-                                                        totalSize = total,
-                                                        supportResume = supports
-                                                    )
+                                val now = System.currentTimeMillis()
+                                if (now - lastDbTime >= 600) {
+                                    val speed = ((downloaded - lastBytes) * 1000 / (now - lastDbTime + 1)).coerceAtLeast(0)
+                                    speedMap[task.id] = speed
+                                    lastDbTime = now
+                                    lastBytes = downloaded
+                                    liveProgress[task.id] = downloaded to total
+                                    // 用最新实体写入，避免覆盖并发状态变更（如暂停）
+                                    dao.getById(task.id)?.let { latest ->
+                                        if (latest.status == DownloadEntity.STATUS_DOWNLOADING) {
+                                            dao.update(
+                                                latest.copy(
+                                                    downloadedBytes = downloaded,
+                                                    totalSize = total,
+                                                    supportResume = supports
                                                 )
-                                            }
+                                            )
                                         }
-                                        notifyProgress(task, downloaded, total)
                                     }
+                                    notifyProgress(task, downloaded, total)
                                 }
                             }
                         }
                     }
-                    // 下载完成
-                    dao.getById(task.id)?.let { latest ->
-                        dao.update(
-                            latest.copy(
-                                status = DownloadEntity.STATUS_COMPLETED,
-                                downloadedBytes = downloaded,
-                                totalSize = if (total > 0) total else outFile.length(),
-                                supportResume = supports
-                            )
-                        )
-                    }
-                    liveStatus[task.id] = DownloadEntity.STATUS_COMPLETED
-                    liveProgress[task.id] = downloaded to (if (total > 0) total else outFile.length())
-                    com.example.calm.core.LogStore.log(
-                        applicationContext, "下载",
-                        "完成：${task.fileName.ifBlank { task.url }}"
-                    )
-                    notifyExecutor.execute { notifyProgress(task, downloaded, downloaded) }
-                    return
                 }
-            } catch (e: IOException) {
-                if (isPauseRequested || e.message == "PAUSE_REQUESTED") throw e
-                if (attempt >= 10) throw IOException("网络重试 10 次后仍失败", e)
-                delay(((1L shl (attempt - 1)) * 1000L).coerceAtMost(16_000L))
+                // 下载完成
+                dao.getById(task.id)?.let { latest ->
+                    dao.update(
+                        latest.copy(
+                            status = DownloadEntity.STATUS_COMPLETED,
+                            downloadedBytes = downloaded,
+                            totalSize = if (total > 0) total else outFile.length(),
+                            supportResume = supports
+                        )
+                    )
+                }
+                liveStatus[task.id] = DownloadEntity.STATUS_COMPLETED
+                liveProgress[task.id] = downloaded to (if (total > 0) total else outFile.length())
+                com.example.calm.core.LogStore.log(
+                    applicationContext, "下载",
+                    "完成：${task.fileName.ifBlank { task.url }}"
+                )
+                notifyExecutor.execute { notifyProgress(task, downloaded, downloaded) }
+                return@withRetry
             }
         }
     }
@@ -619,33 +667,23 @@ class CalmDownloadWorker(
         cookie: String?,
         onProgress: (Long) -> Unit
     ) {
-        var attempt = 0
         var done = 0L
         outFile.parentFile?.mkdirs()
-        while (true) {
-            attempt++
-            if (isPauseRequested) throw IOException("PAUSE_REQUESTED")
-            try {
-                client.newCall(
-                    buildRequest(url, cookie, null, "Range" to "bytes=$done-")
-                ).execute().use { resp ->
-                    if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
-                    val body = resp.body ?: throw IOException("空响应体")
-                    java.io.RandomAccessFile(outFile, "rw").use { raf ->
-                        raf.seek(done)
-                        body.byteStream().use { ins ->
-                            readInto(raf, ins) { n ->
-                                done += n
-                                onProgress(done)
-                            }
+        withRetry(maxAttempts = 10, label = "子流重试") {
+            client.newCall(
+                buildRequest(url, cookie, null, "Range" to "bytes=$done-")
+            ).execute().use { resp ->
+                if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
+                val body = resp.body ?: throw IOException("空响应体")
+                java.io.RandomAccessFile(outFile, "rw").use { raf ->
+                    raf.seek(done)
+                    body.byteStream().use { ins ->
+                        readInto(raf, ins) { n ->
+                            done += n
+                            onProgress(done)
                         }
                     }
                 }
-                return
-            } catch (e: IOException) {
-                if (isPauseRequested || e.message == "PAUSE_REQUESTED") throw e
-                if (attempt >= 10) throw IOException("子流重试 10 次后仍失败", e)
-                delay(((1L shl (attempt - 1)) * 1000L).coerceAtMost(16_000L))
             }
         }
     }
