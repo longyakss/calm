@@ -109,6 +109,29 @@
 
 ---
 
+## 二·五、待复现缺陷（用户实测提出，待定位）
+
+### B1. 文件管理器内多选文件失败
+
+- **提出**：2026-12-05，用户真机实测反馈
+- **现象**：在文件管理器里多选文件失败（具体表现待补：是完全选不中、选中后又丢失、还是多选操作栏/批量动作不生效）
+- **相关代码**（`files/FileManagerScreen.kt`）：
+  - `selected: Set<String>`（:84）、`selectedFiles()`（:106）
+  - 列表项 `FileRow`（:781）：`combinedClickable(onClick, onLongClick)`
+  - 点击分流（:547-554）：`selected` 非空才切换勾选，否则 `dispatch()` 打开
+  - 长按分流（:555-558）：**仅在 `selected` 为空时**才弹操作菜单
+  - 进入多选：菜单「多选」→ `selected = setOf(target.absolutePath)`（:676-679）
+  - 多选操作栏（:458-513）：已选 N 项 / 全选 / 复制 / 移动 / 删除 / 压缩 / 取消
+- **可疑点（静态阅读，未复现）**：
+  1. 长按在 `selected` 非空时被完全吞掉（:557 的 `if (selected.isEmpty())`），多选态下无法长按追加
+  2. `selectedFiles()` 用 `entries.firstOrNull { it.absolutePath == path } ?: File(path)` 兜底，
+     若 `entries` 因刷新/搜索过滤变化，可能拿到已不在列表的路径
+  3. 全选按钮 `selected = entries.map { it.absolutePath }.toSet()` 只覆盖当前列表
+- **复现步骤（待执行）**：真机 → 文件管理器 → 长按任一文件 → 菜单「多选」→ 再点其他文件 → 看是否勾选、操作栏计数是否变化
+- **难度**：M ｜ **执行者**：需真机复现后再定
+
+---
+
 ## 三、仅旗舰级（L 级，本地勿碰）
 
 ### T8. 净化替换功能（阶段 1）
