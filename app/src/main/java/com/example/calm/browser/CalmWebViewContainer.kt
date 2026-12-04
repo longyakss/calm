@@ -39,6 +39,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,7 @@ import com.example.calm.plugins.Userscript
 import com.example.calm.plugins.UserscriptManager
 import com.example.calm.vault.PasswordVaultRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -67,8 +69,16 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URLDecoder
 
-/** 容器级后台协程域（历史记录等轻量后台任务） */
-private val containerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+/**
+ * 容器级后台协程域（历史记录 / 脚本文件登记等轻量后台任务）。
+ *
+ * 2026-12-05（Code Review 问题 5b）：原先所有子任务都进这个文件级静态域，永不 cancel，
+ * 靠 `pollWeb.parent != null` 这种「UI 树状态」推断协程该不该活。现在改为：
+ * - 组合期把它短暂替换成容器自己的 `rememberCoroutineScope()`，子任务随 composition 结束自动取消；
+ * - WebView 视频轮询改为 `LaunchedEffect`，由 key 自然控制生命周期；
+ * - 文件级默认值只兜住非 Composable 上下文（如 JS 桥线程 throwaway 调用），仍是最后兜底。
+ */
+private var containerScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
 /**
  * 主线程投递器（复用同一个实例）。
@@ -98,9 +108,19 @@ fun CalmWebViewContainer(
     onExpandVideo: (String, String) -> Unit = { _, _ -> }
 ) {    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // 把文件级协程域在本容器存活期内指向 composition scope：
+    // 容器销毁时这些子任务一并取消，不再靠 parent 判活、也不会泄漏到进程结束。
+    DisposableEffect(Unit) {
+        val previous = containerScope
+        containerScope = scope
+        onDispose { containerScope = previous }
+    }
     var pendingDownload by remember { mutableStateOf<WebDownloadRequest?>(null) }
     var pendingExternalUrl by remember { mutableStateOf<String?>(null) }
     var containerRef by remember { mutableStateOf<FrameLayout?>(null) }
+    // 视频播放轮询的当前目标：由 WebView 创建处写入，LaunchedEffect(current?.id, videoPollWeb) 驱动
+    var videoPollWeb by remember { mutableStateOf<android.webkit.WebView?>(null) }
+    var videoPollTab by remember { mutableStateOf<BrowserTab?>(null) }
 
     // 广告屏蔽开关（实时）
     var adBlockEnabled by remember { mutableStateOf(false) }
@@ -198,6 +218,29 @@ fun CalmWebViewContainer(
 
     // 当前标签页变化：切换挂载的 WebView（延迟创建 + 销毁已关闭标签的实例）
     val current = manager.currentTab()
+    // 视频播放轮询：随「当前 WebView 实例」变化重建，容器销毁即随 composition 取消。
+    // 2026-12-05（Code Review 问题 5b）：不再用 `pollWeb.parent != null` 推断协程该不该活。
+    LaunchedEffect(current?.id, videoPollWeb) {
+        val pollWeb = videoPollWeb ?: return@LaunchedEffect
+        val pollTab = videoPollTab ?: return@LaunchedEffect
+        val reported = mutableSetOf<String>()
+        while (true) {
+            kotlinx.coroutines.delay(2000)
+            if (!com.example.calm.browser.VideoPlayPolicy.forceInternalPlayer) continue
+            runCatching {
+                pollWeb.evaluateJavascript(VIDEO_POLL_JS) { json ->
+                    runCatching {
+                        val src = org.json.JSONTokener(json ?: "null").nextValue()?.toString() ?: ""
+                        if (src.isNotBlank() && src !in reported) {
+                            reported.add(src)
+                            handleWebVideoPlaying(pollTab, manager, src)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     LaunchedEffect(current?.id, containerRef) {
         val container = containerRef ?: return@LaunchedEffect
         // 释放已关闭标签页的 WebView（先脱离父容器再 destroy）
@@ -276,28 +319,13 @@ fun CalmWebViewContainer(
                 }
             ).also { current.webView = it }
             // 视频播放轮询：YouTube 等站点的 media 事件不冒泡出播放器封装，
-            // 每 2 秒读一次 <video> 播放态 + src（blob 或直链），比事件钩子可靠
-            containerScope.launch {
-                val pollWeb = web
-                val pollTab = current
-                val reported = mutableSetOf<String>()
-                while (pollTab.webView === pollWeb && pollWeb.parent != null) {
-                    kotlinx.coroutines.delay(2000)
-                    if (!com.example.calm.browser.VideoPlayPolicy.forceInternalPlayer) continue
-                    runCatching {
-                        pollWeb.evaluateJavascript(VIDEO_POLL_JS) { json ->
-                            runCatching {
-                                val src = org.json.JSONTokener(json ?: "null").nextValue()?.toString() ?: ""
-                                if (src.isNotBlank() && src !in reported) {
-                                    reported.add(src)
-                                    handleWebVideoPlaying(pollTab, manager, src)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            (web.parent as? ViewGroup)?.removeView(web)
+            // 每 2 秒读一次 <video> 播放态 + src（blob 或直链），比事件钩子可靠。
+            //
+            // 2026-12-05（Code Review 问题 5b）：放进容器的 composition scope，随容器存活而存活，
+            // 不再用 `web.parent != null` 推断协程该不该活（漏一次 removeView 就永久 2 秒醒一次）。
+            // 先把引用登记到 composition 级字段，由 LaunchedEffect 统一管理（WebView 创建在非 composable 路径里）。
+            videoPollWeb = web
+            videoPollTab = current
             container.addView(
                 web,
                 FrameLayout.LayoutParams(
@@ -1061,7 +1089,10 @@ class CalmBridge(
     @Deprecated("阻塞页面 JS,脚本请迁移 fetchBinaryAsync(功能清单 #7 同步桥异步化收尾)")
     fun fetchBinary(url: String, referer: String): String {
         warnSyncBridgeOnce("fetchBinary")
-        return httpGetBase64(url, referer, "image/*,*/*;q=0.8", DESKTOP_UA)
+        return when (val r = HttpBridge.fetchImageBase64(url, referer)) {
+            is HttpBridge.BridgeOutcome.Ok -> r.value
+            is HttpBridge.BridgeOutcome.Err -> "ERR:${r.reason}"
+        }
     }
 
     /**
@@ -1073,64 +1104,9 @@ class CalmBridge(
     @Deprecated("阻塞页面 JS,脚本请迁移 fetchHtmlAsync(功能清单 #7 同步桥异步化收尾)")
     fun fetchHtml(url: String, referer: String): String {
         warnSyncBridgeOnce("fetchHtml")
-        if (url.isBlank() || url.length > 2000 || !url.startsWith("http")) return "ERR:非法地址"
-        // 复用 WebView Cookie(登录态/Cloudflare)
-        val cookies = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
-        // 手机 UA:移动站对手机 UA 直出全文,桌面 UA 会落到 PC 版反爬(内容截断)
-        val mobileUa = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
-        return try {
-            val conn = java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection
-            conn.connectTimeout = 15000
-            conn.readTimeout = 30000
-            conn.instanceFollowRedirects = true
-            conn.setRequestProperty("User-Agent", mobileUa)
-            if (referer.startsWith("http")) conn.setRequestProperty("Referer", referer)
-            conn.setRequestProperty("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
-            if (!cookies.isNullOrBlank()) conn.setRequestProperty("Cookie", cookies)
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                conn.disconnect()
-                return "ERR:HTTP $code"
-            }
-            val bytes = conn.inputStream.use { it.readBytes() }
-            conn.disconnect()
-            if (bytes.size > 10 * 1024 * 1024) return "ERR:过大"
-            String(bytes, Charsets.UTF_8)
-        } catch (e: Exception) {
-            "ERR:" + (e.message ?: e.javaClass.simpleName)
-        }
-    }
-
-    /** fetchBinary 实现:原生 HTTP GET → base64 */
-    private fun httpGetBase64(url: String, referer: String, accept: String, ua: String): String {
-        if (url.isBlank() || url.length > 2000 || !url.startsWith("http")) return "ERR:非法地址"
-        return try {
-            val conn = java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection
-            conn.connectTimeout = 15000
-            // 图床(img3.readpai.com)常见 200 但传输缓慢/中途 stall:124KB 可能耗时 30s+,
-            // 读超时给足 60s;关闭 keep-alive 避免复用被 CDN 吊住的连接
-            conn.readTimeout = 60000
-            conn.instanceFollowRedirects = true
-            conn.setRequestProperty("User-Agent", ua)
-            if (referer.startsWith("http")) conn.setRequestProperty("Referer", referer)
-            conn.setRequestProperty("Accept", accept)
-            conn.setRequestProperty("Accept-Encoding", "identity")
-            conn.setRequestProperty("Connection", "close")
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                conn.disconnect()
-                return "ERR:HTTP $code"
-            }
-            val len = conn.contentLengthLong
-            if (len > 20L * 1024 * 1024) {
-                conn.disconnect()
-                return "ERR:过大 ${len}B"
-            }
-            val bytes = conn.inputStream.use { it.readBytes() }
-            conn.disconnect()
-            android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-        } catch (e: Exception) {
-            "ERR:" + (e.message ?: e.javaClass.simpleName)
+        return when (val r = HttpBridge.fetchHtmlText(url, referer)) {
+            is HttpBridge.BridgeOutcome.Ok -> r.value
+            is HttpBridge.BridgeOutcome.Err -> "ERR:${r.reason}"
         }
     }
 
