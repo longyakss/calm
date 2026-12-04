@@ -4,10 +4,51 @@
 > 每条包含：日期 / 做了什么 / 改了哪些文件 / 遇到什么问题与怎么解决。
 >
 > **归档规则**：超过 **30 条**时，把当季之外的条目移到 `docs/dev-log-archive/<年>-Q<季>.md`，
-> 本文件只保留最近一个季度。当前 38 条（均为 2026-11/12，本季度内），暂不归档。
+> 本文件只保留最近一个季度。当前 39 条（均为 2026-11/12，本季度内），暂不归档。
 >
 > **写什么**：为什么这样改（决策依据）、踩到的坑与解法、影响到的其他模块。
 > **不写**：逐行 diff（git 里有）、纯状态同步。
+
+## 2026-12-05｜重构批次 5/6：HttpBridge 合并、容器协程域结构化、重试循环合并
+
+承接同日的 Code Review 重构（前 4 批见下方条目）。三个 commit。
+
+### `10563a1` · `browser/HttpBridge.kt`（方案 E）+ 容器协程域（问题 5b）
+
+**HttpBridge**：`CalmWebViewContainer` 里 `fetchHtml` 与 `httpGetBase64` 是两份几乎逐行的 `HttpURLConnection` 实现，
+差别只有四项（Cookie / UA / 上限 10MB vs 20MB / 超时 30s vs 60s + 关 keep-alive）。合并后两个入口各 3 行。
+**错误通道保持 `"ERR:" + reason`**——评审文档建议改 `Result`，但那会破坏已发布油猴脚本对 `"ERR:"` 前缀的判断，
+不采纳；内部用 `BridgeOutcome` 传递。新增 `HttpBridgeTest`（5 例，覆盖非法地址/非 http/超长/不抛异常/UA 常量）。
+
+**容器协程域**：视频轮询原先是自己 `containerScope.launch { while (pollWeb.parent != null) }`，
+靠 UI 树状态推断协程该不该活（漏一次 `removeView` 就永久 2 秒醒一次）。改为 `LaunchedEffect`，随 composition 取消；
+`containerScope` 由不可变 `val` 改为组合期指向 `rememberCoroutineScope()` 的可替换槽位。
+
+### `9a86574` · 三处重试循环合并（方案 G）+ 分段收尾加固
+
+`downloadSegmentToFile`(20 次) / `downloadSingleStream`(10) / `downloadSingleFileTo`(10) 三段
+while+catch+delay 除上限与标签外逐字相同 → 一个 `withRetry(maxAttempts, label)`，block 收到尝试序号
+（分段用它做镜像轮换）。
+
+**排查中发现的三个真实缺陷**（都是这次才暴露，不是重构引入的）：
+
+1. **分段池把残文件当完成**：分段用 `launch + join()`，而 `join()` 只等待、**不重抛子协程异常**。
+   子协程抛 `PAUSE_REQUESTED` 或重试耗尽后，流程照样走到「全部分段完成」分支，把暂停中/没下满的任务标成 COMPLETED。
+   现在 join 后做两道检查：有暂停信号 → 抛 PAUSE_REQUESTED；没暂停但 `downloadedSum < total` → 抛 IOException。
+2. **暂停后心跳把状态覆盖回下载中**：进度 flusher 每 600ms 读实体再 `@Update` 全字段写回，暂停信号到达后它仍在跑。
+   现在 flusher 每轮先看 `isPauseRequested`，命中即退出；并新增 `DownloadDao.updateStatus(id, status)` 定向 SQL 做终态保底。
+3. **Worker 自行清除暂停意图**：`doWork` 开头无条件 `clearPause(id)`，用户点暂停后 Worker 若因重试重启，
+   会清掉信号继续下完并 SUCCESS。现在暂停意图只在「新建任务」与「点继续」两处清除。
+
+### 我踩的坑（重要）
+
+排查"暂停不落库"时，我反复在数据库上验证，读了十几次 — **实际是我把 `STATUS_PAUSED = 2` 当成"下载中"了**
+（`DownloadEntity` 里 `WAITING=0 / DOWNLOADING=1 / PAUSED=2 / FAILED=3 / COMPLETED=4`）。
+**读状态字段前先看常量表**，别凭数字印象判断。另外 `adb exec-out` 拉 Room 库要同时拉 `-wal`/`-shm`，
+否则读到的是旧快照。
+
+**验证**：77 单测全绿 + assembleDebug 成功；MuMu 复测直链下载 / 暂停（DB 落 `PAUSED` 且进度保留）/
+继续 / m3u8 / metalink 全部正常。
 
 ## 2026-12-05｜MuMu 回归：发现并修复 2 个下载真实缺陷（暂停失效 / m3u8 必然失败）
 

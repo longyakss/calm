@@ -27,6 +27,7 @@
 
 | 功能模块 | 核心文件 | 关键函数 |
 |---|---|---|
+| **原生 HTTP 抓取（油猴桥）** | `browser/HttpBridge.kt` | `fetchHtmlText()`、`fetchImageBase64()`、`BridgeOutcome`；合并原先 `fetchHtml` / `httpGetBase64` 两份重复实现，**错误仍是 `"ERR:"+reason` 协议**（勿改 Result） |
 | WebView 容器 / JS 注入 / 下载拦截 | `browser/CalmWebViewContainer.kt` | `CalmWebViewContainer()`(:92)、`createWebView()`(:500)、`shouldInterceptRequest`(:617 广告拦截)、`onPageFinished`(:574 脚本注入/历史)、`detectResourceType()`、`originalImageUrl()`、`handleWebVideoPlaying()` |
 | JS 桥（脚本/app 接口） | `browser/CalmWebViewContainer.kt` | `class CalmBridge`：`saveFileAsync`、`fetchHtmlAsync`、`fetchBinaryAsync`、`saveFile`、`fetchHtml`、`fetchBinary`、`toast`、`onTextSelected`、`onLinkCaptured`、`onVideoClicked`、`onInputLongPressed` |
 | 划词浮条 | `browser/CalmWebViewContainer.kt` | 浮条 UI :139~193、`TEXT_SELECTION_HOOK_JS`(:811) |
