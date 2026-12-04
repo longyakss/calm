@@ -921,21 +921,10 @@ class CalmBridge(
             return "base64 解码失败"
         }
         return try {
-            val hasFullAccess = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
-                    android.os.Environment.isExternalStorageManager()
-            val dir = if (hasFullAccess) {
-                @Suppress("DEPRECATION")
-                File(
-                    android.os.Environment.getExternalStoragePublicDirectory(
-                        android.os.Environment.DIRECTORY_DOWNLOADS
-                    ), "Documents"
-                )
-            } else {
-                File(
-                    context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
-                        ?: context.filesDir, "Documents"
-                )
-            }
+            // 目录决策统一走 StorageDirs（2026-12-04 Code Review 问题 3a，原 5 份实现之一）
+            val dir = com.example.calm.core.StorageDirs.downloadsSubDir(
+                context, com.example.calm.core.StorageDirs.SUB_DOCUMENTS
+            )
             dir.mkdirs()
             // 同名覆盖
             val target = File(dir, safeName)

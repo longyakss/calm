@@ -261,22 +261,11 @@ object DownloadManager {
     }
 
     /**
-     * 保存目录：已授予全盘存储权限 → 系统 Download/<分类>/（按类型分文件夹）
-     * 未授权 → 应用专属下载目录（无需权限，保证可用）
+     * 保存目录：有全盘权限 → 系统 Download/<分类>/；否则应用专属下载目录（无需权限，保证可用）。
+     * 决策已收敛到 [com.example.calm.core.StorageDirs]（2026-12-04 Code Review 问题 3a）。
      */
-    private fun downloadDir(typeFolder: String): File {
-        val hasFullAccess = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                Environment.isExternalStorageManager()
-        return if (hasFullAccess) {
-            @Suppress("DEPRECATION")
-            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), typeFolder)
-        } else {
-            File(
-                appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: appContext.filesDir,
-                typeFolder
-            )
-        }.also { it.mkdirs() }
-    }
+    private fun downloadDir(typeFolder: String): File =
+        com.example.calm.core.StorageDirs.downloadsSubDir(appContext, typeFolder)
 
     /** 按文件扩展名归类下载子文件夹（英文目录名，便于跨设备/跨平台访问；显示标签在下载中心另有一套中文分组） */
     private fun typeFolder(fileName: String): String {

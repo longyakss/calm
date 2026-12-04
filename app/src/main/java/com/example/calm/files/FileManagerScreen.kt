@@ -159,7 +159,9 @@ fun FileManagerScreen(
 
     // 进入时自动申请全盘存储权限
     LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            !com.example.calm.core.StorageDirs.hasFullAccess(context)
+        ) {
             requestAllFilesPermission(context)
         }
     }
@@ -1159,8 +1161,7 @@ private suspend fun saveImageFileToGallery(context: android.content.Context, fil
                     file.inputStream().use { it.copyTo(out) }
                 } ?: return@withContext false
             } else {
-                val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "Calm")
-                dir.mkdirs()
+                val dir = com.example.calm.core.StorageDirs.appPicturesDir(context)
                 file.copyTo(File(dir, file.name), overwrite = true)
             }
             true
@@ -1193,13 +1194,13 @@ private data class FileCategory(
 
 /** 分类首页定义（全部文件 + 常规聚合分类） */
 private fun fileCategories(): List<FileCategory> {
-    val dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-    val movies = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
-    val dcim = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM)
-    val music = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
-    val docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
-    val pictures = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
-    val alarms = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_ALARMS)
+    val dl = com.example.calm.core.StorageDirs.publicDownloads()
+    @Suppress("DEPRECATION") val movies = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
+    @Suppress("DEPRECATION") val dcim = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM)
+    @Suppress("DEPRECATION") val music = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
+    @Suppress("DEPRECATION") val docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+    @Suppress("DEPRECATION") val pictures = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+    @Suppress("DEPRECATION") val alarms = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_ALARMS)
     return listOf(
         FileCategory("all", "全部文件", CalmIcons.Folder),
         FileCategory("download", "下载", CalmIcons.Download, dirs = listOf(dl)),

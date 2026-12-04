@@ -51,18 +51,11 @@ object DataBackup {
 
     private const val JSON_VERSION = 1
 
-    /** 导出目录：全盘权限 → Download/Documents/；否则应用专属下载目录（无需权限，保证可用） */
-    fun exportDir(context: Context): File {
-        val hasFullAccess = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                Environment.isExternalStorageManager()
-        val dir = if (hasFullAccess) {
-            @Suppress("DEPRECATION")
-            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Documents")
-        } else {
-            File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "Documents")
-        }
-        return dir.also { it.mkdirs() }
-    }
+    /**
+     * 导出目录：全盘权限 → Download/Documents/；否则应用专属下载目录（无需权限，保证可用）。
+     * 目录决策已收敛到 [StorageDirs]（2026-12-04 Code Review 问题 3a，原 5 份实现之一）。
+     */
+    fun exportDir(context: Context): File = StorageDirs.downloadsSubDir(context, StorageDirs.SUB_DOCUMENTS)
 
     /** 导出选中数据 → 写文件，返回结果；失败抛可读异常 */
     suspend fun export(context: Context, selected: Set<DataType>): ExportResult =

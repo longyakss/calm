@@ -1453,16 +1453,9 @@ fun AddBookmarkDialog(
 }
 
 // 检查全盘存储权限（Android 11+ 走 MANAGE_EXTERNAL_STORAGE，以下走 WRITE_EXTERNAL_STORAGE）
-private fun checkStoragePermission(context: android.content.Context): Boolean {
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        Environment.isExternalStorageManager()
-    } else {
-        ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.WRITE_EXTERNAL_STORAGE
-        ) == PackageManager.PERMISSION_GRANTED
-    }
-}
+// 实现已收敛到 StorageDirs.hasFullAccess（2026-12-04 Code Review 问题 3a，原 2 份实现之一）
+private fun checkStoragePermission(context: android.content.Context): Boolean =
+    com.example.calm.core.StorageDirs.hasFullAccess(context)
 
 fun requestAllFilesPermission(context: android.content.Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -1478,23 +1471,11 @@ fun requestAllFilesPermission(context: android.content.Context) {
 }
 
 /** 离线保存目录:全盘权限用 Download/离线保存,否则应用专属目录 */
-private fun offlineSaveDir(context: android.content.Context): java.io.File {
-    return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
-        android.os.Environment.isExternalStorageManager()
-    ) {
-        @Suppress("DEPRECATION")
-        java.io.File(
-            android.os.Environment.getExternalStoragePublicDirectory(
-                android.os.Environment.DIRECTORY_DOWNLOADS
-            ), "离线保存"
-        )
-    } else {
-        java.io.File(
-            context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir,
-            "离线保存"
-        )
-    }
-}
+/** 离线保存目录:全盘权限用 Download/离线保存,否则应用专属目录（决策已收敛到 StorageDirs） */
+private fun offlineSaveDir(context: android.content.Context): java.io.File =
+    com.example.calm.core.StorageDirs.downloadsSubDir(
+        context, com.example.calm.core.StorageDirs.SUB_OFFLINE_PAGE
+    )
 
 /**
  * 网页保存离线(功能清单 #9):WebView.saveWebArchive 输出 MHTML,

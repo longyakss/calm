@@ -245,14 +245,8 @@ private fun downloadAndPack(context: android.content.Context, urls: List<String>
     val total = urls.size
     val client = NetworkClient.okHttpClient
 
-    // 无全盘权限时回退应用专属目录
-    val hasFullAccess = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()
-    val baseDir = if (hasFullAccess) {
-        @Suppress("DEPRECATION")
-        File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Calm")
-    } else {
-        File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "Calm")
-    }
+    // 无全盘权限时回退应用专属目录 —— 目录决策统一走 StorageDirs（Code Review 问题 3a）
+    val baseDir = com.example.calm.core.StorageDirs.downloadsSubDir(context, com.example.calm.core.StorageDirs.SUB_IMAGE_GRAB)
     val dest = File(baseDir, "Images_${System.currentTimeMillis()}.zip")
     dest.parentFile?.mkdirs()
 
