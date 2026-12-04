@@ -101,7 +101,11 @@ fun DownloadCenterScreen(
             tasks.map { t ->
                 val live = CalmDownloadWorker.liveProgress[t.id]
                 val liveStatus = CalmDownloadWorker.liveStatus[t.id]
-                if (live == null && liveStatus == null) t
+                // 以 Room 为准的终态优先：worker 内存表是「实时覆盖」，但它只在任务运行期间有意义。
+                // 2026-12-05 MuMu 回归修正：原实现无条件用内存表覆盖，任务结束后残留的旧表项
+                // 会把「已完成/已暂停」盖回「下载中」，用户看到进度回退、按钮也不对。
+                if (t.status == DownloadEntity.STATUS_COMPLETED) t
+                else if (live == null && liveStatus == null) t
                 else t.copy(
                     downloadedBytes = live?.first ?: t.downloadedBytes,
                     totalSize = live?.second?.takeIf { it > 0 } ?: t.totalSize,

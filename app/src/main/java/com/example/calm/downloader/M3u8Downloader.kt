@@ -55,9 +55,15 @@ class M3u8Downloader(private val client: OkHttpClient, private val cookie: Strin
         val tempDir = File(outFile.parentFile, outFile.name + "_tmp")
         tempDir.mkdirs()
 
-        // 1. 主播放列表 → 自动选最高带宽子列表
-        val mediaUrl = resolveMediaPlaylist(playlistUrl, isStopped)
-        val playlist = httpGetText(mediaUrl, isStopped)
+        // 1. 取主播放列表文本，再决定用哪个地址做相对 URI 的基准
+        // 2026-12-05 MuMu 回归发现的真实缺陷：
+        //   原实现把 resolveMediaPlaylist() 的返回值（类型是「文本」）当「URL」传给 httpGetText/parseSegments。
+        //   只要清单里没有 #EXT-X-STREAM-INF（普通单层 m3u8 全是这种），mediaUrl 就是整段 m3u8 文本，
+        //   切片相对 URI 无从 resolve，最终报 Expected URL scheme 'http' ... → 任务必然失败。
+        // 现在：文本与基准地址分开返回；是子列表时基准换成子列表的真实地址。
+        val resolved = resolvePlaylist(playlistUrl, isStopped)
+        val mediaUrl = resolved.baseUrl
+        val playlist = resolved.text
         val segments = parseSegments(mediaUrl, playlist)
         require(segments.isNotEmpty()) { "m3u8 中未解析到任何切片" }
         val total = segments.size
@@ -103,10 +109,18 @@ class M3u8Downloader(private val client: OkHttpClient, private val cookie: Strin
         tempDir.deleteRecursively()
     }
 
-    /** 主播放列表：解析 #EXT-X-STREAM-INF 选最高 BANDWIDTH 子列表（最多递归 3 层防环） */
-    private suspend fun resolveMediaPlaylist(url: String, isStopped: () -> Boolean, depth: Int = 0): String {
+    /** 播放列表解析结果：文本 + 相对 URI 的基准地址 */
+    private data class PlaylistText(val text: String, val baseUrl: String)
+
+    /**
+     * 主播放列表：若含 #EXT-X-STREAM-INF 则递归选最高 BANDWIDTH 子列表（最多 3 层防环）。
+     *
+     * 返回**文本与基准地址**两部分：切片/KEY 的相对 URI 必须相对「子列表的真实地址」解析，
+     * 不能相对清单内容本身。
+     */
+    private suspend fun resolvePlaylist(url: String, isStopped: () -> Boolean, depth: Int = 0): PlaylistText {
         val text = httpGetText(url, isStopped)
-        if (!text.contains("#EXT-X-STREAM-INF") || depth >= 3) return text
+        if (!text.contains("#EXT-X-STREAM-INF") || depth >= 3) return PlaylistText(text, url)
 
         var bestBandwidth = -1L
         var bestUri: String? = null
@@ -126,8 +140,8 @@ class M3u8Downloader(private val client: OkHttpClient, private val cookie: Strin
                 }
             }
         }
-        val child = bestUri ?: return text // 未解析到子列表，按普通媒体列表处理
-        return resolveMediaPlaylist(child, isStopped, depth + 1)
+        val child = bestUri ?: return PlaylistText(text, url)
+        return resolvePlaylist(child, isStopped, depth + 1)
     }
 
     /** 解析媒体播放列表：切片 URL、AES-128 KEY、IV、媒体序号 */

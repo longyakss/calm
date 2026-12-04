@@ -674,17 +674,21 @@ class CalmDownloadWorker(
             },
             isStopped = { isPauseRequested }
         )
-        // 完成后统一写入实际文件大小
+        // 完成后统一写入实际文件大小。
+        // 2026-12-05 MuMu 回归修正：原来只写 DB、不更新 liveProgress/liveStatus，
+        // 下载中心用 worker 内存表覆盖 Room 值，于是合并完成后仍显示「0B/0B · 下载中」。
+        val finalSize = outFile.length()
         dao.getById(task.id)?.let { latest ->
             dao.update(
                 latest.copy(
                     status = DownloadEntity.STATUS_COMPLETED,
-                    downloadedBytes = outFile.length(),
-                    totalSize = outFile.length()
+                    downloadedBytes = finalSize,
+                    totalSize = finalSize
                 )
             )
         }
         liveStatus[task.id] = DownloadEntity.STATUS_COMPLETED
+        liveProgress[task.id] = finalSize to finalSize
     }
 
     // ================= 前台通知 =================
