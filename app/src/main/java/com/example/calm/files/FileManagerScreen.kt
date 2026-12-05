@@ -103,7 +103,19 @@ fun FileManagerScreen(
     var actionTarget by remember { mutableStateOf<File?>(null) }
     var propertyFile by remember { mutableStateOf<File?>(null) }
 
-    fun selectedFiles(): List<File> = selected.mapNotNull { path -> entries.firstOrNull { it.absolutePath == path } ?: File(path) }
+    // 当前可见列表：分类聚合页看 categoryFiles，目录浏览看 entries。
+    // 2026-12-05 修复多选失效时引入：全选与 selectedFiles 都必须按「当前在看的那个列表」算，
+    // 否则从分类页全选会选到目录里的文件（或一个都选不到）。
+    fun currentList(): List<File> =
+        if (browseMode.startsWith("category:")) categoryFiles else entries
+
+    fun selectedFiles(): List<File> {
+        val pool = currentList()
+        return selected.mapNotNull { path ->
+            pool.firstOrNull { it.absolutePath == path }
+                ?: entries.firstOrNull { it.absolutePath == path }
+        }
+    }
 
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
@@ -145,6 +157,27 @@ fun FileManagerScreen(
                 }
             }
             else -> toast("暂不支持打开此类型文件")
+        }
+    }
+
+    // 点击一行：多选态切勾选，否则按类型分发
+    fun onRowClick(file: File) {
+        if (selected.isNotEmpty()) {
+            val path = file.absolutePath
+            selected = if (path in selected) selected - path else selected + path
+        } else {
+            dispatch(file)
+        }
+    }
+
+    // 长按一行：多选态也算「追加/取消勾选」，只有非多选态才弹操作菜单。
+    // 原来写成 `if (selected.isEmpty()) actionTarget = file`，多选态下长按被彻底吞掉。
+    fun onRowLongClick(file: File) {
+        if (selected.isNotEmpty()) {
+            val path = file.absolutePath
+            selected = if (path in selected) selected - path else selected + path
+        } else {
+            actionTarget = file
         }
     }
 
@@ -197,6 +230,69 @@ fun FileManagerScreen(
                 )
         }
         loading = false
+    }
+
+    // 多选操作栏：分类聚合页与目录浏览共用（2026-12-05 修复多选失效时上提）
+    @Composable
+    fun SelectionActionBar() {
+        if (selected.isEmpty()) return
+        Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = "已选 ${selected.size} 项",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = { selected = currentList().map { it.absolutePath }.toSet() }) {
+                    Text("全选", fontSize = 12.sp)
+                }
+                TextButton(
+                    enabled = selected.size >= 2,
+                    onClick = {
+                        val files = selectedFiles()
+                        val base = files.firstOrNull()?.nameWithoutExtension ?: "archive"
+                        busy = true
+                        scope.launch {
+                            val dest = withContext(Dispatchers.IO) { uniqueChild(currentDir, "$base.zip") }
+                            val ok = withContext(Dispatchers.IO) { ArchiveHelper.zipFiles(files, dest) }
+                            busy = false
+                            if (ok) {
+                                toast("已压缩为 ${dest.name}")
+                                selected = emptySet()
+                                refreshTick++
+                            } else toast("压缩失败")
+                        }
+                    }
+                ) { Text("压缩ZIP", fontSize = 12.sp) }
+                TextButton(
+                    onClick = {
+                        clipboard = ClipboardState(PasteMode.COPY, selectedFiles())
+                        selected = emptySet()
+                        toast("已复制 ${clipboard?.files?.size ?: 0} 项，到目标目录粘贴")
+                    }
+                ) { Text("复制", fontSize = 12.sp) }
+                TextButton(
+                    onClick = {
+                        clipboard = ClipboardState(PasteMode.MOVE, selectedFiles())
+                        selected = emptySet()
+                        toast("已剪切 ${clipboard?.files?.size ?: 0} 项，到目标目录粘贴")
+                    }
+                ) { Text("移动", fontSize = 12.sp) }
+                TextButton(onClick = { confirmDelete = selectedFiles() }) {
+                    Text("删除", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                }
+                IconButton(onClick = { selected = emptySet() }) {
+                    Icon(Icons.Default.Close, contentDescription = "取消多选", Modifier.size(18.dp))
+                }
+            }
+        }
     }
 
     Column(
@@ -295,13 +391,16 @@ fun FileManagerScreen(
                         }
                     }
                     else -> {
+                        // 多选操作栏对分类页同样生效（2026-12-05：原先只有目录浏览分支有，
+                        // 从分类页进入多选会「点了完全没反应」）
+                        SelectionActionBar()
                         LazyColumn(contentPadding = PaddingValues(vertical = 4.dp)) {
                             items(categoryFiles, key = { it.absolutePath }) { file ->
                                 FileRow(
                                     file = file,
-                                    isSelected = false,
-                                    onClick = { dispatch(file) },
-                                    onLongClick = { actionTarget = file }
+                                    isSelected = file.absolutePath in selected,
+                                    onClick = { onRowClick(file) },
+                                    onLongClick = { onRowLongClick(file) }
                                 )
                             }
                         }
@@ -455,66 +554,7 @@ fun FileManagerScreen(
                 .padding(horizontal = 12.dp, vertical = 4.dp)
         )
 
-        // 多选操作栏
-        if (selected.isNotEmpty()) {
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = "已选 ${selected.size} 项",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(onClick = { selected = entries.map { it.absolutePath }.toSet() }) {
-                        Text("全选", fontSize = 12.sp)
-                    }
-                    TextButton(
-                        enabled = selected.size >= 2,
-                        onClick = {
-                            val files = selectedFiles()
-                            val base = files.firstOrNull()?.nameWithoutExtension ?: "archive"
-                            busy = true
-                            scope.launch {
-                                val dest = withContext(Dispatchers.IO) { uniqueChild(currentDir, "$base.zip") }
-                                val ok = withContext(Dispatchers.IO) { ArchiveHelper.zipFiles(files, dest) }
-                                busy = false
-                                if (ok) {
-                                    toast("已压缩为 ${dest.name}")
-                                    selected = emptySet()
-                                    refreshTick++
-                                } else toast("压缩失败")
-                            }
-                        }
-                    ) { Text("压缩ZIP", fontSize = 12.sp) }
-                    TextButton(
-                        onClick = {
-                            clipboard = ClipboardState(PasteMode.COPY, selectedFiles())
-                            selected = emptySet()
-                            toast("已复制 ${clipboard?.files?.size ?: 0} 项，到目标目录粘贴")
-                        }
-                    ) { Text("复制", fontSize = 12.sp) }
-                    TextButton(
-                        onClick = {
-                            clipboard = ClipboardState(PasteMode.MOVE, selectedFiles())
-                            selected = emptySet()
-                            toast("已剪切 ${clipboard?.files?.size ?: 0} 项，到目标目录粘贴")
-                        }
-                    ) { Text("移动", fontSize = 12.sp) }
-                    TextButton(onClick = { confirmDelete = selectedFiles() }) {
-                        Text("删除", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
-                    }
-                    IconButton(onClick = { selected = emptySet() }) {
-                        Icon(Icons.Default.Close, contentDescription = "取消多选", Modifier.size(18.dp))
-                    }
-                }
-            }
-        }
+        SelectionActionBar()
 
         // 文件列表
         when {
@@ -544,18 +584,8 @@ fun FileManagerScreen(
                         FileRow(
                             file = file,
                             isSelected = file.absolutePath in selected,
-                            onClick = {
-                                if (selected.isNotEmpty()) {
-                                    val path = file.absolutePath
-                                    selected = if (path in selected) selected - path else selected + path
-                                } else {
-                                    dispatch(file)
-                                }
-                            },
-                            onLongClick = {
-                                // 长按弹出操作菜单（打开方式 / 复制 / 移动 / 重命名 / 多选 / 删除 / 压缩 / 属性 / 分享）
-                                if (selected.isEmpty()) actionTarget = file
-                            }
+                            onClick = { onRowClick(file) },
+                            onLongClick = { onRowLongClick(file) }
                         )
                     }
                 }
