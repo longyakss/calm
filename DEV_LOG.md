@@ -9,6 +9,92 @@
 > **写什么**：为什么这样改（决策依据）、踩到的坑与解法、影响到的其他模块。
 > **不写**：逐行 diff（git 里有）、纯状态同步。
 
+## 2026-12-05｜P0 多选真机验证 + 批次 2/3 执行（Store 迁移 / JS 迁 assets）
+
+承接 HANDOFF 第二节。三个 commit，单测 77 例全程全绿。
+
+### `ac46ccd` · 分类页删除/移动后列表不刷新（验证 P0 时发现的新缺陷）
+
+P0 多选修复（`ef00486`）本次在真机 `dc513474`（Xiaomi 23127PN0CC / Android 16）验证通过：
+分类页长按→「多选」→ 操作栏与勾选正常，点第二项变「已选 2 项」，删除确认框标题「删除 2 项」，
+磁盘上文件确实消失，目录浏览分支回归也正常。
+
+**但验证删除时暴露出连带缺陷**：文件已从磁盘删除，列表仍显示「0 B · 1970-01-01」的幽灵条目，
+分类计数不减。根因是两套刷新信号不通：`refreshTick++` 只驱动目录分支的
+`LaunchedEffect(currentDir, sortMode, query, refreshTick)` 重读 `entries`，
+而分类页的 `categoryFiles` 只在 `openCategory()` 被点击时扫一次。
+
+改法：`openCategory()` 只负责切 `browseMode`；新增
+`LaunchedEffect(browseMode, refreshTick)` 在分类模式下重扫，与目录分支共用同一套刷新信号；
+重扫后把 `selected` 收敛到仍存在的文件，避免残留已删除路径。
+
+**这印证了 HANDOFF §七第 2 条**（「`selected` 赋值成功 ≠ UI 会变」）的推广版本：
+**刷新信号成功 ≠ 当前分支会重绘**。`ef00486` 修的是「操作栏没接到分类分支」，
+这次是「刷新信号没接到分类分支」，同一类缺陷的第二次实例。
+
+**踩的坑（记下来避免重犯）**：用 `adb shell input tap` 复测时，我按截图的**显示比例**
+算坐标（900×2000），而实际屏幕是 **1200×2670**，导致连续七八次点到错误位置
+（误进「音频」分类、误触「视频不支持」对话框、误点到 `.bd` 私有目录）。
+**先 `wm size` 拿真实分辨率，或用 `uiautomator dump` 的 bounds，不要凭截图目测。**
+另：长按必须用 `input swipe x y x y 1200`（起止同点 + 长时长），
+`input tap` 不会触发 `combinedClickable` 的 onLongClick。
+
+**验证数据**：删除前 137 项 → 删除 2 个 → 135 项，无幽灵行，操作栏自动收起。
+测试用的两个 mp4 删后已从 `/data/local/tmp` 备份恢复（该目录在扫描范围外，
+避免备份本身被分类扫描计入——第一次验证就是因为把备份放在 `/sdcard/Calm/_p0bak`
+导致计数从 137 变 139，误判成还没修好）。
+
+### `bbb3266` · 批次 2：剩 3 处手写 JSON 列表迁到 `JsonListStore`
+
+按 `specs/SPEC-1-store-migration.md`，主体由 `hy4flash-free`（0.00×）执行，我复核 diff。
+
+- `plugins/RssReaderScreen.kt` `RssSourceStore` —— 元素是裸 URL 字符串，用单字段 Map
+  包一层 `{"url":...}`（`JsonListStore` 的 encode 必须返回 JSONObject）。
+- `plugins/ScriptMarket.kt` `installedStore` —— **顺带修正一处既有缺陷**：
+  原 `installedFlow` 用 `getString("id")`，缺字段抛异常被外层 `runCatching` 吞掉，
+  结果是**整份记录变空**；`JsonListStore.decodeArray` 是单条容错，坏一条只跳过该条。
+  这是行为改进，已在代码注释里写明，别当成 bug 回滚。
+- `reader/BookshelfScreen.kt` `BookshelfStore` —— 最麻烦的一处：
+  `encode`/`decode` 必须保持 public 且签名不变（`core/DataBackup.kt:188-189` 依赖），
+  `replaceAll` 的进度合并比较式 `lastChapter*100000 + lastPosition` 一字未改，
+  `ShelfBook` 6 个字段名与默认值未变。
+
+三个 `KEY_*` 常量已删，未新增任何依赖。
+
+### `a950c7d` · 批次 3：12 个 JS 常量迁到 `assets/js/`
+
+按 `specs/SPEC-2-js-assets-migration.md`，同样由 `hy4flash-free` 执行。
+
+- `core/Assets.kt` 纯新增 `loadJsCached` + `ConcurrentHashMap` 缓存，原 `loadJs` 未动。
+  **缓存是必须的**：`video_poll.js` 每 2 秒执行一次，不缓存等于每 2 秒一次磁盘 IO。
+- 12 个 JS 从 `specs/_jsgen/` 原样复制，SHA256 逐个比对一致，
+  未手改任何转义（含 `link_capture_hook.js` 里的 `\$`）。
+- 删 13 个 Kotlin 常量声明（含 `WebComicModeSheet` 的 `COMIC_SCAN_JS` 别名），
+  7 个文件共 12 处调用点改为 `Assets.loadJsCached(...)`。
+- **前缀规则**：只有 `injectInputHook` 走 `loadUrl`，需要 `"javascript:" +` 前缀；
+  其余 12 处走 `evaluateJavascript`，一律不加。
+
+**两处与 spec 原文的偏差（我确认可接受）**：
+1. spec §3.5 期望 12 处调用，实际 13 处 —— 因为 §2.4 和 §2.5 都要求读 `image_scan.js`
+   （抓图与漫画扫图共用同一脚本）。按逐文件指令执行是对的，是 spec 自身的计数算错了。
+2. `ResourceSnifferSheet.kt` / `WebReaderModeSheet.kt` 原为 `w/mixed` 行尾，
+   被 edit 工具规范化为 `w/crlf` 与 `w/lf`。已核对 diff 仅 2 增 20 删 / 2 增 19 删，
+   无全文件重写，内容正确。
+
+### 子代理策略：配置这次生效了
+
+HANDOFF §三 记的 `subagent-model-selection-settings` 本会话验证有效：
+`list_subagent_models(provider="workbuddy")` 返回 `hy4flash-free` 与 `deepseek-v4.1-flash`，
+派子代理时指定 `model="hy4flash-free"` 成功执行，未报 `not allowed for this Session`。
+**确认了「策略在 `agent/created` 时写入会话、不追溯已存在会话」的判断是对的。**
+
+两个子代理并行跑，**文件集合完全不相交**（Store 3 个文件 vs JS 7 个文件），
+所以没有用 worktree 隔离也没冲突。告诉了它们各自的文件边界、以及
+「gradlew 打印 Waiting to acquire exclusive lock 要等，不要杀」。
+两个都正确遵守了「不许 git 操作」。
+
+---
+
 ## 2026-12-05｜缺陷登记：文件管理器内多选文件失败（用户实测，待复现定位）
 
 **提出**：用户真机（Xiaomi 23127PN0CC / Android 16）实测反馈「文件管理器内多选文件失败」。
