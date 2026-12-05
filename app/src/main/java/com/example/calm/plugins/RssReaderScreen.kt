@@ -36,6 +36,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.calm.NetworkClient
+import com.example.calm.core.JsonListStore
 import com.example.calm.reader.ReaderScene
 import com.example.calm.reader.ReaderSettings
 import com.example.calm.reader.ReaderStyle
@@ -65,37 +66,37 @@ data class RssItem(
     val link: String
 )
 
-/** 订阅源持久化（DataStore：feeds_json） */
+/** 订阅源持久化（DataStore：feeds_json）。2026-12-05 迁移到 JsonListStore。 */
 object RssSourceStore {
     private val Context.rssStore by preferencesDataStore(name = "calm_rss_feeds")
-    private val KEY_FEEDS = stringPreferencesKey("feeds_json")
+
+    /**
+     * 元素是裸 URL 字符串，JsonListStore 只支持 JSONObject，
+     * 所以用单字段 Map 包一层：`{"url":"https://..."}`。
+     */
+    private val store: JsonListStore<Map<String, String>> =
+        JsonListStore.fixed(
+            storeRef = { it.rssStore },
+            keyName = "feeds_json",
+            encode = { m -> JSONObject().put("url", m["url"] ?: "") },
+            decode = { o -> mapOf("url" to o.optString("url")) }
+        )
 
     fun feedsFlow(context: Context): Flow<List<String>> =
-        context.applicationContext.rssStore.data.map { prefs ->
-            runCatching {
-                val arr = JSONArray(prefs[KEY_FEEDS] ?: "[]")
-                (0 until arr.length()).map { arr.optString(it) }
-            }.getOrDefault(emptyList())
-        }
+        store.flow(context).map { list -> list.mapNotNull { it["url"]?.takeIf(String::isNotBlank) } }
 
     suspend fun addFeed(context: Context, url: String) {
-        context.applicationContext.rssStore.edit { prefs ->
-            val list = feedsList(prefs).filterNot { it == url } + url
-            prefs[KEY_FEEDS] = JSONArray(list).toString()
+        store.edit(context) { list ->
+            val urls = list.mapNotNull { it["url"] }
+            (urls.filterNot { it == url } + url).map { mapOf("url" to it) }
         }
     }
 
     suspend fun removeFeed(context: Context, url: String) {
-        context.applicationContext.rssStore.edit { prefs ->
-            prefs[KEY_FEEDS] = JSONArray(feedsList(prefs).filterNot { it == url }).toString()
+        store.edit(context) { list ->
+            list.filterNot { it["url"] == url }
         }
     }
-
-    private fun feedsList(prefs: androidx.datastore.preferences.core.Preferences): List<String> =
-        runCatching {
-            val arr = JSONArray(prefs[KEY_FEEDS] ?: "[]")
-            (0 until arr.length()).map { arr.optString(it) }
-        }.getOrDefault(emptyList())
 }
 
 

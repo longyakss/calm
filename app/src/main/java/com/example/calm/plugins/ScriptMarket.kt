@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.calm.NetworkClient
+import com.example.calm.core.JsonListStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -52,18 +53,37 @@ object ScriptMarket {
     )
 
     private val Context.marketStore by preferencesDataStore(name = "calm_script_market")
-    private val KEY_INSTALLED = stringPreferencesKey("installed_json")
 
-    /** 已安装脚本的「id → 版本」记录 */
+    /** 已安装记录：id + version 的扁平结构。2026-12-05 迁移到 JsonListStore。 */
+    private val installedStore: JsonListStore<Map<String, String>> =
+        JsonListStore.fixed(
+            storeRef = { it.marketStore },
+            keyName = "installed_json",
+            encode = { m ->
+                JSONObject()
+                    .put("id", m["id"] ?: "")
+                    .put("version", m["version"] ?: "")
+            },
+            decode = { o ->
+                mapOf(
+                    "id" to o.optString("id"),
+                    "version" to o.optString("version")
+                )
+            }
+        )
+
+    /**
+     * 已安装脚本的「id → 版本」记录。
+     *
+     * 与迁移前的差异（有意为之）：原来用 `getString("id")`，缺字段会抛异常 →
+     * 外层 runCatching 吞掉 → **整份记录变空**；JsonListStore 是**单条容错**（坏一条跳过）。
+     */
     fun installedFlow(context: Context): Flow<Map<String, String>> =
-        context.applicationContext.marketStore.data.map { prefs ->
-            runCatching {
-                val arr = JSONArray(prefs[KEY_INSTALLED] ?: "[]")
-                (0 until arr.length()).associate { i ->
-                    val o = arr.getJSONObject(i)
-                    o.getString("id") to o.getString("version")
-                }
-            }.getOrDefault(emptyMap())
+        installedStore.flow(context).map { list ->
+            list.mapNotNull { m ->
+                val id = m["id"]?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                id to (m["version"] ?: "")
+            }.toMap()
         }
 
     /**
@@ -116,16 +136,8 @@ object ScriptMarket {
         }
 
     private suspend fun markInstalled(context: Context, id: String, version: String) {
-        context.applicationContext.marketStore.edit { prefs ->
-            val current = runCatching { JSONArray(prefs[KEY_INSTALLED] ?: "[]") }
-                .getOrDefault(JSONArray())
-            val list = (0 until current.length())
-                .map { current.getJSONObject(it) }
-                .filterNot { it.optString("id") == id }
-                .map { it.optString("id") to it.optString("version") } + (id to version)
-            val arr = JSONArray()
-            list.forEach { (i, v) -> arr.put(JSONObject().put("id", i).put("version", v)) }
-            prefs[KEY_INSTALLED] = arr.toString()
+        installedStore.edit(context) { list ->
+            list.filterNot { it["id"] == id } + mapOf("id" to id, "version" to version)
         }
     }
 

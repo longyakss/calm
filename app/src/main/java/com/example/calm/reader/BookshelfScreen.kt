@@ -2,6 +2,7 @@ package com.example.calm.reader
 
 import com.example.calm.ui.icons.CalmIcons
 import com.example.calm.core.BackupSync
+import com.example.calm.core.JsonListStore
 
 import android.content.Context
 import androidx.compose.foundation.clickable
@@ -55,64 +56,19 @@ data class ShelfBook(
     val addedAt: Long = System.currentTimeMillis()
 )
 
-/** 书架持久化（DataStore + org.json，key: books_json） */
+/** 书架持久化（DataStore + org.json，key: books_json）。2026-12-05 迁移到 JsonListStore。 */
 object BookshelfStore {
     const val TYPE_NOVEL = "novel"
     const val TYPE_COMIC = "comic"
     const val TYPE_DOC = "doc"   // PDF 等文档（跨格式统一书架，功能清单 #14）
 
     private val Context.bookshelfStore by preferencesDataStore(name = "calm_bookshelf")
-    private val KEY_BOOKS = stringPreferencesKey("books_json")
 
-    fun booksFlow(context: Context): Flow<List<ShelfBook>> =
-        context.applicationContext.bookshelfStore.data.map { prefs -> decode(prefs[KEY_BOOKS]) }
-
-    suspend fun currentBooks(context: Context): List<ShelfBook> =
-        booksFlow(context).first()
-
-    /** 添加（按路径去重，已存在则忽略） */
-    suspend fun addBook(context: Context, book: ShelfBook) {
-        context.applicationContext.bookshelfStore.edit { prefs ->
-            val list = decode(prefs[KEY_BOOKS]).filterNot { it.path == book.path }
-            prefs[KEY_BOOKS] = encode(list + book)
-        }
-    }
-
-    suspend fun removeBook(context: Context, path: String) {
-        context.applicationContext.bookshelfStore.edit { prefs ->
-            prefs[KEY_BOOKS] = encode(decode(prefs[KEY_BOOKS]).filterNot { it.path == path })
-        }
-    }
-
-    /** 整体替换(云端恢复用):按 path 合并,云端进度更新者优先 */
-    suspend fun replaceAll(context: Context, books: List<ShelfBook>) {
-        context.applicationContext.bookshelfStore.edit { prefs ->
-            val local = decode(prefs[KEY_BOOKS])
-            val byPath = local.associateBy { it.path }.toMutableMap()
-            books.forEach { remote ->
-                val cur = byPath[remote.path]
-                byPath[remote.path] = if (cur == null || remote.lastChapter * 100000 + remote.lastPosition >
-                    cur.lastChapter * 100000 + cur.lastPosition
-                ) remote else cur
-            }
-            prefs[KEY_BOOKS] = encode(byPath.values.toList())
-        }
-    }
-
-    /** 更新阅读进度 */
-    suspend fun updateProgress(context: Context, path: String, lastChapter: Int, lastPosition: Int) {
-        context.applicationContext.bookshelfStore.edit { prefs ->
-            val updated = decode(prefs[KEY_BOOKS]).map {
-                if (it.path == path) it.copy(lastChapter = lastChapter, lastPosition = lastPosition) else it
-            }
-            prefs[KEY_BOOKS] = encode(updated)
-        }
-    }
-
-    fun encode(books: List<ShelfBook>): String {
-        val array = JSONArray()
-        books.forEach { b ->
-            array.put(
+    private val store: JsonListStore<ShelfBook> =
+        JsonListStore.fixed(
+            storeRef = { it.bookshelfStore },
+            keyName = "books_json",
+            encode = { b ->
                 JSONObject()
                     .put("path", b.path)
                     .put("name", b.name)
@@ -120,25 +76,65 @@ object BookshelfStore {
                     .put("lastChapter", b.lastChapter)
                     .put("lastPosition", b.lastPosition)
                     .put("addedAt", b.addedAt)
-            )
+            },
+            decode = { o ->
+                ShelfBook(
+                    path = o.optString("path"),
+                    name = o.optString("name"),
+                    type = o.optString("type", TYPE_NOVEL),
+                    lastChapter = o.optInt("lastChapter", 0),
+                    lastPosition = o.optInt("lastPosition", 0),
+                    addedAt = o.optLong("addedAt", 0L)
+                )
+            }
+        )
+
+    fun booksFlow(context: Context): Flow<List<ShelfBook>> = store.flow(context)
+
+    suspend fun currentBooks(context: Context): List<ShelfBook> = store.current(context)
+
+    /** 添加（按路径去重，已存在则移除旧的再加，保持「最近添加的排后」） */
+    suspend fun addBook(context: Context, book: ShelfBook) {
+        store.edit(context) { list ->
+            list.filterNot { it.path == book.path } + book
         }
-        return array.toString()
     }
 
-    fun decode(json: String?): List<ShelfBook> = runCatching {
-        val array = JSONArray(json ?: "[]")
-        (0 until array.length()).map { i ->
-            val o = array.getJSONObject(i)
-            ShelfBook(
-                path = o.optString("path"),
-                name = o.optString("name"),
-                type = o.optString("type", TYPE_NOVEL),
-                lastChapter = o.optInt("lastChapter", 0),
-                lastPosition = o.optInt("lastPosition", 0),
-                addedAt = o.optLong("addedAt", 0L)
-            )
+    suspend fun removeBook(context: Context, path: String) {
+        store.edit(context) { list -> list.filterNot { it.path == path } }
+    }
+
+    /**
+     * 整体替换（云端恢复用）：按 path 合并，云端进度更新者优先。
+     * 比较方式保持原样：lastChapter * 100000 + lastPosition 大者胜。
+     */
+    suspend fun replaceAll(context: Context, books: List<ShelfBook>) {
+        store.edit(context) { local ->
+            val byPath = local.associateBy { it.path }.toMutableMap()
+            books.forEach { remote ->
+                val cur = byPath[remote.path]
+                val newer = cur == null ||
+                    remote.lastChapter * 100000 + remote.lastPosition >
+                    cur.lastChapter * 100000 + cur.lastPosition
+                byPath[remote.path] = if (newer) remote else cur
+            }
+            byPath.values.toList()
         }
-    }.getOrDefault(emptyList())
+    }
+
+    /** 更新阅读进度 */
+    suspend fun updateProgress(context: Context, path: String, lastChapter: Int, lastPosition: Int) {
+        store.edit(context) { list ->
+            list.map {
+                if (it.path == path) it.copy(lastChapter = lastChapter, lastPosition = lastPosition) else it
+            }
+        }
+    }
+
+    /** 保留：DataBackup 依赖这两个方法做 JSON 导出/导入（签名不能改） */
+    fun encode(books: List<ShelfBook>): String = store.encodeArray(books)
+
+    fun decode(json: String?): List<ShelfBook> = store.decodeArray(json)
 }
 
 /**
