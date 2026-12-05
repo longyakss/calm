@@ -109,26 +109,44 @@
 
 ---
 
-## 二·五、待复现缺陷（用户实测提出，待定位）
+## 二·五、已定位缺陷（用户实测提出）
 
-### B1. 文件管理器内多选文件失败
+### B1. 文件管理器内多选文件失败 —— ✅ 已定位根因（2026-12-05，MuMu 复现）
 
-- **提出**：2026-12-05，用户真机实测反馈
-- **现象**：在文件管理器里多选文件失败（具体表现待补：是完全选不中、选中后又丢失、还是多选操作栏/批量动作不生效）
-- **相关代码**（`files/FileManagerScreen.kt`）：
-  - `selected: Set<String>`（:84）、`selectedFiles()`（:106）
-  - 列表项 `FileRow`（:781）：`combinedClickable(onClick, onLongClick)`
-  - 点击分流（:547-554）：`selected` 非空才切换勾选，否则 `dispatch()` 打开
-  - 长按分流（:555-558）：**仅在 `selected` 为空时**才弹操作菜单
-  - 进入多选：菜单「多选」→ `selected = setOf(target.absolutePath)`（:676-679）
-  - 多选操作栏（:458-513）：已选 N 项 / 全选 / 复制 / 移动 / 删除 / 压缩 / 取消
-- **可疑点（静态阅读，未复现）**：
-  1. 长按在 `selected` 非空时被完全吞掉（:557 的 `if (selected.isEmpty())`），多选态下无法长按追加
-  2. `selectedFiles()` 用 `entries.firstOrNull { it.absolutePath == path } ?: File(path)` 兜底，
-     若 `entries` 因刷新/搜索过滤变化，可能拿到已不在列表的路径
-  3. 全选按钮 `selected = entries.map { it.absolutePath }.toSet()` 只覆盖当前列表
-- **复现步骤（待执行）**：真机 → 文件管理器 → 长按任一文件 → 菜单「多选」→ 再点其他文件 → 看是否勾选、操作栏计数是否变化
-- **难度**：M ｜ **执行者**：需真机复现后再定
+- **提出**：2026-12-05，用户真机实测
+- **现象（用户原话）**：「长按文件，点击多选，点击文件，无实际交互反应」
+- **根因**：**分类聚合列表分支完全没有接多选。**
+
+  `FileManagerScreen.kt:297-307`（`browseMode.startsWith("category:")` 分支）：
+
+  ```kotlin
+  FileRow(
+      file = file,
+      isSelected = false,              // ← 硬编码，永不显示勾选
+      onClick = { dispatch(file) },    // ← 永远直接打开，不进多选
+      onLongClick = { actionTarget = file }
+  )
+  ```
+
+  对照 `else ->`（目录浏览）分支 `:543-559`：那有 `isSelected = file.absolutePath in selected`、
+  `onClick` 按 `selected` 分流、`onLongClick` 受 `selected.isEmpty()` 保护。
+
+  用户路径：文件管理器首页 → 点「视频/下载/文档」分类 → 进 `category:xxx` 列表 → 长按 → 菜单「多选」→
+  `selected` 赋值成功 → **但该分支没多选操作栏、行也不显示勾选** → 看起来完全没反应。
+
+- **定位证据**：
+  - 日志 `CalmSel: after set selected=[/storage/emulated/0/s3.xml]` —— 赋值成功
+  - 操作栏前的日志 `render bar check` **一次都没打印** —— 走的是 category 分支，不是 else 分支
+  - 界面标题「下载（158）」= `categoryFiles.size` 格式，佐证在分类列表
+
+- **修复方案**（详见 `Calm-后续计划-2026-12-05.md §一`）：
+  1. 抽 `FileListBody` composable，category / dir 两个分支共用
+  2. 多选操作栏上提到 `when` 外，两个分支都生效
+  3. `selectedFiles()` 兜底改为从 `entries ∪ categoryFiles` 查，找不到跳过并提示
+  4. 全选改为「当前可见列表」
+  5. 顺带修：`:557` 的 `if (selected.isEmpty())` 让多选态下长按被吞
+
+- **优先级**：P0 ｜ **难度**：M（纯 UI 重构，不碰数据层）
 
 ---
 
