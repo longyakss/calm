@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.calm.browser.BrowserTabManager
+import com.example.calm.core.Assets
 import com.example.calm.reader.ReaderScene
 import com.example.calm.reader.ReaderSettings
 import com.example.calm.reader.ReaderStyle
@@ -25,24 +26,6 @@ import com.example.calm.reader.ReaderStyleSheet
 import com.example.calm.reader.UnifiedTextReaderView
 import kotlinx.coroutines.launch
 import org.json.JSONTokener
-
-/** 正文提取脚本：过滤导航/侧栏/广告节点，保留标题与纯净段落 */
-private const val READER_EXTRACT_JS =
-    "javascript:(function(){" +
-        "var doc=document.cloneNode(true);" +
-        "['script','style','nav','header','footer','aside','iframe','form','noscript','svg'].forEach(function(t){" +
-        "doc.querySelectorAll(t).forEach(function(n){n.remove();});});" +
-        "doc.querySelectorAll('[class*=\"ad\"],[id*=\"ad\"],[class*=\"banner\"],[class*=\"share\"],[class*=\"comment\"],[class*=\"sidebar\"],[class*=\"nav\"],[class*=\"menu\"],[class*=\"recommend\"],[class*=\"footer\"],[class*=\"header\"]').forEach(function(n){n.remove();});" +
-        "var title=(doc.querySelector('h1')||{}).textContent||document.title||'';" +
-        "var container=doc.querySelector('article')||doc.querySelector('[class*=\"content\"]')||doc.querySelector('[id*=\"content\"]')||doc.body;" +
-        "var paras=[];" +
-        "container.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,blockquote,img').forEach(function(n){" +
-        "if(n.tagName.toLowerCase()==='img'){var s=n.currentSrc||n.src||n.getAttribute('data-src')||'';if(s&&s.indexOf('data:')!==0&&s.length>10)paras.push('{{img:'+s+'}}');return;}var t=(n.textContent||'').trim();" +
-        "if(t&&t.length>1)paras.push(t);" +
-        "});" +
-        "if(paras.length===0&&container.textContent){paras=container.textContent.split('\\n').map(function(s){return s.trim();}).filter(function(s){return s;});}" +
-        "return JSON.stringify({title:title.substring(0,120),paras:paras.slice(0,800)});" +
-        "})();"
 
 /**
  * 网页阅读模式：智能提取当前网页正文，复用 UnifiedTextReaderView（ReaderScene.WEB_READER）
@@ -74,7 +57,7 @@ fun WebReaderModeSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
             extracting = false
             return@LaunchedEffect
         }
-        webView.evaluateJavascript(READER_EXTRACT_JS) { json ->
+        webView.evaluateJavascript(Assets.loadJsCached(context, "reader_extract.js")) { json ->
             val parsed = runCatching {
                 val raw = JSONTokener(json ?: "null").nextValue().toString()
                 val obj = org.json.JSONObject(raw)

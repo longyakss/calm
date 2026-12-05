@@ -32,6 +32,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.example.calm.NetworkClient
+import com.example.calm.core.Assets
 import com.example.calm.browser.BrowserTabManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -44,25 +45,6 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicInteger
-
-/**
- * 批量抓图脚本：<img> 图片地址去重，过滤宽度 <100px 的小图标与懒加载占位图。
- * 懒加载关键：src 是占位符（sloading/blank 等）时必须改用 data-original/data-src，
- * 否则整页扫出来全是占位 svg（bilinovel 实测 34 图里 33 张占位）。
- */
-internal const val IMAGE_SCAN_JS =
-    "javascript:(function(){" +
-        "var out=[];" +
-        "var LAZY=/loading|blank|placeholder|default\\.svg|1x1\\.|pixel/i;" +
-        "document.querySelectorAll('img').forEach(function(img){" +
-        "var cur=img.currentSrc||img.src||'';" +
-        "var lazy=img.getAttribute('data-original')||img.getAttribute('data-src')||'';" +
-        "var s=cur;" +
-        "if(lazy&&lazy.indexOf('http')===0&&(cur.indexOf('http')!==0||LAZY.test(cur))){s=lazy;}" +
-        "if(s&&s.indexOf('http')===0&&!LAZY.test(s)){var w=img.naturalWidth||0;" +
-        "if(w===0||w>=100){out.push(s);}}});" +
-        "return JSON.stringify(Array.from(new Set(out)).slice(0,300));" +
-        "})();"
 
 /**
  * 批量抓图与打包：扫描当前网页全部图片 → 网格预览勾选 → 并发下载 → Zip4j 打包
@@ -90,7 +72,7 @@ fun BatchImageGrabberSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
             return
         }
         scanning = true
-        webView.evaluateJavascript(IMAGE_SCAN_JS) { json ->
+        webView.evaluateJavascript(Assets.loadJsCached(context, "image_scan.js")) { json ->
             urls = runCatching {
                 val raw = JSONTokener(json ?: "null").nextValue().toString()
                 val arr = JSONArray(raw)

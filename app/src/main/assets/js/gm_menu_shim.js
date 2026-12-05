@@ -1,0 +1,1 @@
+(function(){if(window.__calmGmMenuReady)return;window.__calmGmMenuReady=true;window.GM_registerMenuCommand=function(label,fn){try{var id='m'+(window.__calmMenuSeq=(window.__calmMenuSeq||0)+1);window['__calmMenuCb_'+id]=fn;CalmBridge.registerMenuCommand(String(label),id);return id;}catch(e){return null;}};})();

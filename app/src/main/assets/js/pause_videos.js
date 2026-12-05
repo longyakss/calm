@@ -1,0 +1,1 @@
+(function(){var vs=document.querySelectorAll('video');var n=0;for(var i=0;i<vs.length;i++){try{if(!vs[i].paused){vs[i].pause();n++;}}catch(e){}}return String(n);})();

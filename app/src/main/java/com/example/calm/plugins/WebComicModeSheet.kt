@@ -30,12 +30,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.example.calm.browser.BrowserTabManager
+import com.example.calm.core.Assets
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONTokener
-
-/** 网页漫画模式扫描脚本：与批量抓图一致（去重 + 过滤小图标） */
-private const val COMIC_SCAN_JS = IMAGE_SCAN_JS
 
 /**
  * 网页漫画模式（仅网页浏览态）：提取当前网页全部图片，条漫式上下无缝连续滚动
@@ -65,7 +63,7 @@ fun WebComicModeSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
             return
         }
         scanning = true
-        webView.evaluateJavascript(COMIC_SCAN_JS) { json ->
+        webView.evaluateJavascript(Assets.loadJsCached(context, "image_scan.js")) { json ->
             urls = runCatching {
                 val raw = JSONTokener(json ?: "null").nextValue().toString()
                 val arr = JSONArray(raw)

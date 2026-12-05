@@ -1,0 +1,1 @@
+(function(){var vs=document.querySelectorAll('video');for(var i=0;i<vs.length;i++){var v=vs[i];if(v&&!v.paused&&v.currentTime>0){return v.currentSrc||v.src||'';}}return '';})();

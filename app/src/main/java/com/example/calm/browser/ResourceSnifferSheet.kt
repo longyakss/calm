@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.calm.NetworkClient
+import com.example.calm.core.Assets
 import com.example.calm.core.Formatters
 import coil.compose.AsyncImage
 import com.example.calm.downloader.DownloadManager
@@ -126,7 +127,7 @@ fun ResourceSnifferSheet(
             return
         }
         linkScanning = true
-        webView.evaluateJavascript(LINK_SCAN_JS) { json ->
+        webView.evaluateJavascript(Assets.loadJsCached(context, "link_scan.js")) { json ->
             val parsed = runCatching {
                 val raw = JSONTokener(json ?: "null").nextValue().toString()
                 val arr = JSONArray(raw)
@@ -795,25 +796,6 @@ private fun shortPageLabel(pageUrl: String): String {
     }.getOrDefault(pageUrl.take(40))
 }
 
-
-// ================= 链接扫描脚本（含官网安装包增强） =================
-private const val LINK_SCAN_JS =
-    "javascript:(function(){" +
-        "var seen={};" +
-        "function push(u,t){if(u&&u.indexOf('http')===0&&!seen[u]){seen[u]=1;out.push({u:u,t:(t||'').trim().substring(0,60)});}}" +
-        "var out=[];" +
-        "var links=document.querySelectorAll('a[href]');" +
-        "for(var i=0;i<links.length;i++){" +
-        "var a=links[i];var href=a.href||'';" +
-        "if(!href||href.indexOf('http')!==0)continue;" +
-        "var hasDl=a.hasAttribute('download');" +
-        "var extMatch=/\\.(apk|exe|dmg|ipa|zip|rar|7z|msi|gz|torrent)(\\?|#|$)/i.test(href);" +
-        "var text=(a.textContent||'').trim();" +
-        "if(hasDl||extMatch){push(href,text);continue;}" +
-        "if(/下载|download/i.test(text)&&/game|client|pkg|dl|download/i.test(href)){push(href,text);}" +
-        "}" +
-        "return JSON.stringify(out.slice(0,60));" +
-        "})();"
 
 // ================= 非图片资源行 =================
 @Composable

@@ -16,4 +16,10 @@ import android.content.Context
 object Assets {
     fun loadJs(context: Context, name: String): String =
         context.assets.open("js/$name").bufferedReader(Charsets.UTF_8).use { it.readText() }
+
+    /** 带缓存版本：同一进程内同名脚本只读一次（供轮询等高频调用） */
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun loadJsCached(context: Context, name: String): String =
+        cache.getOrPut(name) { loadJs(context, name) }
 }

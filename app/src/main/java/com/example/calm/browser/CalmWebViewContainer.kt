@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import android.widget.FrameLayout
 import android.widget.Toast
+import com.example.calm.core.Assets
 import com.example.calm.downloader.DownloadManager
 import com.example.calm.plugins.AdBlockManager
 import com.example.calm.plugins.Userscript
@@ -228,7 +229,7 @@ fun CalmWebViewContainer(
             kotlinx.coroutines.delay(2000)
             if (!com.example.calm.browser.VideoPlayPolicy.forceInternalPlayer) continue
             runCatching {
-                pollWeb.evaluateJavascript(VIDEO_POLL_JS) { json ->
+                pollWeb.evaluateJavascript(Assets.loadJsCached(context, "video_poll.js")) { json ->
                     runCatching {
                         val src = org.json.JSONTokener(json ?: "null").nextValue()?.toString() ?: ""
                         if (src.isNotBlank() && src !in reported) {
@@ -626,16 +627,16 @@ private fun createWebView(
             }
             // 划词监听注入
             android.util.Log.d("CalmSel", "inject hook ")
-            view.evaluateJavascript(TEXT_SELECTION_HOOK_JS, null)
+            view.evaluateJavascript(Assets.loadJsCached(context, "text_selection_hook.js"), null)
             // 仅 debug 构建开启：release 包开着会让 chrome://inspect 可读网页 Cookie/密码
             if (com.example.calm.BuildConfig.DEBUG) {
                 android.webkit.WebView.setWebContentsDebuggingEnabled(true)
             }
             // 下载直链捕获注入（点击官网下载按钮瞬间回传直链）
-            view.evaluateJavascript(LINK_CAPTURE_HOOK_JS, null)
+            view.evaluateJavascript(Assets.loadJsCached(context, "link_capture_hook.js"), null)
             // 网页视频强制小窗：拦截 <video> play 事件 → 内置播放器（设置页可关）
             if (com.example.calm.browser.VideoPlayPolicy.forceInternalPlayer) {
-                view.evaluateJavascript(VIDEO_HOOK_JS, null)
+                view.evaluateJavascript(Assets.loadJsCached(context, "video_hook.js"), null)
             }
             // 下载候选自动扫描（进入新页面自动跑，零点击零下载；HEAD 探测分类在嗅探面板展示）
             if (url.startsWith("http")) {
@@ -647,7 +648,9 @@ private fun createWebView(
             // 页面即将重注入:清掉上一页的菜单命令(新脚本马上会重新注册)
             tab.scriptMenuCommands.clear()
             UserscriptManager.scriptsForUrl(userScripts(), url).forEach { script ->
-                runCatching { view.evaluateJavascript(GM_MENU_SHIM_JS + script.code, null) }
+                runCatching {
+                    view.evaluateJavascript(Assets.loadJsCached(context, "gm_menu_shim.js") + script.code, null)
+                }
             }
         }
 
@@ -753,18 +756,6 @@ private fun createWebView(
     )
 }
 
-/** GM_registerMenuCommand shim(功能清单 #6):脚本回调挂 window,原生菜单点击时触发 */
-private const val GM_MENU_SHIM_JS =
-    "javascript:(function(){" +
-        "if(window.__calmGmMenuReady)return;" +
-        "window.__calmGmMenuReady=true;" +
-        "window.GM_registerMenuCommand=function(label,fn){" +
-        "try{var id='m'+(window.__calmMenuSeq=(window.__calmMenuSeq||0)+1);" +
-        "window['__calmMenuCb_'+id]=fn;" +
-        "CalmBridge.registerMenuCommand(String(label),id);return id;}catch(e){return null;}" +
-        "};" +
-        "})();"
-
 /**
  * 密码表单自动探测(功能清单 #10):页面加载后/聚焦密码框时上报一次,
  * 原生侧匹配密码库命中才弹填充,不会无脑打扰
@@ -784,19 +775,8 @@ private fun injectPasswordProbe(view: WebView) {
     runCatching { view.evaluateJavascript(js, null) }
 }
 
-/** 长按输入框轻量化 JS 钩子（contextmenu 兼容安卓长按） */
-private const val INPUT_HOOK_JS =
-    "javascript:(function(){" +
-        "document.addEventListener('contextmenu',function(e){" +
-        "var el=e.target;" +
-        "if(el&&(el.tagName==='INPUT'||el.tagName==='TEXTAREA')){" +
-        "if(window.CalmBridge){window.CalmBridge.onInputLongPressed(location.hostname||'unknown',el.type||'text');}" +
-        "}" +
-        "},true);" +
-        "})();"
-
 private fun injectInputHook(view: WebView) {
-    view.loadUrl(INPUT_HOOK_JS)
+    view.loadUrl("javascript:" + Assets.loadJsCached(view.context, "input_hook.js"))
 }
 
 /**
@@ -838,81 +818,6 @@ private fun containerScopeLaunchProbe(pageUrl: String, links: List<Pair<String, 
         }
     }
 }
-
-/** 下载直链捕获：拦截 <a> 下载类点击 与 window.open（含 JS 动态生成的官网安装包链接） */
-private const val LINK_CAPTURE_HOOK_JS =
-    "javascript:(function(){" +
-        "if(window.__calmLinkHook)return;" +
-        "window.__calmLinkHook=true;" +
-        "function report(u){if(u&&String(u).indexOf('http')===0&&window.CalmBridge)window.CalmBridge.onLinkCaptured(String(u));}" +
-        "document.addEventListener('click',function(e){" +
-        "var el=e.target;" +
-        "while(el&&el.tagName!=='A')el=el.parentElement;" +
-        "if(el){" +
-        "var href=el.href||'';" +
-        "var text=(el.textContent||'').trim();" +
-        "var extDl=/\\.(apk|exe|dmg|ipa|zip|rar|7z|msi|torrent)(\\?|#|\\$)/i.test(href)||el.hasAttribute('download');" +
-        "if(extDl){" +
-        "e.preventDefault();" +
-        "report(href||el.getAttribute('href')||'');" +
-        "}" +
-        "}" +
-        "},true);" +
-        "var origOpen=window.open;" +
-        "window.open=function(u){var fu=u?String(u):'';try{if(fu&&fu.indexOf('http')!==0){fu=new URL(fu,location.href).toString();}}catch(e){}if(fu)report(fu);if(window.__calmDeepUntil&&Date.now()<window.__calmDeepUntil){return null;}" +
-        "return origOpen.apply(window,arguments);};" +
-        "})();"
-
-// 网页视频强制小窗钩子：捕获 video 元素 play 事件，暂停 WebView 原生播放并回传直链
-private const val VIDEO_HOOK_JS =
-    "javascript:(function(){" +
-        "if(window.__calmVidHook)return;" +
-        "window.__calmVidHook=true;" +
-        "document.addEventListener('play',function(e){" +
-        "var v=e.target;" +
-        "if(!v||v.tagName!=='VIDEO')return;" +
-        "var src=v.currentSrc||v.src||'';" +
-        "if(!src&&v.querySelector){var s=v.querySelector('source');src=s?s.src||'':'';}" +
-        "if(src&&String(src).indexOf('http')===0){" +
-        "v.pause();" +
-        "if(window.CalmBridge)window.CalmBridge.onVideoClicked(String(src));" +
-        "}" +
-        "},true);" +
-        "})();"
-
-/** 划词监听：selectionchange 防抖后回调选中文本（≤300 字符） */private const val TEXT_SELECTION_HOOK_JS =
-    "javascript:(function(){" +
-        "if(window.__calmSelHook)return;" +
-        "window.__calmSelHook=true;" +
-        "var timer=null;" +
-        "document.addEventListener('selectionchange',function(){" +
-        "if(timer)clearTimeout(timer);" +
-        "timer=setTimeout(function(){" +
-        "var s=window.getSelection?String(window.getSelection()):'';" +
-        "s=s.trim();" +
-        "if(s&&s.length<=300){if(window.CalmBridge)window.CalmBridge.onTextSelected(s);}" +
-        "},400);" +
-        "},false);" +
-        "})();"
-
-/** 小窗启动后禁掉原视频：暂停页面内所有 <video>，避免双音频 */
-private const val PAUSE_VIDEOS_JS =
-    "javascript:(function(){" +
-        "var vs=document.querySelectorAll('video');var n=0;" +
-        "for(var i=0;i<vs.length;i++){try{if(!vs[i].paused){vs[i].pause();n++;}}catch(e){}}" +
-        "return String(n);" +
-        "})();"
-
-/** 视频播放轮询：返回正在播放的 <video> 的 src（blob 或直链），空串表示无 */
-private const val VIDEO_POLL_JS =
-    "javascript:(function(){" +
-        "var vs=document.querySelectorAll('video');" +
-        "for(var i=0;i<vs.length;i++){" +
-        "var v=vs[i];" +
-        "if(v&&!v.paused&&v.currentTime>0){return v.currentSrc||v.src||'';}" +
-        "}" +
-        "return '';" +
-        "})();"
 
 /** 清除网页选区 */
 private fun clearWebViewSelection(view: WebView) {
@@ -1340,6 +1245,7 @@ private fun launchExternal(context: Context, url: String) {
 
 /** 小窗接管后暂停页面内所有原视频（避免双音频），日志记录暂停数量 */
 fun pauseWebVideos(tab: BrowserTab) {
-    tab.webView?.evaluateJavascript(PAUSE_VIDEOS_JS) { n ->
+    val web = tab.webView ?: return
+    web.evaluateJavascript(Assets.loadJsCached(web.context, "pause_videos.js")) { n ->
     }
 }

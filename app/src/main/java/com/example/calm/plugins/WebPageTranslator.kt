@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.calm.browser.BrowserTabManager
+import com.example.calm.core.Assets
 import com.google.mlkit.nl.languageid.LanguageIdentification
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
@@ -88,18 +89,6 @@ suspend fun translateTextToChinese(text: String): String? = kotlinx.coroutines.w
     }
 }
 
-/** 抓取叶子文本节点（与注入脚本 selector 完全一致，保证索引对齐） */
-private const val TRANSLATE_COLLECT_JS =
-    "javascript:(function(){" +
-        "var nodes=[];" +
-        "document.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,span').forEach(function(el){" +
-        "if(el.closest('.calm-trans'))return;" +
-        "var t=(el.childElementCount===0?el.textContent:'').trim();" +
-        "if(t&&t.length>0&&t.length<500)nodes.push(t);" +
-        "});" +
-        "return JSON.stringify(nodes.slice(0,150));" +
-        "})();"
-
 /** 双语对照注入：原文节点下方插入淡色译文（按索引对齐） */
 private fun buildInjectJs(translations: List<String>): String {
     val arr = JSONArray()
@@ -126,10 +115,6 @@ private fun buildInjectJs(translations: List<String>): String {
         "el.insertAdjacentElement('afterend',d);" +
         "}}});})();"
 }
-
-/** 恢复原文脚本：移除全部译文节点 */
-private const val TRANSLATE_RESTORE_JS =
-    "javascript:(function(){document.querySelectorAll('.calm-trans').forEach(function(d){d.remove();});})();"
 
 /**
  * ML Kit 离线双语网页翻译
@@ -159,7 +144,7 @@ fun WebTranslateSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
         }
         busy = true
         status = "正在提取页面文本…"
-        webView.evaluateJavascript(TRANSLATE_COLLECT_JS) { json ->
+        webView.evaluateJavascript(Assets.loadJsCached(context, "translate_collect.js")) { json ->
             val texts = runCatching {
                 val raw = JSONTokener(json ?: "null").nextValue().toString()
                 val arr = JSONArray(raw)
@@ -188,7 +173,9 @@ fun WebTranslateSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
     }
 
     fun restore() {
-        tab?.webView?.evaluateJavascript(TRANSLATE_RESTORE_JS, null)
+        tab?.webView?.let {
+            it.evaluateJavascript(Assets.loadJsCached(it.context, "translate_restore.js"), null)
+        }
         translated = false
         toast("已恢复原文")
     }
