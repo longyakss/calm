@@ -205,11 +205,22 @@ fun FileManagerScreen(
     // 分类聚合扫描
     fun openCategory(cat: FileCategory) {
         browseMode = "category:" + cat.key
+    }
+
+    // 2026-12-05 修复：分类页删除/移动后列表不刷新。
+    // 原实现只在 openCategory() 里扫一次，删除走的是 refreshTick++（只驱动目录分支重读 entries），
+    // 于是分类页会残留「0 B · 1970-01-01」的幽灵条目、计数也不减。
+    // 改成跟随 browseMode + refreshTick 重扫，与目录分支同一套刷新信号。
+    LaunchedEffect(browseMode, refreshTick) {
+        if (!browseMode.startsWith("category:")) return@LaunchedEffect
+        val catKey = browseMode.removePrefix("category:")
+        val cat = fileCategories().firstOrNull { it.key == catKey } ?: return@LaunchedEffect
         categoryLoading = true
-        scope.launch {
-            categoryFiles = withContext(Dispatchers.IO) { scanCategory(root, cat) }
-            categoryLoading = false
-        }
+        categoryFiles = withContext(Dispatchers.IO) { scanCategory(root, cat) }
+        categoryLoading = false
+        // 重扫后把已选集合收敛到仍然存在的文件，避免残留已删除路径
+        val alive = categoryFiles.mapTo(HashSet()) { it.absolutePath }
+        selected = selected.filterTo(HashSet()) { it in alive }
     }
 
     // 目录读取（IO + 排序 + 搜索过滤）
