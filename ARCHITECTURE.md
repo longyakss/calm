@@ -478,7 +478,7 @@ OpenAI 兼容接口（Ollama 同此路径）：配置 baseUrl/apiKey/model/系�
 |---|---|---|
 | **视频 H265/HEVC** | ✅ **方案 C 已实施**（2026-11-29）：设备编码能力探测 + 片源编码识别 + 错误分类 + 可读提示 + 自动降画质重试 + 结构化日志。**仍无软解**：设备不支持时只能提示用户切画质/换播放器。 | 软解方案见 §8.3.1；是否上线取决于日志统计的失败占比 |
 | **防御性设计（持续要求）** | 凡是「解析外部文件 / 抓外部网页 / 加载外部媒体」的入口，都必须具备：① 失败可见（用户能看到原因）② 降级路径 ③ 重试上限。**新增任何功能都要先过这一关**，详见 8.6。 | `SafeIO.kt` 已于 2026-12-01 删除，规则落地在各模块（见 §8.5.2） |
-| **包体积优化** | ✅ 图标子集化已完成（2026-11-29）：移除 material-icons-extended，换 core + 本地 `ui/icons/CalmIcons.kt`（58 个官方 path 数据，生成脚本抓取），**release APK 85MB → 76.9MB**。剩余大头：ML Kit ~30MB（必须保留）、Media3 ~10MB | 高风险剩余项仅 R8（`isMinifyEnabled=false`，需逐模块 keep 规则 + 全量回归）；`isShrinkResources` 需与 R8 同开（build.gradle 已注明） |
+| **包体积优化** | ✅ 图标子集化已完成（2026-11-29）：移除 material-icons-extended，换 core + 本地 `ui/icons/CalmIcons.kt`（58 个官方 path 数据，生成脚本抓取），**release APK 85MB → 76.9MB**。剩余大头：ML Kit ~30MB（必须保留）、Media3 ~10MB | **⚠️ 2026-12-06 用户决定：体积优化降为最低优先级**，R8 / shrinkResources / 图标清理 / abi-split 全部暂停；仅当软解 FFmpeg 让包体超 ~120MB 时被动重评。见 `Calm-后续规划-2026-12-06.md §四` |
 | **material-icons-extended 图标** | 尚未决定是清理还是保留。清理收益 5-8MB，代价是每个新图标要单独引入 | 暂缓，等功能稳定后再定 |
 | **单元测试扩充** | 现有 8 JVM + 5 设备用例，仅覆盖 `BookParser`。未覆盖的高风险区：`CalmDownloadWorker` 断点续传、`M3u8Downloader` 解密合并、`ArchiveHelper` 解压、`AiAssistantManager` SSE 流 | 建议只在「出过 bug 的地方」补回归测试，不追求覆盖率 |
 | **UI 精修** | 主题 token 统一、清除散落硬编码色 | 等功能完善后再做 |
@@ -496,6 +496,8 @@ OpenAI 兼容接口（Ollama 同此路径）：配置 baseUrl/apiKey/model/系�
 **注意**：`com.arthenica:ffmpeg-kit-*` 已于 **2025-01-06 停止维护、2025-04-01 从 Maven Central 撤包**，不要直接依赖。替代：`dev.ffmpegkit-maintained`（groupId 替换，API 兼容）或 `io.github.maitrungduc1410`（LGPL）。
 
 **决策依据**：`CalmPlaybackService` 当前 media3 **1.4.1**，而 nextlib 在 Maven Central 最早只发布到 `1.7.1-*`，无 1.4.x 版本。
+
+**⚠️ 2026-12-06 用户决定：软解走「最保底方案」，不考虑体积（+25~40MB）**——内置 FFmpeg 全量软解，三层兜底：外部播放器（已内置）→ 实时软解（NextLib/自建 FFmpeg decoder，硬解失败自动切换）→ 转码缓存（FFmpeg 转 H.264/AAC，与 media3 零耦合）。完整方案（选型/16KB 对齐/验收样本/工作量）见 `Calm-后续规划-2026-12-06.md §二`。**状态：暂不做**（2026-12-06 列为后续规划）。
 
 ### 8.4 功能闭环（✅ 5 条已全部实施，2026-11-29）
 
