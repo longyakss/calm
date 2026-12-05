@@ -133,6 +133,43 @@ Kotlin/JS 代码里有大量 `$`、`{}`、`'` → **必然出错**。
 
 ---
 
+## 四·五、真机 UI 自动化（adb 点按）
+
+### 4.5.1 坐标必须来自真实分辨率，不能目测截图
+
+截图在聊天里显示时会缩放，`read_image` 返回的预览尺寸**不等于**设备实际像素。
+按预览比例换算坐标会连续点错位置（2026-12-05 复测多选时错了七八次，
+误进「音频」分类、误触对话框、误入 `.bd` 私有目录）。
+
+**正确做法**（任选其一）：
+
+```powershell
+adb -s <serial> shell wm size          # 先拿真实分辨率，如 1200x2670
+adb -s <serial> shell uiautomator dump /sdcard/ui.xml   # 拿精确 bounds
+```
+
+`uiautomator dump` 的 `bounds="[x1,y1][x2,y2]"` 是可靠来源，中心点 `((x1+x2)/2, (y1+y2)/2)`。
+
+### 4.5.2 长按必须用「同点 + 长时长」的 swipe
+
+`input tap` **不会**触发 Compose 的 `combinedClickable(onLongClick=...)`。正确写法：
+
+```powershell
+adb -s <serial> shell input swipe 480 700 481 701 1200   # 起止同点，1200ms
+```
+
+`input motionevent DOWN/UP` 中间加 sleep 在部分 ROM 上不可靠，优先用 swipe。
+
+### 4.5.3 屏幕上的临时文件会污染 App 自己的扫描
+
+验证「分类页删除」这类功能时，**不要把备份放在被扫描的范围内**。
+2026-12-05 把备份放在 `/sdcard/Calm/_p0bak`，结果被分类扫描计入，
+计数从 137 变 139，一度误判成「刷新缺陷没修好」。
+
+放 `/data/local/tmp/`（App 的 MediaStore/文件扫描看不到）。
+
+---
+
 ## 五、网络与下载
 
 - 本机弱网，**大文件一律 aria2**（见 `AGENTS.md`）
@@ -149,6 +186,8 @@ Kotlin/JS 代码里有大量 `$`、`{}`、`'` → **必然出错**。
 - [ ] 脚本带 UTF-8 BOM 了？
 - [ ] 代码片段是从独立文件读的，不是 here-string 内嵌？
 - [ ] 大文件操作前停掉了占用进程？
+- [ ] 真机点按坐标来自 `wm size` / `uiautomator dump`，不是目测截图？
+- [ ] 屏幕临时文件放在 `/data/local/tmp/`，不在被扫描范围内？
 
 ---
 
