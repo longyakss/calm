@@ -175,7 +175,7 @@ ef00486 fix(files): 修复文件管理器分类页多选完全无反应
    按 LF 切 CRLF 文件会匹配失败，中途把文件写坏过 3 次。
 
 4. **`adb shell "cmd"` 的中文引号会被 PowerShell 当字符串终止符**。要么全用单引号，
-   要么把脚本落成 `.ps1`/`.py` 文件再执行（项目 `OPERATING_RULES.md` §3.3 也这么要求）。
+   要么把脚本落成 `.ps1`/`.py` 文件再执行（项目 `OPERATING_RULES.md` #3.3 也这么要求）。
 
 5. **commit message 里不能有裸 `\`**（git 会当路径解析），要用 `-F msgfile`。
 
@@ -188,10 +188,10 @@ ef00486 fix(files): 修复文件管理器分类页多选完全无反应
 | `AGENTS.md` | 项目规则总纲（构建/测试/git 节奏/禁区） |
 | `OPERATING_RULES.md` | 操作防错（路径/编码/并行冲突） |
 | `AI-分工守则.md` | 模型四级分级 + 各级权限边界（M4 判定已加在里面） |
-| `ARCHITECTURE.md` | 架构与已知问题（§8.3.1 是软解方案对比） |
+| `ARCHITECTURE.md` | 架构与已知问题（#8.3.1 是软解方案对比） |
 | `CODE_MAP.md` | 功能 → 文件定位 |
 | `DEV_LOG.md` | 开发日志（最新在顶部） |
-| `TASKS.md` | 任务清单（§二·五 B1 是已定位的多选缺陷） |
+| `TASKS.md` | 任务清单（#二·五 B1 是已定位的多选缺陷） |
 | `Calm-后续计划-2026-12-05.md` | 重构后续计划 + 已完成批次表 |
 | `Calm-省钱执行方案.md` | 模型倍率 + 分批执行 + 免费模型分工 |
 | `specs/SPEC-1-store-migration.md` | 批次 2 执行 spec |

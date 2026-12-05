@@ -153,7 +153,7 @@
 | 设置页 | `core/SettingsScreen.kt` | `SettingsScreen()`(:56) |
 | 操作日志 | `core/AppLog.kt` / `core/AppLogScreen.kt` | `LogStore.log/observeAll/clearAll`、`AppLogScreen()` |
 | **崩溃上报** | `core/CrashReporter.kt` | `install()`（全局 handler）、`latestReport()`、`allReports()`、`clearAll()` |
-| **外部输入防御** | 规则见 `ARCHITECTURE.md` §8.5（三条硬规则强制）；原 `core/SafeIO.kt` 已于 2026-12-01 删除，落地在各模块（下载 Worker 镜像轮换 / ScriptMarket 三级镜像 / RSS 实例容错） |
+| **外部输入防御** | 规则见 `ARCHITECTURE.md` #8.5（三条硬规则强制）；原 `core/SafeIO.kt` 已于 2026-12-01 删除，落地在各模块（下载 Worker 镜像轮换 / ScriptMarket 三级镜像 / RSS 实例容错） |
 | **免责声明文案** | `core/Disclaimer.kt` | `DISCLAIMER_TEXT`（设置页 + 脚本市场共用） |
 | **主页快捷条** | `MainActivity.kt` | `HomePageContent(onOpenModule=...)` |
 | **下载中心进入意图** | `downloader/DownloadManagerScreen.kt` | `DownloadCenterEntry.requestTab()/consumeInitialTab()` |

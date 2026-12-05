@@ -356,8 +356,8 @@ OpenAI 兼容接口（Ollama 同此路径）：配置 baseUrl/apiKey/model/系�
 5. 压缩包支持仅 zip 系（zip/cbz/jar/epub）与 PDF 页，**不支持 rar/7z 免解压**（即功能清单 #2）。
 6. **PDF 清晰度低于 WPS**（2026-12-01 用户实测）：Calm 用 `PdfRenderer` 以 **2x 固定倍率**渲染 + JPEG 90 存盘，低倍率下文字发糊；WPS 按屏幕 DPI 与缩放级别动态渲染（分辨率随缩放提升、用 LCD 子像素渲染）。候选改进：按 `displayMetrics.density` 计算倍率（通常需 2.5~3.5x）、改 `RENDER_MODE_FOR_PRINT`/`LCD`、提高 JPEG 质量或改 PNG、缩放时按当前倍率重渲。涉及 `files/PdfViewerScreen.kt:renderPdfPageToCacheFile` 与 `reader/comic/ComicReaderScreen.kt:renderPdfPageToCache`（**两处需同步改**）。
 7. **EPUB 单章仍无法完整查看** ✅ 已修复（2026-12-02）：`EpubReaderScreen` 原先按 spine 单文件加载，一章拆多个 xhtml 时只见片段。现改为按 NCX/nav 目录条目聚合：一个目录条目 = 一章，其 href 到下一个目录条目之间的全部文件合并渲染（`BookParser.extractEpubForWebView` 返回 `EpubViewChapter(title, files)`），章节数/标题/序号与纯文本模式一致；顺带修了嵌套 navPoint 解析（父节点吞第一个子节点，曾丢 8 条目录）。
-8. **UA 净化漏删末尾 `wv` 标记**（2026-12-02 发现，**待修**）：`identity/IdentityManager.kt:sanitizedDefaultUa` 只做 `.replace("; wv", "")`，但 Android 10+ 主流 WebView UA 形态是 `... Safari/537.36 wv`（**空格**分隔，非分号），导致 `wv` 标记在相当一部分设备上**未被剥离**——而该功能的用途正是避免站点识别 WebView 后降级（踩坑经验 §2 记录轻小说文库正文只显示 104 字符即此因）。修复：改为同时处理 `" wv"` 与 `"; wv"` 两种形态，并补 JVM 单测（注意 `WebSettings.getDefaultUserAgent` 依赖 Android，需先做可测性重构：把默认 UA 作为参数传入）。
-9. **阅读器加载中点击穿透到浏览器** ✅ 已修复（2026-12-03）：阅读器是叠在浏览器内容区上面的覆盖层，`openNovel` 把子模块置回 `NONE` 后底下重新组合出网页 WebView；加载态的阅读器内容区只有一圈进度指示器、没有 pointer-input，Compose 命中测试直接跳过它，点击落到网页上（表现为「加载中点屏幕，浏览器打开网页」）。修法：`Modifier.blockTouchPassthrough()` 挂到四个阅读器根节点 + 覆盖层打开期间内容区留空（见 §2.4、§7 约束 6）。正文渲染完成后原本没漏，只是因为 `SelectionContainer` 自带的 pointerInput 碰巧盖住了。
+8. **UA 净化漏删末尾 `wv` 标记**（2026-12-02 发现，**待修**）：`identity/IdentityManager.kt:sanitizedDefaultUa` 只做 `.replace("; wv", "")`，但 Android 10+ 主流 WebView UA 形态是 `... Safari/537.36 wv`（**空格**分隔，非分号），导致 `wv` 标记在相当一部分设备上**未被剥离**——而该功能的用途正是避免站点识别 WebView 后降级（踩坑经验 #2 记录轻小说文库正文只显示 104 字符即此因）。修复：改为同时处理 `" wv"` 与 `"; wv"` 两种形态，并补 JVM 单测（注意 `WebSettings.getDefaultUserAgent` 依赖 Android，需先做可测性重构：把默认 UA 作为参数传入）。
+9. **阅读器加载中点击穿透到浏览器** ✅ 已修复（2026-12-03）：阅读器是叠在浏览器内容区上面的覆盖层，`openNovel` 把子模块置回 `NONE` 后底下重新组合出网页 WebView；加载态的阅读器内容区只有一圈进度指示器、没有 pointer-input，Compose 命中测试直接跳过它，点击落到网页上（表现为「加载中点屏幕，浏览器打开网页」）。修法：`Modifier.blockTouchPassthrough()` 挂到四个阅读器根节点 + 覆盖层打开期间内容区留空（见 #2.4、#7 约束 6）。正文渲染完成后原本没漏，只是因为 `SelectionContainer` 自带的 pointerInput 碰巧盖住了。
 
 > 已清理（2026-11-29）：#2 `rewriteUrl` 改按 host 匹配 `github.com` + 全部 `*.githubusercontent.com` 子域；#3 移除 `fallbackToDestructiveMigration`（缺迁移宁可崩溃也不清数据，后续加列必须配 Migration）；#4 RSS 注释改准；#7 删除 `parseDocx`/`extractDocxBlocks`/`assembleDocxChapters` 死代码及 `UnifiedTextReaderView` 的 `{{tbl:}}` 渲染分支与 `ReaderTable`（Office 文档全走 OfficeDocumentReader）。#6/#8 已被 pptx-renderer 与 ScriptMarket 覆盖，不再列为问题。
 
@@ -394,7 +394,7 @@ OpenAI 兼容接口（Ollama 同此路径）：配置 baseUrl/apiKey/model/系�
 
 ### 8.2.1 数据备份与恢复（2026-12-02 立项，待实施）
 
-> 用户确认的完整需求。实现前先过 §8.5 防御性设计三条硬规则；UI 遵循「无感」原则——平时不打扰、操作简单。
+> 用户确认的完整需求。实现前先过 #8.5 防御性设计三条硬规则；UI 遵循「无感」原则——平时不打扰、操作简单。
 
 **① 常规数据导出**（书签 / 历史 / 设置 / 阅读进度；**不含下载记录**）
 
@@ -432,7 +432,7 @@ OpenAI 兼容接口（Ollama 同此路径）：配置 baseUrl/apiKey/model/系�
 - 性能：`UnifiedTextReaderView` 每段一个 `SelectionContainer` → 整列共享选择上下文
 - 长段落：超长段预切分（避免单个超大 Text 滑动/划词卡顿）
 - 进度精确化：段序号 → 字符偏移（跨章精确定位；标识改「书标识」兼容书源）
-- EPUB「原版排版」单章拆多文件看不全 ✅ 已修复（2026-12-02，按目录条目聚合，见 §7 已知问题 #7）
+- EPUB「原版排版」单章拆多文件看不全 ✅ 已修复（2026-12-02，按目录条目聚合，见 #7 已知问题 #7）
 
 **② 净化替换（正则规则，阶段 1）**
 - 规则：`ReplaceRule{ name, pattern, replacement(空=删除), enabled, scope }`；scope = 全局 + 每本书叠加；DataStore 持久化
@@ -476,9 +476,9 @@ OpenAI 兼容接口（Ollama 同此路径）：配置 baseUrl/apiKey/model/系�
 
 | 项 | 说明 | 备注 |
 |---|---|---|
-| **视频 H265/HEVC** | ✅ **方案 C 已实施**（2026-11-29）：设备编码能力探测 + 片源编码识别 + 错误分类 + 可读提示 + 自动降画质重试 + 结构化日志。**仍无软解**：设备不支持时只能提示用户切画质/换播放器。 | 软解方案见 §8.3.1；是否上线取决于日志统计的失败占比 |
-| **防御性设计（持续要求）** | 凡是「解析外部文件 / 抓外部网页 / 加载外部媒体」的入口，都必须具备：① 失败可见（用户能看到原因）② 降级路径 ③ 重试上限。**新增任何功能都要先过这一关**，详见 8.6。 | `SafeIO.kt` 已于 2026-12-01 删除，规则落地在各模块（见 §8.5.2） |
-| **包体积优化** | ✅ 图标子集化已完成（2026-11-29）：移除 material-icons-extended，换 core + 本地 `ui/icons/CalmIcons.kt`（58 个官方 path 数据，生成脚本抓取），**release APK 85MB → 76.9MB**。剩余大头：ML Kit ~30MB（必须保留）、Media3 ~10MB | **⚠️ 2026-12-06 用户决定：体积优化降为最低优先级**，R8 / shrinkResources / 图标清理 / abi-split 全部暂停；仅当软解 FFmpeg 让包体超 ~120MB 时被动重评。见 `Calm-后续规划-2026-12-06.md §四` |
+| **视频 H265/HEVC** | ✅ **方案 C 已实施**（2026-11-29）：设备编码能力探测 + 片源编码识别 + 错误分类 + 可读提示 + 自动降画质重试 + 结构化日志。**仍无软解**：设备不支持时只能提示用户切画质/换播放器。 | 软解方案见 #8.3.1；是否上线取决于日志统计的失败占比 |
+| **防御性设计（持续要求）** | 凡是「解析外部文件 / 抓外部网页 / 加载外部媒体」的入口，都必须具备：① 失败可见（用户能看到原因）② 降级路径 ③ 重试上限。**新增任何功能都要先过这一关**，详见 8.6。 | `SafeIO.kt` 已于 2026-12-01 删除，规则落地在各模块（见 #8.5.2） |
+| **包体积优化** | ✅ 图标子集化已完成（2026-11-29）：移除 material-icons-extended，换 core + 本地 `ui/icons/CalmIcons.kt`（58 个官方 path 数据，生成脚本抓取），**release APK 85MB → 76.9MB**。剩余大头：ML Kit ~30MB（必须保留）、Media3 ~10MB | **⚠️ 2026-12-06 用户决定：体积优化降为最低优先级**，R8 / shrinkResources / 图标清理 / abi-split 全部暂停；仅当软解 FFmpeg 让包体超 ~120MB 时被动重评。见 `Calm-后续规划-2026-12-06.md #四` |
 | **material-icons-extended 图标** | 尚未决定是清理还是保留。清理收益 5-8MB，代价是每个新图标要单独引入 | 暂缓，等功能稳定后再定 |
 | **单元测试扩充** | 现有 8 JVM + 5 设备用例，仅覆盖 `BookParser`。未覆盖的高风险区：`CalmDownloadWorker` 断点续传、`M3u8Downloader` 解密合并、`ArchiveHelper` 解压、`AiAssistantManager` SSE 流 | 建议只在「出过 bug 的地方」补回归测试，不追求覆盖率 |
 | **UI 精修** | 主题 token 统一、清除散落硬编码色 | 等功能完善后再做 |
@@ -497,7 +497,7 @@ OpenAI 兼容接口（Ollama 同此路径）：配置 baseUrl/apiKey/model/系�
 
 **决策依据**：`CalmPlaybackService` 当前 media3 **1.4.1**，而 nextlib 在 Maven Central 最早只发布到 `1.7.1-*`，无 1.4.x 版本。
 
-**⚠️ 2026-12-06 用户决定：软解走「最保底方案」，不考虑体积（+25~40MB）**——内置 FFmpeg 全量软解，三层兜底：外部播放器（已内置）→ 实时软解（NextLib/自建 FFmpeg decoder，硬解失败自动切换）→ 转码缓存（FFmpeg 转 H.264/AAC，与 media3 零耦合）。完整方案（选型/16KB 对齐/验收样本/工作量）见 `Calm-后续规划-2026-12-06.md §二`。**状态：暂不做**（2026-12-06 列为后续规划）。
+**⚠️ 2026-12-06 用户决定：软解走「最保底方案」，不考虑体积（+25~40MB）**——内置 FFmpeg 全量软解，三层兜底：外部播放器（已内置）→ 实时软解（NextLib/自建 FFmpeg decoder，硬解失败自动切换）→ 转码缓存（FFmpeg 转 H.264/AAC，与 media3 零耦合）。完整方案（选型/16KB 对齐/验收样本/工作量）见 `Calm-后续规划-2026-12-06.md #二`。**状态：暂不做**（2026-12-06 列为后续规划）。
 
 ### 8.4 功能闭环（✅ 5 条已全部实施，2026-11-29）
 
@@ -528,7 +528,7 @@ OpenAI 兼容接口（Ollama 同此路径）：配置 baseUrl/apiKey/model/系�
 > - **失败可见**：各解析/网络入口的用户可读错误提示（`RssReaderScreen` 实例容错等）
 > - **反爬/占位页识别**：各抓取入口内联判断
 >
-> 新增功能按 §8.5.3 自检清单逐条落实，**不要引用已删除的 `SafeIO.kt`**。
+> 新增功能按 #8.5.3 自检清单逐条落实，**不要引用已删除的 `SafeIO.kt`**。
 
 崩溃类问题的兜底见 `core/CrashReporter.kt`（全局捕获 → 文件 + 日志页一键导出）。
 

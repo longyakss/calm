@@ -36,7 +36,7 @@ import java.util.Locale
  * - CSV：书签 / 历史，Excel 可打开查看
  * 落盘：Download/Documents/（全盘权限）或应用专属目录（无权限）。
  *
- * 防御性（§8.5）：写文件失败抛可读异常，由 UI 展示；不静默吞错。
+ * 防御性（#8.5）：写文件失败抛可读异常，由 UI 展示；不静默吞错。
  */
 object DataBackup {
 

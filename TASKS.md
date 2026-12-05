@@ -178,14 +178,14 @@
 
 - **难度**：L ｜ **执行者**：V4 Pro ｜ **状态**：已立项
 - **内容**：规则管理（增删改查+开关+分组）+ 开源阅读规则导入 + 显示时净化
-- **上下文**：`ARCHITECTURE.md §8.2.2`、`reader/UnifiedTextReaderView.kt`、`core/JsonListStore.kt`
+- **上下文**：`ARCHITECTURE.md #8.2.2`、`reader/UnifiedTextReaderView.kt`、`core/JsonListStore.kt`
 - **为什么本地不行**：涉及新增模块、数据模型设计、跨文件改动
 
 ### T9. 翻页式分页
 
 - **难度**：L ｜ **执行者**：V4 Pro ｜ **状态**：方案已落档
 - **内容**：TextMeasurer 分页引擎 + HorizontalPager + 页码进度 + TTS/书签兼容
-- **上下文**：`ARCHITECTURE.md §8.2.3`
+- **上下文**：`ARCHITECTURE.md #8.2.3`
 - **为什么本地不行**：渲染核心重写，需大量设计判断
 
 ### T10. 网页书源
@@ -210,12 +210,12 @@
 
 ## 四、已完成（参考）
 
-- ✅ UA 净化漏删 wv（2026-12-03，见 ARCHITECTURE §7 #8）
+- ✅ UA 净化漏删 wv（2026-12-03，见 ARCHITECTURE #7 #8）
 - ✅ 数据备份与恢复（阶段 A/B/C/D）
 - ✅ 阅读器性能改进（SelectionContainer、长段落、进度精确化）
 - ✅ EPUB 单章拆多文件
 - ✅ AI Ollama 兼容修复
-- ✅ 文件管理器多选失效 + 分类页删除后不刷新（2026-12-05，`ef00486` + `ac46ccd`，真机验证通过，见 §二·五 B1）
+- ✅ 文件管理器多选失效 + 分类页删除后不刷新（2026-12-05，`ef00486` + `ac46ccd`，真机验证通过，见 #二·五 B1）
 - ✅ 批次 2：剩 3 处手写 JSON 列表迁到 `JsonListStore`（2026-12-05，`bbb3266`
   —— `RssSourceStore` / `ScriptMarket.installedStore` / `BookshelfStore`）
 - ✅ 批次 3：12 个 JS 常量迁到 `assets/js/` 运行时读取（2026-12-05，`a950c7d`

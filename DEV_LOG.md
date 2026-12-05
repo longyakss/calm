@@ -28,7 +28,7 @@ P0 多选修复（`ef00486`）本次在真机 `dc513474`（Xiaomi 23127PN0CC / A
 `LaunchedEffect(browseMode, refreshTick)` 在分类模式下重扫，与目录分支共用同一套刷新信号；
 重扫后把 `selected` 收敛到仍存在的文件，避免残留已删除路径。
 
-**这印证了 HANDOFF §七第 2 条**（「`selected` 赋值成功 ≠ UI 会变」）的推广版本：
+**这印证了 HANDOFF #七第 2 条**（「`selected` 赋值成功 ≠ UI 会变」）的推广版本：
 **刷新信号成功 ≠ 当前分支会重绘**。`ef00486` 修的是「操作栏没接到分类分支」，
 这次是「刷新信号没接到分类分支」，同一类缺陷的第二次实例。
 
@@ -75,7 +75,7 @@ P0 多选修复（`ef00486`）本次在真机 `dc513474`（Xiaomi 23127PN0CC / A
   其余 12 处走 `evaluateJavascript`，一律不加。
 
 **两处与 spec 原文的偏差（我确认可接受）**：
-1. spec §3.5 期望 12 处调用，实际 13 处 —— 因为 §2.4 和 §2.5 都要求读 `image_scan.js`
+1. spec #3.5 期望 12 处调用，实际 13 处 —— 因为 #2.4 和 #2.5 都要求读 `image_scan.js`
    （抓图与漫画扫图共用同一脚本）。按逐文件指令执行是对的，是 spec 自身的计数算错了。
 2. `ResourceSnifferSheet.kt` / `WebReaderModeSheet.kt` 原为 `w/mixed` 行尾，
    被 edit 工具规范化为 `w/crlf` 与 `w/lf`。已核对 diff 仅 2 增 20 删 / 2 增 19 删，
@@ -83,7 +83,7 @@ P0 多选修复（`ef00486`）本次在真机 `dc513474`（Xiaomi 23127PN0CC / A
 
 ### 子代理策略：配置这次生效了
 
-HANDOFF §三 记的 `subagent-model-selection-settings` 本会话验证有效：
+HANDOFF #三 记的 `subagent-model-selection-settings` 本会话验证有效：
 `list_subagent_models(provider="workbuddy")` 返回 `hy4flash-free` 与 `deepseek-v4.1-flash`，
 派子代理时指定 `model="hy4flash-free"` 成功执行，未报 `not allowed for this Session`。
 **确认了「策略在 `agent/created` 时写入会话、不追溯已存在会话」的判断是对的。**
@@ -124,7 +124,7 @@ HANDOFF §三 记的 `subagent-model-selection-settings` 本会话验证有效�
 2. 点文件 B → 应变「已选 2 项」且 B 有勾选图标
 3. 分别试「复制 / 移动 / 删除 / 压缩」，看哪一步失败、toast 是什么
 
-已写入 `TASKS.md §二·五 B1`。**本次未改任何代码**。
+已写入 `TASKS.md #二·五 B1`。**本次未改任何代码**。
 ## 2026-12-05｜重构批次 5/6：HttpBridge 合并、容器协程域结构化、重试循环合并
 
 承接同日的 Code Review 重构（前 4 批见下方条目）。三个 commit。
@@ -275,7 +275,7 @@ while+catch+delay 除上限与标签外逐字相同 → 一个 `withRetry(maxAtt
 - 本会话沙箱一开始禁止 Gradle 写 `~/.gradle` 锁文件，只好先申请提权；后来会话策略改为完全访问。
 - `androidx.lifecycle.lifecycleScope` 在本工程解析不到（`FragmentActivity` 下未引入该扩展），改为 Application 级作用域，反而更合适（身份态是进程级的）。
 
-**验证**：`./gradlew :app:testDebugUnitTest` 全绿（8 个测试类 / 72 用例，新增 `FileTypesTest` 9 例）+ `:app:assembleDebug` 成功。**下载链路（直链续传 / m3u8 / YouTube 双流 / B 站 / 断网恢复）仍需真机或 MuMu 手测**，清单见 `Calm-重构执行计划.md` §四 第 3 批。
+**验证**：`./gradlew :app:testDebugUnitTest` 全绿（8 个测试类 / 72 用例，新增 `FileTypesTest` 9 例）+ `:app:assembleDebug` 成功。**下载链路（直链续传 / m3u8 / YouTube 双流 / B 站 / 断网恢复）仍需真机或 MuMu 手测**，清单见 `Calm-重构执行计划.md` #四 第 3 批。
 
 ## 2026-12-03｜修复：阅读器加载中点屏幕触发浏览器打开网页（触摸穿透）
 
@@ -293,7 +293,7 @@ while+catch+delay 除上限与标签外逐字相同 → 一个 `withRetry(maxAtt
 - 新增 `ui/TouchIsolation.kt`：`Modifier.blockTouchPassthrough()`，一个空的 `pointerInput`。节点被命中后父容器不再向后测试，但事件不消费，子节点手势照常。挂到 `NovelReaderScreen` / `EpubReaderScreen` / `ComicReaderScreen` / `OfficeDocumentReader` 根节点（放在 padding 类修饰符之前，才盖得住留白）。
 - `MainActivity`：`readerOverlayOpen`（小说/漫画/外部电子书覆盖层打开期间）时内容区只放 `Spacer`，不再把浏览器页/主页组合在底下。
 - 新增设备测试 `app/src/androidTest/.../ui/TouchIsolationTest.kt`（3 例：无隔离时确实穿透 / 有隔离不穿透 / 不影响覆盖层内子节点点击），为此加了 `androidTestImplementation("androidx.compose.ui:ui-test-junit4")`（仅测试依赖，不进 APK）。
-- 文档：`ARCHITECTURE.md` §2.4 / §7 约束 6 / 已知问题 #9，`CODE_MAP.md`。
+- 文档：`ARCHITECTURE.md` #2.4 / #7 约束 6 / 已知问题 #9，`CODE_MAP.md`。
 
 **验证**（calm_api35 模拟器；探针：本地 dufs 起一个整屏都是链接的网页 A → B，顶部网址胶囊标题 `PAGE-A`↔`CLICKED-B` 发生翻转即判定穿透）
 - **修复前**：打开书 0.4s 后点内容区中心 → 胶囊 `PAGE-A → CLICKED-B`，复现。
@@ -312,7 +312,7 @@ while+catch+delay 除上限与标签外逐字相同 → 一个 `withRetry(maxAtt
 ## 2026-12-02｜修复 UA 净化漏删末尾 wv（真实 bug）+ 本地模型 qwen3-coder:30b 能力实测
 
 **① 修复 UA 净化 bug**（`identity/IdentityManager.kt`）
-- **现象**：`sanitizedDefaultUa` 只做 `.replace("; wv", "")`，但 Android 10+ 主流 WebView UA 末尾是 `"... Safari/537.36 wv"`（**空格**分隔），wv 标记未被剥离 → 站点仍识别为 WebView 并降级（踩坑经验 §2 的「轻小说文库正文只显示 104 字符」即此因）。实测 4 种真实 UA 形态，仅「末尾空格 wv」这一种失效。
+- **现象**：`sanitizedDefaultUa` 只做 `.replace("; wv", "")`，但 Android 10+ 主流 WebView UA 末尾是 `"... Safari/537.36 wv"`（**空格**分隔），wv 标记未被剥离 → 站点仍识别为 WebView 并降级（踩坑经验 #2 的「轻小说文库正文只显示 104 字符」即此因）。实测 4 种真实 UA 形态，仅「末尾空格 wv」这一种失效。
 - **修法**：抽出纯函数 `sanitizeUa(raw)`（可 JVM 单测），同时处理 `; wv` / ` wv` 两种形态 + 兜底删 `Version/4.0` + 连续空白折叠 + trim。
 - **验证**：新增 `UaSanitizeTest`（8 个用例，覆盖末尾空格/分号/括号内三种 wv 位置 + 干净 UA 不变 + 空串不崩）；全量单测 + assembleDebug + lint 全绿。
 
@@ -406,11 +406,11 @@ while+catch+delay 除上限与标签外逐字相同 → 一个 `withRetry(maxAtt
 
 **验证**：`:app:assembleDebug :app:testDebugUnitTest :app:lintDebug` 全绿（21 测试全过）。拆章用真实样本「反惰性」（51 个 spine 文件、含 `_split_NNN` 拆章）核对结构。
 
-**待办**：翻页式分页（技术方案已落档 §8.2.3）；EPUB「原版排版」WebView 模式的拆章聚合（纯文本模式已修）。
+**待办**：翻页式分页（技术方案已落档 #8.2.3）；EPUB「原版排版」WebView 模式的拆章聚合（纯文本模式已修）。
 
 ## 2026-12-02｜数据备份与恢复：阶段 A 本地导出
 
-**背景**：用户确认的备份需求（`ARCHITECTURE.md §8.2.1`）。本阶段先落地「常规数据本地导出」。
+**背景**：用户确认的备份需求（`ARCHITECTURE.md #8.2.1`）。本阶段先落地「常规数据本地导出」。
 
 **做了什么**
 - `core/DataBackup.kt`（新）：导出核心。书签/历史/设置/阅读进度 → JSON（全量恢复）+ 书签 HTML（Chrome/Edge/Firefox 可导入）+ CSV（书签/历史，Excel 可看）；落盘 `Download/Documents/`（全盘权限）或应用专属目录。
@@ -442,12 +442,12 @@ while+catch+delay 除上限与标签外逐字相同 → 一个 `withRetry(maxAtt
 - `AndroidManifest.xml:44` AppLinkUrlError —— 视频/音频 VIEW 过滤器含 http/https scheme（用于「用其他应用打开」候选，非 App Link），加 `tools:ignore="AppLinkUrlError"` 并注释说明。
 - `core/WebDebugBridge.kt:47` UnspecifiedRegisterReceiverFlag —— `<33` 分支的 2 参 registerReceiver 改 `ContextCompat.registerReceiver(..., RECEIVER_EXPORTED)`，删掉 SDK 分支（ContextCompat 内部处理）。
 - `MainActivity.kt` RestrictedApi ×3 —— 覆盖 `ComponentActivity.dispatchKeyEvent`（音量键翻页是有意覆盖），加 `@SuppressLint("RestrictedApi")`。
-- `media/FloatingVideoWindow.kt:139` UnsafeOptInUsageError —— 缺 `import androidx.annotation.OptIn`，导致 `@OptIn` 落到 kotlin.OptIn 不生效（正是踩坑经验 §1.3 的坑）；补 import。
+- `media/FloatingVideoWindow.kt:139` UnsafeOptInUsageError —— 缺 `import androidx.annotation.OptIn`，导致 `@OptIn` 落到 kotlin.OptIn 不生效（正是踩坑经验 #1.3 的坑）；补 import。
 - `media/PlaybackDiagnostics.kt:89` UnsafeOptInUsageError —— `codecOf` 用 `MimeTypes.VIDEO_VP9`（UnstableApi）无 opt-in；补 `@OptIn(UnstableApi::class)`。
 
 **验证**：`:app:assembleDebug :app:testDebugUnitTest :app:lintDebug` 一次全绿（BUILD SUCCESSFUL）。
 
-**同时**：数据备份与恢复需求已写入 `ARCHITECTURE.md §8.2.1`（用户确认的完整规格，待实施）。
+**同时**：数据备份与恢复需求已写入 `ARCHITECTURE.md #8.2.1`（用户确认的完整规格，待实施）。
 
 ## 2026-12-01｜安全护栏改造 + dsh 迁移准备（无业务代码改动）
 
@@ -458,7 +458,7 @@ while+catch+delay 除上限与标签外逐字相同 → 一个 `withRetry(maxAtt
 - 项目文档从工作区根目录迁入仓库根（commit `2b42f30`）：dsh 按 .git 定位自动加载仓库根 AGENTS.md；文档从此有 git 版本，改错可回退
 - `AGENTS.md` 重写：① commit 门禁改为「单测全绿才 commit，失败停下报告」② 新增禁区节（`../calm-旧版备份/`、`../ClashHelper/`、`../archive/`、keystore 一律只读）③ 新增会话环境分工表（dsh 接触不到 MuMu/签名，验证以编译+单测为准）④ 修正 SafeIO 引用、文件数 86
 - 新增 `AI-分工守则.md`：flash 级模型允许/禁止清单、主力模型流程、共同红线、workbuddy-connect 版本匹配备忘、故障回退（`git reset --hard safe-<标签>`）
-- `ARCHITECTURE.md` 过期校正：代码规模 86 文件/25.4k 行、删 QR_CODE 行、修正 §3.1「fallbackToDestructiveMigration」前后矛盾（实际已移除）、§8.5 SafeIO 落地方式改为各模块实现；`CODE_MAP.md` 删二维码两行、SafeIO 行改写、SubModule 行号 192→194
+- `ARCHITECTURE.md` 过期校正：代码规模 86 文件/25.4k 行、删 QR_CODE 行、修正 #3.1「fallbackToDestructiveMigration」前后矛盾（实际已移除）、#8.5 SafeIO 落地方式改为各模块实现；`CODE_MAP.md` 删二维码两行、SafeIO 行改写、SubModule 行号 192→194
 - `libs.versions.toml` 顶部加警告（[libraries] 未接入 build.gradle.kts）并把版本同步为实际值，消除弱模型照 catalog 改版本的陷阱
 - 修复 `Calm-踩坑经验.md` 里的真实 NUL 字节（正是本文件自己记载的「heredoc 把 \0 写成真 NUL」坑的真实再现），还原为字面 `\0`，原文件备份 `.bak`
 - 根目录 4 个一次性 patch_*.py 移入 `archive/`
@@ -503,7 +503,7 @@ while+catch+delay 除上限与标签外逐字相同 → 一个 `withRetry(maxAtt
 
 ## 2026-11-30｜功能清单 #11/#12/#13/#14/#16 五项实施
 
-**做了什么**（§8.2 剩余可实施项一次跑完，逐项独立 commit）
+**做了什么**（#8.2 剩余可实施项一次跑完，逐项独立 commit）
 - **#16 下载限速**（003b855）：`DownloadSpeedLimit` 全局令牌桶 + `DownloadSettings` DataStore；三个读循环（分段/单流/多镜像直传）按实际读字节调用 `onBytes`，超速同步休眠；下载中心顶栏限速按钮（不限/128KB/s~4MB/s），Worker 启动时恢复。单任务限速未做（全局限速已覆盖主要诉求）
 - **#13 目录跳转**（5926a20）：`parseEpubToc` 解析 NCX 2.0 + EPUB3 nav 得到真实目录标题（替代「章节N」/\<title\>）；目录弹层打开时 scrollToItem 定位当前章。docx/pptx 是 WebView 整文档渲染无章节结构，不适用
 - **#12 进度/书签/划线**（a1d22d8）：`ReaderMarks` 每书 DataStore（路径 sha1 为 key）；UnifiedTextReaderView 支持外部 listState / markedParagraphs 划线高亮 / 长按浮条「书签」；NovelReaderScreen 底栏上方段内进度 Slider（拖动跳段、滚动跟随）、底栏书签按钮、顶栏书签列表弹窗（跳章节+段落/删除）
@@ -607,7 +607,7 @@ scrollTo → 等重排 200ms → PixelCopy(request(window, srcRect, bmp, cb, han
 
 **做了什么**
 - **图标子集化**：移除 `material-icons-extended`（7000+ 图标），换 `material-icons-core` + 本地 `ui/icons/CalmIcons.kt`（58 个缺失图标，path 数据从 google/material-design-icons 官方仓库 Apache-2.0 抓取，脚本自动生成）。20 个文件 105 处 `Icons.Default/Filled/AutoMirrored.Filled.X` → `CalmIcons.X`。**release APK 85MB → 76.9MB**。以后缺图标：把名字加进生成脚本重跑即可（camel→snake_case + Replay10/Forward10 特例）。
-- **五条功能闭环**（详见 ARCHITECTURE §8.4 表格）：
+- **五条功能闭环**（详见 ARCHITECTURE #8.4 表格）：
   1. 下载→书架：已完成电子书未入架时下载中心顶部横幅一键加入
   2. 阅读→划词：段落长按浮出翻译/AI解释/复制条，翻译失败回落 AI 翻译
   3. RSS→AI 总结：详情顶栏按钮复用 AiSummaryDialog
@@ -627,14 +627,14 @@ scrollTo → 等重排 200ms → PixelCopy(request(window, srcRect, bmp, cb, han
 - 图标子集化首装发现部分图标渲染成**实心方块**：material SVG 常带 `d="M0 0h24v24H0z" fill="none"` 画布占位路径，生成器强制填黑所致。修正为跳过 `fill="none"` 路径后全部正常（commit e535c7d）。
 - 已验证：主页/底栏图标渲染 ✅、下载中心四 tab ✅、书架空态 ✅、历史→稍后读（Toast + 书签「稍后读」分组出现）✅。
 
-## 2026-11-29｜清理 ARCHITECTURE §7 已知问题（#2/#3/#4/#7）
+## 2026-11-29｜清理 ARCHITECTURE #7 已知问题（#2/#3/#4/#7）
 
 **做了什么**
 - `NetworkClient.rewriteUrl`：原来 `startsWith` 判 github.com + 一行重复的 githubusercontent.com（还漏 raw/gist 子域）。改成按 host 精确匹配 `github.com` + 全部 `*.githubusercontent.com` 子域，无效 URL 不改写。
 - `DownloadDatabase`：移除 `fallbackToDestructiveMigration`——它会让缺迁移时静默清空下载任务表，覆盖掉已有 Migration 的保护意义。后续加列必须配 Migration，缺了就崩（大声暴露）。
 - 删除 `BookParser.parseDocx` 全链路死代码（parseDocx/extractDocxBlocks/assembleDocxChapters/DOCX_* 常量/DocxBlock），及 `UnifiedTextReaderView` 的 `{{tbl:}}` 渲染分支与 `ReaderTable`——docx 已全部路由到 OfficeDocumentReader（docx-preview），纯文本表格方案无生产者。
 - `RssReaderScreen` 注释 `ReaderScene.RSS_READER` → `RSS`。
-- ARCHITECTURE.md §7 已知问题清到只剩 rar/7z（= 功能清单 #2）；#6/#8 已被 pptx-renderer 与 ScriptMarket 覆盖，一并移除。
+- ARCHITECTURE.md #7 已知问题清到只剩 rar/7z（= 功能清单 #2）；#6/#8 已被 pptx-renderer 与 ScriptMarket 覆盖，一并移除。
 
 **改动文件**：`NetworkClient.kt`、`downloader/DownloadDatabase.kt`、`plugins/RssReaderScreen.kt`、`reader/UnifiedTextReaderView.kt`、`reader/novel/BookParser.kt`（-286 行）
 
@@ -670,7 +670,7 @@ scrollTo → 等重排 200ms → PixelCopy(request(window, srcRect, bmp, cb, han
 ## 2026-11-29｜播放器 H265 方案 C：故障诊断 + 失败可见 + 降画质重试
 
 **做了什么**
-- 调研了 4 个 H265 软解方案（写入 ARCHITECTURE §8.3.1），结论：先做零体积的「探测+提示」，软解按日志统计决定。
+- 调研了 4 个 H265 软解方案（写入 ARCHITECTURE #8.3.1），结论：先做零体积的「探测+提示」，软解按日志统计决定。
 - 新增 `PlaybackDiagnostics`：设备编码能力探测、片源编码识别（Format/文件/URL）、ExoPlayer 错误分类、用户可读文案、结构化日志。
 - 全屏播放器：**首次有了错误处理**（此前完全空白，黑屏无提示），错误弹窗含「重试 / 切换低画质 / 外部播放器」。
 - 小窗播放器：错误以浮层显示，同样带重试与外部播放出口。
@@ -703,7 +703,7 @@ sdk=32 dev=Xiaomi_24031PN0DC hevc=true/false url=... note=ui=floating
 
 **做了什么**
 - 用户明确要求：**后续新增小功能时也要考虑防御性设计**，并写入规划。
-- 在 `ARCHITECTURE.md` 新增 **§8.5 防御性设计规范（长期约束 · 新功能必须遵守）**：
+- 在 `ARCHITECTURE.md` 新增 **#8.5 防御性设计规范（长期约束 · 新功能必须遵守）**：
   - 三条硬规则表（失败可见 / 降级路径 / 重试上限），每条都配了本项目真实反例
   - `core/SafeIO.kt` 的使用示例
   - **7 条新功能自检清单**（网络请求、文件解析、第三方库、长耗时、降级、落盘、异常边界）
@@ -711,7 +711,7 @@ sdk=32 dev=Xiaomi_24031PN0DC hevc=true/false url=... note=ui=floating
 - `AGENTS.md` 新增「防御性设计(新增功能强制)」章节——每次会话自动加载，不会被遗忘。
 
 **改动文件**
-- `ARCHITECTURE.md`（§8.3 计划表加一行 + 新增 §8.5，原 §8.5 顺延为 §8.6）
+- `ARCHITECTURE.md`（#8.3 计划表加一行 + 新增 #8.5，原 #8.5 顺延为 #8.6）
 - `AGENTS.md`（新增强制章节）
 
 ---

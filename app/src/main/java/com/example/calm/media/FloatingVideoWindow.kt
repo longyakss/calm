@@ -154,7 +154,7 @@ fun FloatingVideoOverlay(
     var isPlayingNow by remember { mutableStateOf(true) }
     var speed by remember { mutableFloatStateOf(1.0f) }
     var showSpeedMenu by remember { mutableStateOf(false) }
-    // 解码模式：本轮只做展示（软解未接入，见 ARCHITECTURE §8.3.1）
+    // 解码模式：本轮只做展示（软解未接入，见 ARCHITECTURE #8.3.1）
     var decoderLabel by remember { mutableStateOf("系统解码") }
 
     // 独立播放器实例：url 变化即重建，关闭即释放
