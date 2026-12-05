@@ -1,0 +1,1 @@
+(function(){var nodes=[];document.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,span').forEach(function(el){if(el.closest('.calm-trans'))return;var t=(el.childElementCount===0?el.textContent:'').trim();if(t&&t.length>0&&t.length<500)nodes.push(t);});return JSON.stringify(nodes.slice(0,150));})();

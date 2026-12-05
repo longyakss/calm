@@ -1,0 +1,1 @@
+(function(){if(window.__calmSelHook)return;window.__calmSelHook=true;var timer=null;document.addEventListener('selectionchange',function(){if(timer)clearTimeout(timer);timer=setTimeout(function(){var s=window.getSelection?String(window.getSelection()):'';s=s.trim();if(s&&s.length<=300){if(window.CalmBridge)window.CalmBridge.onTextSelected(s);}},400);},false);})();

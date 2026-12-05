@@ -1,0 +1,1 @@
+(function(){document.querySelectorAll('.calm-trans').forEach(function(d){d.remove();});})();

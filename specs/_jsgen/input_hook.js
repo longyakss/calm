@@ -1,0 +1,1 @@
+(function(){document.addEventListener('contextmenu',function(e){var el=e.target;if(el&&(el.tagName==='INPUT'||el.tagName==='TEXTAREA')){if(window.CalmBridge){window.CalmBridge.onInputLongPressed(location.hostname||'unknown',el.type||'text');}}},true);})();
