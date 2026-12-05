@@ -116,10 +116,13 @@ dependencies {
 
     // 9. 压缩包解压 Zip4j (文件管理解压与批量抓图打包)
     implementation("net.lingala.zip4j:zip4j:2.11.5")
-    implementation("com.github.junrar:junrar:7.5.5") // RAR4 免解压(功能清单 #2;RAR5 不支持)
+    // 7.5.5 → 7.6.1（2026-12-06 安全升级：7.5.5 存在已披露漏洞，需 ≥7.5.10；7.6.1 为 7.x 末版，
+    // 避免跨大版本 8.x 的 API 变更）。RAR4 免解压(功能清单 #2;RAR5 不支持)
+    implementation("com.github.junrar:junrar:7.6.1")
     implementation("org.apache.commons:commons-compress:1.26.2") // 7z 免解压
     implementation("commons-io:commons-io:2.15.1") // compress 1.26 必需运行时依赖
-    implementation("org.apache.commons:commons-lang3:3.14.0")
+    // 2026-12-06 移除 commons-lang3：全项目零引用（grep commons.lang3 无命中），
+    // 且不属于 commons-compress 的传递依赖，删除后不影响 7z 解压。
 
     // 10. Google ML Kit 离线双语翻译 + 语言检测 (支撑阶段六网页翻译)
     implementation("com.google.mlkit:translate:17.0.3")
