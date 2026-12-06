@@ -1,0 +1,41 @@
+#!/bin/sh
+# ============================================================
+#  pre-commit 门 —— 把「验证」从人的纪律变成机器的门
+#
+#  为什么需要它（E-013）：
+#    验证做了、报了干净，但跑在最后一次修改【之前】。
+#    这是 TOCTOU 的单线程版本：check 与 use 之间插了一次写操作。
+#
+#  挂载方式：git config core.hooksPath .githooks
+#  注意：Git for Windows 用 sh 执行 hook，所以这里必须是 POSIX shell，
+#       再转发给 PowerShell 脚本（比写纯 sh 更好维护）。
+# ============================================================
+
+REPO=$(git rev-parse --show-toplevel)
+
+# 找到 PowerShell（优先 pwsh，退回 powershell.exe）
+if command -v pwsh >/dev/null 2>&1; then
+    PS_BIN="pwsh"
+elif command -v powershell.exe >/dev/null 2>&1; then
+    PS_BIN="powershell.exe"
+else
+    echo "verify-gate: 找不到 PowerShell，跳过检查（请手动跑 scripts/verify-gate.ps1）" >&2
+    exit 0
+fi
+
+echo "--- verify-gate (pre-commit) ---"
+
+# -Quick：只跑轻量检查。gradle 单测太慢，不适合放 pre-commit；
+# 需要全量时手动跑 scripts/verify-gate.ps1 -All
+"$PS_BIN" -NoProfile -ExecutionPolicy Bypass -File "$REPO/scripts/verify-gate.ps1" -Quick
+CODE=$?
+
+if [ "$CODE" -ne 0 ]; then
+    echo ""
+    echo "提交被拒绝：verify-gate 未通过。"
+    echo "  修好后重跑；或 git commit --no-verify 显式跳过（跳过需在报告中说明原因）。"
+    exit 1
+fi
+
+echo "--- verify-gate OK ---"
+exit 0
