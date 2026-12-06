@@ -9,6 +9,48 @@
 > **写什么**：为什么这样改（决策依据）、踩到的坑与解法、影响到的其他模块。
 > **不写**：逐行 diff（git 里有）、纯状态同步。
 
+## 2026-12-06（深夜）｜定版清单 #10 + #13 落地（密码库零风险两件 + 文件管理第 1 批）
+
+用户指示「做 13-10」，按安全优先顺序先 #10 后 #13，共三个 commit（`145c596` / `7620e3a`）。
+
+### #10 密码库零风险两件（`145c596`）
+
+- **M2 备份排除**：`backup_rules.xml` / `data_extraction_rules.xml` 原是 Android Studio 的**空模板占位**
+  （只有注释、无规则），且 manifest 根本没挂 `fullBackupContent` / `dataExtractionRules` 两个属性。
+  本次填了真实排除规则（`calm_vault.enc` + `calm_vault_prefs.xml`）+ manifest 接线。
+  → 修复「换机恢复后 Keystore 密钥不存在、库永久打不开」的隐患。
+- **L1 尝试限制**：新增纯函数 `vault/MasterLockPolicy.kt`（第 5/10/20 次失败分别冻结 1s/5s/30s，封顶）。
+  `verifyMasterPassword` 在冻结期内直接拒绝比对哈希、成功清零；解锁失败提示剩余秒数。
+  **不碰 AGENTS.md 禁区 `VaultCryptoManager.kt`**（加密核心零改动）。
+- 新增 `MasterLockPolicyTest` 覆盖阈值 + 取整。
+
+### #13 文件管理第 1 批（`7620e3a`）
+
+- **回收站 F2**：新增 `files/TrashStore.kt`，删除从 `deleteRecursively` 永久删除改为**软删除**
+  （移到 `filesDir/.trash/<id>_<原名>` + DataStore 索引）。跨文件系统走「复制+删除」降级（回收站在内部存储、
+  源在外部存储，rename 不可靠）；还原原路径被占用时自动 `uniqueChild` 改名；保留 30 天可配、
+  `purgeExpired` 超期清理。删除确认框加「彻底删除（不进回收站）」勾选；「更多」菜单加回收站入口
+  （还原/彻底删除/清空/占用统计）。
+- **全盘搜索 F1**：搜索框加「深度」开关，开启后递归扫当前目录及子目录；`LaunchedEffect` 键变更
+  自动取消上一次扫描（可取消，满足「退出即停」）；500 条上限 + 截断提示；跳过 `.trash` 等点开头目录。
+  `deepSearch` 抽成 internal 供单测。
+- **冲突策略 F6**：粘贴遇同名改弹五选（覆盖/跳过/重命名/全部覆盖/全部跳过），不再静默改名；
+  `pasteFile` 加 `conflict` 参数（默认 `RENAME` 向后兼容），SKIP 返回 true 表示「主动跳过≠失败」。
+- 新增 `FileSearchTest` 覆盖递归/忽略大小写/跳点目录/上限截断。
+
+### 踩的坑（记下来避免重犯）
+
+1. **when 分支里 `if(...); expr` 不合法**：Kotlin 的 when 分支要写多语句用块体 `{ }`，不能写
+   `if (x) f(); y` 这种分号串联——`Expecting an element` 编译错误。需改 `{ if (x) f(); y }`。
+2. **编辑大文件时误删相邻 import**：改 import 区时把 `androidx.compose.ui.graphics.Color` 连带给删了，
+   编译前用 read 复查 import 区才发现。教训：改动 import 块后回看有没有把相邻行一起带走。
+3. **`@Composable` 里「无意义 no-op」是自己的插入噪声**：写 TrashScreen 时误留 `busy = false // no-op`，
+   `busy` 根本不在该作用域。写完要通读一遍找这种残留。
+
+> **未做/待办**：#13 的 UI 未真机回归（MuMu 本会话未上线）；TrashStore 的 `purgeExpired`
+> 尚未接入启动清理（需在 CalmApp.onCreate 挂一次）；#13 第 2 批（SAF 回退栈 / 分类扫描加深+缓存 /
+> 多标签）留待后续。
+
 ## 2026-12-06（晚）｜远程配置通道落地（定版 #2）
 
 `docs/planning/Calm-后续规划-2026-12-06.md` 章节十五「必须做」第 4 项，由 V4 Pro 执行。
