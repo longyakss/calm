@@ -158,6 +158,58 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify-tracking.ps1 
 6. 把结论写进本文档的「复查记录」
 ```
 
+### 7.1 定时提醒（已配置）
+
+**2026-12-08 22:00 会自动弹窗提醒**，不依赖 DSH 会话是否打开。
+
+| 项 | 值 |
+|---|---|
+| 计划任务名 | `Calm-验证机制复查` |
+| 触发时间 | 2026-12-08 22:00（一次性） |
+| 执行脚本 | `scripts/remind-verify-review.ps1` |
+| 日志 | `build/reminders/verify-review.log` |
+
+**管理命令**：
+
+```powershell
+# 查看任务
+Get-ScheduledTask -TaskName 'Calm-验证机制复查'
+
+# 立即测试（不等 12-08）
+Start-ScheduledTask -TaskName 'Calm-验证机制复查'
+
+# 改时间
+powershell -File scripts\install-review-reminder.ps1 -Time '2026-12-10 22:00'
+
+# 删除
+powershell -File scripts\install-review-reminder.ps1 -Remove
+```
+
+**弹窗内容**（已实测）：
+```
+Calm 验证机制复查（12-08 到期）
+
+2026-12-06 建立的 5 个验证机制，今天该评估效果了。
+
+【当前数据】        ← 自动采集，非静态文本
+  · 单测 105 个（失败 0）
+  · 行覆盖 4.9%
+  · 拦截 6 / 漏掉 0 / 误报 1
+
+【要做的 4 件事】   ← 跑 Report / 读 events / 对照判定表 / 填表提交
+【重点检查】        ← miss 不为 0 不等于没盲区等三条
+【操作】            ← 直接给出 cd 命令和文档路径
+
+[本次不再提醒] [打开追踪文档] [知道了（稍后处理）]
+```
+
+> **为什么用 Windows 计划任务而不是 DSH 的 schedule_create**：
+> `schedule_create` 只在 DSH 会话里排队，DSH 没开就看不到；
+> Windows 计划任务与 DSH 无关，开机就会执行。
+
+> **为什么用 MessageBox 而不是 Toast**：
+> Toast 几秒就消失，两天后回来很容易错过；这个弹窗会一直等到点击。
+
 ---
 
 ## 八、复查记录
