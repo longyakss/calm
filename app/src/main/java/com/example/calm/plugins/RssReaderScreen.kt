@@ -448,10 +448,24 @@ fun RssReaderScreen(
                             rsshubInstance = instanceInput.trim().trimEnd('/')
                         }
                         showInstanceDialog = false
+                        Toast.makeText(context, "实例已保存", Toast.LENGTH_SHORT).show()
                     }
                 ) { Text("保存") }
             },
-            dismissButton = { TextButton(onClick = { showInstanceDialog = false }) { Text("取消") } }
+            dismissButton = {
+                Row {
+                    // 重置为默认实例：改错时不必手敲回默认地址
+                    TextButton(onClick = {
+                        scope.launch {
+                            RssHubConfig.saveInstance(context, RssHubConfig.DEFAULT_INSTANCE)
+                            rsshubInstance = RssHubConfig.DEFAULT_INSTANCE
+                        }
+                        instanceInput = RssHubConfig.DEFAULT_INSTANCE
+                        Toast.makeText(context, "已重置为默认实例", Toast.LENGTH_SHORT).show()
+                    }) { Text("恢复默认", fontSize = 12.sp) }
+                    TextButton(onClick = { showInstanceDialog = false }) { Text("取消") }
+                }
+            }
         )
     }
 

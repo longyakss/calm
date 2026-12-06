@@ -30,6 +30,7 @@ fun AiSettingsSheet(onDismiss: () -> Unit) {
     var loadingModels by remember { mutableStateOf(false) }
     var modelOptions by remember { mutableStateOf<List<String>>(emptyList()) }
     var showModelPicker by remember { mutableStateOf(false) }
+    var showClearConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { config = AiAssistantManager.loadConfig(context) }
 
@@ -213,6 +214,13 @@ fun AiSettingsSheet(onDismiss: () -> Unit) {
                     }
                 ) { Text(if (testing) "测试中…" else "测试连接") }
                 Spacer(Modifier.weight(1f))
+                // 清除配置：原来只有保存、没有反向操作，一旦配置过就永远回不到「未配置」状态
+                if (AiAssistantManager.isConfigured(config)) {
+                    TextButton(
+                        enabled = !testing,
+                        onClick = { showClearConfirm = true }
+                    ) { Text("清除", color = MaterialTheme.colorScheme.error) }
+                }
                 Button(onClick = {
                     scope.launch {
                         AiAssistantManager.saveConfig(context, config)
@@ -225,8 +233,7 @@ fun AiSettingsSheet(onDismiss: () -> Unit) {
     }
 
     // 模型列表选择弹窗
-    if (showModelPicker) {
-        AlertDialog(
+    if (showModelPicker) {        AlertDialog(
             onDismissRequest = { showModelPicker = false },
             title = { Text("选择模型（${modelOptions.size}）") },
             text = {
@@ -248,6 +255,29 @@ fun AiSettingsSheet(onDismiss: () -> Unit) {
             },
             confirmButton = {
                 TextButton(onClick = { showModelPicker = false }) { Text("关闭") }
+            }
+        )
+    }
+
+    // 清除 AI 配置二次确认
+    if (showClearConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            title = { Text("清除 AI 配置") },
+            text = { Text("将清空 API 地址、密钥、模型与系统提示词，回到未配置状态。确定继续？", fontSize = 13.sp) },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        AiAssistantManager.clearConfig(context)
+                        config = AiConfig()
+                        showClearConfirm = false
+                        toast("已清除 AI 配置")
+                        onDismiss()
+                    }
+                }) { Text("清除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirm = false }) { Text("取消") }
             }
         )
     }

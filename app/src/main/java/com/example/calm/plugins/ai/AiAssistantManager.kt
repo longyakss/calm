@@ -117,6 +117,11 @@ object AiAssistantManager {
         context.applicationContext.aiStore.edit { prefs -> prefs[KEY_CONFIG] = encode(config) }
     }
 
+    /** 清除 AI 配置：回到「未配置」状态（地址/密钥/模型/提示词全部清空） */
+    suspend fun clearConfig(context: Context) {
+        context.applicationContext.aiStore.edit { prefs -> prefs.remove(KEY_CONFIG) }
+    }
+
     fun isConfigured(config: AiConfig): Boolean =
         config.baseUrl.isNotBlank()   // 本地 Ollama 无 apiKey，只要地址即可
 

@@ -167,18 +167,27 @@ fun BookmarkScreen(
                     editorTarget = item
                 }
             )
+            // 同步到主页 / 取消同步：原来只能加不能撤
+            val quickSites by BookmarkHistoryStore.quickSitesFlow(context)
+                .collectAsStateWithLifecycle(initialValue = emptyList())
+            val syncedHome = quickSites.any { it.url == item.url }
             DropdownMenuItem(
-                text = { Text("同步到主页") },
+                text = { Text(if (syncedHome) "取消主页同步" else "同步到主页") },
                 leadingIcon = { Icon(Icons.Default.Home, contentDescription = null, Modifier.size(16.dp)) },
                 onClick = {
                     menuTarget = null
                     scope.launch {
-                        BookmarkHistoryStore.addQuickSite(
-                            context,
-                            item.title.ifBlank { item.url },
-                            item.url
-                        )
-                        Toast.makeText(context, "已同步到主页常用网站", Toast.LENGTH_SHORT).show()
+                        if (syncedHome) {
+                            BookmarkHistoryStore.removeQuickSite(context, item.url)
+                            Toast.makeText(context, "已取消主页同步", Toast.LENGTH_SHORT).show()
+                        } else {
+                            BookmarkHistoryStore.addQuickSite(
+                                context,
+                                item.title.ifBlank { item.url },
+                                item.url
+                            )
+                            Toast.makeText(context, "已同步到主页常用网站", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
             )

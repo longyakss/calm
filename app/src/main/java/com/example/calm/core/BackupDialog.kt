@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -161,16 +163,22 @@ fun BackupImportDialog(onDismiss: () -> Unit) {
     var loading by remember { mutableStateOf(true) }
     var importing by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
+    var deleteTarget by remember { mutableStateOf<File?>(null) }
 
-    LaunchedEffect(Unit) {
-        files = withContext(Dispatchers.IO) {
-            DataBackup.exportDir(context).listFiles()
-                ?.filter { it.isFile && it.name.endsWith(".json", ignoreCase = true) }
-                ?.sortedByDescending { it.lastModified() }
-                ?: emptyList()
+    fun reload() {
+        loading = true
+        scope.launch {
+            files = withContext(Dispatchers.IO) {
+                DataBackup.exportDir(context).listFiles()
+                    ?.filter { it.isFile && it.name.endsWith(".json", ignoreCase = true) }
+                    ?.sortedByDescending { it.lastModified() }
+                    ?: emptyList()
+            }
+            loading = false
         }
-        loading = false
     }
+
+    LaunchedEffect(Unit) { reload() }
 
     AlertDialog(
         onDismissRequest = { if (!importing) onDismiss() },
@@ -211,7 +219,21 @@ fun BackupImportDialog(onDismiss: () -> Unit) {
                                 f.name, fontSize = 13.sp, modifier = Modifier.weight(1f),
                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
-                            if (importing) CircularProgressIndicator(modifier = Modifier.size(16.dp))
+                            if (importing) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp))
+                            } else {
+                                // 备份文件删除入口：原来只能导出不能删，反复导出会无限积压
+                                androidx.compose.material3.IconButton(
+                                    onClick = { deleteTarget = f }
+                                ) {
+                                    androidx.compose.material3.Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "删除备份",
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -226,4 +248,32 @@ fun BackupImportDialog(onDismiss: () -> Unit) {
             TextButton(onClick = { if (!importing) onDismiss() }) { Text("关闭") }
         }
     )
+
+    // 删除备份文件二次确认
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("删除备份文件") },
+            text = {
+                Text(
+                    "确定删除「${target.name}」？删除后无法恢复该备份。",
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val ok = withContextSync { target.delete() }
+                    deleteTarget = null
+                    result = if (ok) "已删除 ${target.name}" else "删除失败"
+                    reload()
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) { Text("取消") }
+            }
+        )
+    }
 }
+
+/** 在组合内同步执行一次轻量 IO（删文件），失败返回 false */
+private fun withContextSync(block: () -> Boolean): Boolean = runCatching { block() }.getOrDefault(false)

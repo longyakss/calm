@@ -577,7 +577,7 @@ fun CalmBrowserShell() {
                                 Icon(Icons.Default.Refresh, contentDescription = "刷新")
                             }
 
-                            // 书签星标：弹出「添加标签」表单（网站名/网址/选择文件夹）
+                            // 书签星标：未收藏→打开「添加标签」表单；已收藏→直接移除（原来只会加不会减）
                             var urlBookmarked by remember { mutableStateOf(false) }
                             LaunchedEffect(currentTab?.url) {
                                 urlBookmarked = currentTab?.url?.let {
@@ -585,11 +585,20 @@ fun CalmBrowserShell() {
                                 } ?: false
                             }
                             IconButton(onClick = {
-                                showAddBookmark = true
+                                val url = currentTab?.url
+                                if (urlBookmarked && url != null) {
+                                    readerScope.launch {
+                                        com.example.calm.browser.BookmarkHistoryStore.removeBookmark(context, url)
+                                        urlBookmarked = false
+                                        Toast.makeText(context, "已移除书签", Toast.LENGTH_SHORT).show()
+                                    }
+                                } else {
+                                    showAddBookmark = true
+                                }
                             }) {
                                 Icon(
                                     if (urlBookmarked) Icons.Default.Star else CalmIcons.StarBorder,
-                                    contentDescription = "书签",
+                                    contentDescription = if (urlBookmarked) "移除书签" else "添加书签",
                                     tint = if (urlBookmarked) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }

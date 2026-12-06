@@ -85,6 +85,13 @@ object TtsSourceStore {
         }
     }
 
+    /** 清除网络 TTS 源：回到「未配置接口」状态（原来只能保存不能清） */
+    suspend fun clearNetwork(context: Context) {
+        context.applicationContext.ttsConfigStore.edit { prefs ->
+            prefs.remove(KEY_TTS_NETWORK)
+        }
+    }
+
     private fun decode(json: String?): TtsNetworkConfig? = runCatching {
         val o = JSONObject(json ?: return null)
         val headers = mutableMapOf<String, String>()
@@ -695,6 +702,7 @@ private fun TtsSourcePanel(tts: CalmTtsManager, onDismiss: () -> Unit) {
     val engines = remember { tts.availableEngines(context) }
     var networkConfig by remember { mutableStateOf<TtsNetworkConfig?>(null) }
     var showNetworkEditor by remember { mutableStateOf(false) }
+    var showClearNetworkConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { networkConfig = TtsSourceStore.loadNetwork(context) }
 
@@ -776,6 +784,12 @@ private fun TtsSourcePanel(tts: CalmTtsManager, onDismiss: () -> Unit) {
                     )
                 }
                 TextButton(onClick = { showNetworkEditor = true }) { Text("配置", fontSize = 12.sp) }
+                // 清除网络源配置：原来只能保存不能清，配错了回不到「未配置接口」
+                if (networkConfig != null) {
+                    TextButton(onClick = { showClearNetworkConfirm = true }) {
+                        Text("删除", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -817,6 +831,32 @@ private fun TtsSourcePanel(tts: CalmTtsManager, onDismiss: () -> Unit) {
                     Text("取消", fontSize = 12.sp)
                 }
             }
+        }
+
+        // 清除网络源配置二次确认
+        if (showClearNetworkConfirm) {
+            AlertDialog(
+                onDismissRequest = { showClearNetworkConfirm = false },
+                title = { Text("删除网络 TTS 配置") },
+                text = { Text("将清除已保存的网络 TTS 接口地址与请求模板，回到未配置状态。确定继续？", fontSize = 13.sp) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        scope.launch {
+                            TtsSourceStore.clearNetwork(context)
+                            networkConfig = null
+                            showClearNetworkConfirm = false
+                            // 删配置时若正在用网络源，退回系统默认，避免继续用已失效的地址
+                            if (tts.source is TtsSource.Network) {
+                                tts.applySource(TtsSource.System())
+                            }
+                            Toast.makeText(context, "已删除网络 TTS 配置", Toast.LENGTH_SHORT).show()
+                        }
+                    }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showClearNetworkConfirm = false }) { Text("取消") }
+                }
+            )
         }
 
         // 网络源配置编辑器
