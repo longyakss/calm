@@ -16,7 +16,7 @@
 - **完成大功能或修完大 bug 后,往 `DEV_LOG.md` 顶部追加一条**(今天做了什么/改了哪些文件/遇到什么问题怎么解决)。
 - 结构性改动(新增模块、改数据存储表结构、改主路由)要同步回写 `ARCHITECTURE.md` 与 `CODE_MAP.md`。
 - 发版照 `RELEASE.md` 走;测试坑见 `TESTING.md`。
-- **模型分工见 `AI-分工守则.md`**:分四级(旗舰/标准/轻量/边缘);轻量、边缘级只做只读与限定微调,禁止碰核心逻辑与 git。
+- **模型分工见 `AI-分工守则.md`**:分四级(旗舰/标准/轻量/边缘);**等级是权限轴,能力画像另看一张表**——派活时先按任务类型查「#三 分派表」,再用等级确认权限。轻量级可接多文件活**前提是有可逐条核对的完整 spec**(决策量是闸门,不是文件数);禁止碰核心逻辑与 git。
 - **跨项目方法论见 `Calm-可复用经验.md`**(规范文档体系/模型调教/对抗性平台/性能与数据/安全合规等八个方向提炼);新项目启动、接入新模型前先读。
 - **操作防错见 `OPERATING_RULES.md`(每次动手前必读)**:路径先验证再操作/不留相对路径依赖/写前查 git 状态防并行冲突/PS 脚本带 UTF-8 BOM/代码片段落文件不内嵌 here-string。**本仓库可能多会话并行改,提交只 add 自己的文件。**
 
@@ -71,15 +71,18 @@
   `C:\Users\LY\Tools\aria2\aria2c.exe`(v1.37.0),不要用浏览器/裸 curl 硬扛。
   常用:`aria2c -x16 -s16 -k1M --continue=true -d <目录> -o <文件名> <URL>`
 - **本地模型目录分明**:每个模型独立 `OLLAMA_MODELS` 目录,互相隔离
-  - `C:\AI\zibiancheng\qwen3-coder30b` —— qwen3-coder:30b(18.6GB)**唯一可用**
-  - `C:\AI\zibiancheng\deepseek-r114b` —— 已废弃清空
-  - 启动:`start-ollama.bat`(需按目标模型改 `OLLAMA_MODELS`)
+  - `C:\AI\zibiancheng\qwen3-coder30b` —— **当前生效目录**,已合并 `qwen3-coder:30b` / `qwen3:14b` / `phi4:14b` 三个
+  - `C:\AI\zibiancheng\qwen3-14b`、`phi4-14b` —— 原独立目录,blob 已复制进生效目录,留着作备份
+  - 启动:`start-ollama-calm-autostart.bat`(已放进启动目录,带日志和健康检查,日志在 `C:\AI\zibiancheng\ollama-autostart.log`)
   - 注意:`OLLAMA_FLASH_ATTENTION` 必须为 0(该机 CUDA runner 在 FA=1 下会崩)
 - **Ollama 版本**:0.40.19(2026-12-02 升级,旧版备份在 `C:\AI\zibiancheng\_backup_ollama_0.40.16`)。30B 升级后验证正常。
 - **14B 踩坑结论(勿重蹈)**:`deepseek-r1:14b` 无论走 registry blob 还是 HF 原始 GGUF,在当前 Ollama 下**输出全乱码**
   (`tokenizer.ggml.pre = deepseek-r1-qwen` 新预分词器问题,见 Ollama Issue #8547),升级 0.40.19 未解决。
-  完整 7 轮排查记录见 `scripts/model-bench-results.md`。
-- **模型能力实测结论**见 `AI-分工守则.md`:qwen3-coder:30b 只适合"执行明确指令",不能承担判断力工作。
+  完整 7 轮排查记录见 `scripts/model-bench-results.md`。**该模型已于 2026-12-06 删除**(确认输出仍是 `8888...` 乱码)。
+- **qwen3 系列必须传 `think=false`**:默认思考模式会吃光 `num_predict`,实测 12 题里 4 题返回 0 字符。
+  `/no_think` prompt 后缀在本机无效,必须用 API 参数。
+- **模型能力实测结论**见 `AI-分工守则.md` #二 能力画像:等级是权限轴、能力画像另看一张表。
+  30b 强在写测试(11/15)、phi4 强在代码理解(10/12);**找 bug 是全部本地模型的崩盘点**,只能交旗舰级。
 
 ## 设备与测试
 
