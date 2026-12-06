@@ -9,6 +9,34 @@
 > **写什么**：为什么这样改（决策依据）、踩到的坑与解法、影响到的其他模块。
 > **不写**：逐行 diff（git 里有）、纯状态同步。
 
+## 2026-12-06（深夜）｜定版 #15 下载器解析热更新化（App 侧）
+
+用户指示「15」。核心：让 YouTube/B站解析逻辑可热更新，站点改版不靠发版。
+
+- **下载通道**：`DownloadManager.enqueueWithMeta`（透传 referer，脚本拿直链后原生下载、
+  不经 base64）；`enqueueDownload` 委托它；`createTask` 加 referer 参数透传到 `persist`。
+- **桥接**：`CalmBridge.enqueueDownloadAsync`（按 URL 入队）+ `fetchJsonAsync`（POST JSON，
+  供 innertube）；`HttpBridge.postJson`（POST + 自定义 UA/Referer + Cookie + 大小上限）。
+- **失败可见**：`ResourceSnifferSheet` YouTube/B站解析失败提示改「解析规则可能过期，去脚本
+  市场检查更新」，并补了 B 站失败显示（原来 biliError 赋值但从不显示，静默）。
+- **内置脚本**：`assets/js/youtube-resolver.user.js`（innertube VISIONOS）/ `bilibili-resolver.user.js`
+  （view+playurl），公开 `__calmResolveYouTube/Bilibili` 与 `__calmResolveAndEnqueue*` 供 App 复用；
+  Kotlin 解析器保留为回退路径。
+
+### 踩的坑（记录）
+
+1. **`HttpBridge.postJson` 表达式体 + `return` 冲突**：`fun f(...): X = try { ... return ... }`
+   里 `return` 报「Returns are prohibited for functions with an expression body」，要改块体 `{ ... }`。
+   与前面 when 分支、import 误删是同一类「Kotlin 语法细节」错误，已累计三次，说明我对 Kotlin 的
+   「表达式体 vs 块体」「when 分支多语句」这类边界要更谨慎。
+
+> **未做/待办**：
+> 1. 脚本只在 `assets/js/` 本地内置，**尚未推到 `calm-scripts` 仓库的 scripts.json 清单**（仓库外操作），
+>    脚本市场「热更新分发」的闭环还差这一环（发版时需把两个 .user.js 上传 + 更新清单）。
+> 2. `fetchJsonAsync`/`enqueueDownloadAsync` 桥接是真机网络，**未真机回归**（YouTube innertube 可能
+>    仍需 visitorData/cookie 才能过 bot 校验，脚本与内置解析器共用这套复杂度）。
+> 3. 规划里的「设置开关：优先脚本解析」未做——当前是「脚本可选、内置解析器为主」，需要时再加开关。
+
 ## 2026-12-06（深夜）｜定版 #14 第 1 批：书标识改内容指纹 + 全文搜索
 
 用户指示「补完超期清理后开始阅读器」。先补 #13 超期清理接线（`9cae076`），再 #14（`6036452` R6 / `966bd60` R1）。
