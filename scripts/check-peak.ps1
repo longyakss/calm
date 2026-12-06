@@ -4,7 +4,7 @@
     判断当前是否处于 DeepSeek 高峰时段（全额）或空闲时段（半价）。
 
 .DESCRIPTION
-    官方规则（见 OPERATING_RULES.md §零）：
+    官方规则（见 OPERATING_RULES.md #零）：
       高峰 = 工作日（周一~周五，不含中国法定节假日）9:00-12:00 与 14:00-18:00
       空闲 = 其余全部时段（12:00-14:00、18:00-次日 9:00、周末、法定节假日全天），价格为高峰的一半
 
@@ -337,7 +337,7 @@ if ($null -ne $next) {
     Write-Host ("  下次切换：{0} {1} → {2}" -f $next.ToString('MM-dd HH:mm'), (Get-WeekdayLabel -DayOfWeek $next.DayOfWeek), $nextLabel)
     Write-Host ("             还有 {0}" -f (Format-Span -Span $span)) -ForegroundColor DarkGray
 
-    # 长任务跨越边界提醒（对应 OPERATING_RULES §0.2②）
+    # 长任务跨越边界提醒（对应 OPERATING_RULES #0.2②）
     if ($span.TotalMinutes -lt 30) {
         Write-Host ("  ⚠ 距切换不到 30 分钟，长任务会跨入{0}，建议等切换后再开工。" -f $(if ($nextPeak) { '高峰' } else { '空闲' })) -ForegroundColor Yellow
     }
@@ -349,7 +349,7 @@ foreach ($w in $yearWarnings) {
 
 Write-Host ''
 if ($isPeak) {
-    Write-Host '  ⚠ 现在是高峰时段。按 OPERATING_RULES §0.2① 先提醒用户，长任务建议等切换后再跑。' -ForegroundColor Yellow
+    Write-Host '  ⚠ 现在是高峰时段。按 OPERATING_RULES #0.2① 先提醒用户，长任务建议等切换后再跑。' -ForegroundColor Yellow
 }
 else {
     Write-Host '  ✅ 现在是半价时段，适合跑长任务。' -ForegroundColor Green

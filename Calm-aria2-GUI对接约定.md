@@ -76,7 +76,7 @@ curl -X POST http://127.0.0.1:6801/api/add `
 
 ### 3.2 查任务状态（只读）
 
-**推荐用 Python**（PowerShell 的 `ConvertTo-Json` 处理数组参数有坑，见 §五）：
+**推荐用 Python**（PowerShell 的 `ConvertTo-Json` 处理数组参数有坑，见 #五）：
 
 ```python
 import json, urllib.request as u

@@ -50,7 +50,7 @@
 | A2 | Kotlin 报一堆 `Expecting a top level declaration` | `.md` 由 `Out-File -Encoding utf8` 写出，**带 BOM**，提取代码时把 `\ufeff` 当成了代码 | 读入文本后先 `TrimStart([char]0xFEFF)` |
 | A3 | `-Only 3-A,3-B` 跑了 **0 题**却不报错 | `-File` 方式传参时 PowerShell 把数组当成**单个字符串** `"3-A,3-B"` | 脚本里按逗号 `-split ','`；**且 0 题时必须 `exit 1` 报错** |
 | A4 | 捕获 gradlew 输出时报「执行异常: 」（空消息） | `$ErrorActionPreference='Stop'` + `2>&1`，**原生命令写 stderr 被当成异常抛出** | 调原生命令前后临时切 `Continue`，`finally` 里恢复 |
-| A5 | here-string 报 `字符串缺少终止符` | PowerShell 里 here-string 的结束标记与内容中的引号冲突 | 复杂文本替换**不写进 shell**，落成 `.py` / `.ps1` 文件再执行（`OPERATING_RULES §3.3` 早写过） |
+| A5 | here-string 报 `字符串缺少终止符` | PowerShell 里 here-string 的结束标记与内容中的引号冲突 | 复杂文本替换**不写进 shell**，落成 `.py` / `.ps1` 文件再执行（`OPERATING_RULES #3.3` 早写过） |
 | A6 | `FileNotFoundError`，目录明明存在 | 上一步的清理脚本刚把目录删了，下一步又往里写 | 写文件前 `New-Item -ItemType Directory -Force` 幂等创建 |
 | A7 | 我算的期望值和实际不符 | PowerShell `[long]($ms/1000)` 是**浮点除法**（999/1000→1），Kotlin 是整数除法（→0） | **跨语言复刻逻辑时必须显式 `[Math]::Floor()`**，或干脆用同语言写验证脚本 |
 | A8 | 连续七八次 adb 点错位置 | 按**截图显示比例**（900×2000）算坐标，真实屏幕是 1200×2670 | 先 `adb shell wm size` 拿真实分辨率；或用 `uiautomator dump` 的 `bounds` |
@@ -250,3 +250,8 @@ qwen3:14b 在 3-A 上连续失败，三次现象**全都指向模型**：
 2. **对策必须是可执行的**（能写成一条命令或一个检查项），
    写成"要仔细""要注意"的一律删掉——那是废话，不产生行为改变。
 3. **本文只收"实际犯过"的错**。推测出来的风险请写进别处。
+4. **删规则必须留档，不许静默删除。** 一条规则长期不触发，往往说明它防的坑没再出现——
+   这是好消息，但也是证据丢失。移到「停用规则表」并写清：停用原因、停用前最后触发、
+   复活条件。**降级（合并成原则）同样要记录**，并在合并后的规则里保留来源编号，
+   保证「错误 → 规则」的链条不断。
+   > 具体做法见 `DeepSeek-工作守则.md` #6.3.1。
