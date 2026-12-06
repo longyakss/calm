@@ -65,6 +65,8 @@ fun BookmarkScreen(
         .collectAsStateWithLifecycle(initialValue = emptyList())
     var menuTarget by remember { mutableStateOf<BookmarkItem?>(null) }
     var editorTarget by remember { mutableStateOf<BookmarkItem?>(null) }
+    // 删除书签二次确认（与「历史记录清空」保持一致的确认语义）
+    var deleteTarget by remember { mutableStateOf<BookmarkItem?>(null) }
 
     val groups = remember(bookmarks) { bookmarks.groupBy { it.folder }.toList() }
 
@@ -192,10 +194,7 @@ fun BookmarkScreen(
                 },
                 onClick = {
                     menuTarget = null
-                    scope.launch {
-                        BookmarkHistoryStore.removeBookmark(context, item.url)
-                        Toast.makeText(context, "已删除书签", Toast.LENGTH_SHORT).show()
-                    }
+                    deleteTarget = item
                 }
             )
         }
@@ -219,6 +218,33 @@ fun BookmarkScreen(
                     }
                 }
                 editorTarget = null
+            }
+        )
+    }
+
+    // 删除书签二次确认
+    deleteTarget?.let { item ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("删除书签") },
+            text = {
+                Text(
+                    "确定删除「${item.title.ifBlank { item.url }}」？删除后不可恢复。",
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val url = item.url
+                    deleteTarget = null
+                    scope.launch {
+                        BookmarkHistoryStore.removeBookmark(context, url)
+                        Toast.makeText(context, "已删除书签", Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) { Text("取消") }
             }
         )
     }

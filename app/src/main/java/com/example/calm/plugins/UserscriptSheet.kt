@@ -39,6 +39,8 @@ fun UserscriptSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
         .collectAsStateWithLifecycle(initialValue = emptyList())
     var showEditor by remember { mutableStateOf(false) }
     var showMarket by remember { mutableStateOf(false) }
+    // 删除脚本二次确认（脚本可能是用户手写/导入的，误删无法恢复）
+    var pendingDeleteId by remember { mutableStateOf<String?>(null) }
 
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
@@ -133,9 +135,7 @@ fun UserscriptSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
                                         scope.launch { UserscriptManager.setEnabled(context, script.id, it) }
                                     }
                                 )
-                                IconButton(onClick = {
-                                    scope.launch { UserscriptManager.removeScript(context, script.id) }
-                                }) {
+                                IconButton(onClick = { pendingDeleteId = script.id }) {
                                     Icon(
                                         Icons.Default.Delete,
                                         contentDescription = "删除",
@@ -194,6 +194,33 @@ fun UserscriptSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
             },
             dismissButton = {
                 TextButton(onClick = { showEditor = false }) { Text("取消") }
+            }
+        )
+    }
+
+    // 删除脚本二次确认
+    pendingDeleteId?.let { id ->
+        val target = scripts.firstOrNull { it.id == id }
+        AlertDialog(
+            onDismissRequest = { pendingDeleteId = null },
+            title = { Text("删除脚本") },
+            text = {
+                Text(
+                    "确定删除「${target?.name ?: "该脚本"}」？删除后无法恢复。",
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        UserscriptManager.removeScript(context, id)
+                        pendingDeleteId = null
+                        toast("已删除")
+                    }
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteId = null }) { Text("取消") }
             }
         )
     }

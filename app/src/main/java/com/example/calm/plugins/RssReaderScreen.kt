@@ -167,6 +167,8 @@ fun RssReaderScreen(
     // 当前选中的订阅源：刷新按钮刷它，而不是恒刷第一个源
     var selectedFeed by remember { mutableStateOf<String?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
+    // 删除订阅源二次确认（chip 上的 × 只有 24dp，易误触）
+    var pendingDeleteFeed by remember { mutableStateOf<String?>(null) }
     var showInstanceDialog by remember { mutableStateOf(false) }
     var showWizard by remember { mutableStateOf(false) }
     var rsshubInstance by remember { mutableStateOf(RssHubConfig.DEFAULT_INSTANCE) }
@@ -241,9 +243,7 @@ fun RssReaderScreen(
                         fontSize = 12.sp,
                         modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp)
                     )
-                    IconButton(onClick = {
-                        scope.launch { RssSourceStore.removeFeed(context, feed) }
-                    }, modifier = Modifier.size(24.dp)) {
+                    IconButton(onClick = { pendingDeleteFeed = feed }, modifier = Modifier.size(24.dp)) {
                         Icon(Icons.Default.Close, contentDescription = "删除源", Modifier.size(12.dp))
                     }
                 }
@@ -452,6 +452,29 @@ fun RssReaderScreen(
                 ) { Text("保存") }
             },
             dismissButton = { TextButton(onClick = { showInstanceDialog = false }) { Text("取消") } }
+        )
+    }
+
+    // 删除订阅源二次确认
+    pendingDeleteFeed?.let { feed ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteFeed = null },
+            title = { Text("删除订阅源") },
+            text = {
+                Text(
+                    "确定删除「${feed.substringAfter("//").take(40)}」？删除后需要重新添加。",
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDeleteFeed = null
+                    scope.launch { RssSourceStore.removeFeed(context, feed) }
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteFeed = null }) { Text("取消") }
+            }
         )
     }
 
