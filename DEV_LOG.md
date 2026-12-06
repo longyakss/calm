@@ -9,6 +9,33 @@
 > **写什么**：为什么这样改（决策依据）、踩到的坑与解法、影响到的其他模块。
 > **不写**：逐行 diff（git 里有）、纯状态同步。
 
+## 2026-12-06（晚）｜远程配置通道落地（定版 #2）
+
+`docs/planning/Calm-后续规划-2026-12-06.md` 章节十五「必须做」第 4 项，由 V4 Pro 执行。
+
+- **新增 `core/RemoteConfig.kt`**：拉 `calm-scripts` 仓库根的 `config.json`，三级 URL 回退
+  （GitHub Pages → jsDelivr → raw.githubusercontent，复用 ScriptMarket 的镜像主机模式）；
+  DataStore 缓存（key `remote_config_json`），启动先载缓存、后台刷新；解析**单字段容错**
+  （某字段缺失/类型错只回退该字段内置默认，不整体丢弃；只有整段不是 JSON 才抛、逐级换源）；
+  全失败返回 null，消费方静默用内置值（红线：拉取失败不弹错误）。
+- **四路消费方接线**：
+  1. `GithubDirect`：`mirrorTemplate` 改为「用户手填 > 远程首镜像 > 内置 `ghfast.top`」，
+     getter 空值语义变化；`init(context)` 注入 `appContext` 并把**生效**模板推给 `NetworkClient`。
+  2. `RssHubConfig`：新增 `effectiveInstances(context)`（远程优先 + 内置兜底去重），
+     替换 3 处 `PUBLIC_INSTANCES` 展示 + `fetchFeedWithFallback` 的容错重试列表。
+  3. `AdBlockRulesDialog`：`presetSources` 追加远程 `adblockSources` 候选（URL 去重）。
+  4. `YouTubeResolver`/`BilibiliResolver`：入口读 `featureFlags["youtubeDownload"/"bilibiliDownload"]`，
+     显式 false 才拦截（缺省允许），抛「该功能暂不可用（服务调整中）」。
+- **单测 `RemoteConfigTest`**：覆盖 parse 容错 / 空列表回退 / 非法 JSON 抛 / encode-decode 往返 / notice 可空。verify-gate -All 通过。
+- **踩坑**：① 一开始 `current()` 冷路径用 `runBlocking{ first() }` 读 DataStore，有卡主线程风险——
+  改成 `cached == null` 直接回退纯默认（`initRemoteConfig` 在 CalmApp.onCreate 已尽早填充 `cached`，正常流程零阻塞）。
+  ② 扩展函数 `CoroutineScope.initRemoteConfig(context)` 被我误当两参数函数调成 `initRemoteConfig(appScope, this)`，编译报 unresolved——
+  应为 `appScope.initRemoteConfig(this)` 并补 import。③ 多消费方无 Context 时怎么取配置的取舍：给 `RemoteConfig` 加 `appContext` 单例注入 + `currentOrDefault()`。
+
+> **未做**：远程端 `config.json` 尚未在 calm-scripts 仓库落地（B3 部分）——本仓库只改客户端；
+> 发版时才需要把远程文件推到 GitHub Pages/jsDelivr/raw，属仓库外操作。featureFlags 关闭提示文案
+> 目前是「服务调整中」通用话术，未细分 bilibili/YouTube。
+
 ## 2026-12-06（傍晚）｜脚本大文件分块保存：`CalmBridge.saveFileChunkAsync`
 
 背景：给「小说/漫画下载」脚本加 ArtSee 设定集（artsee.cc）整本下载（ZIP/PDF，427 页 ≈95MB）。PC 浏览器验证通过后，MuMu 端到端一点「开始下载」**必崩**——
