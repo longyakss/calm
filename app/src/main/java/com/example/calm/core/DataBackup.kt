@@ -178,7 +178,7 @@ object DataBackup {
         books.forEach { b ->
             val marks = ReaderMarks.marksFlow(context, b.path).first()
             if (marks.isNotEmpty()) {
-                marksObj.put(ReaderMarks.keyOf(b.path), JSONArray(ReaderMarks.encode(marks)))
+                marksObj.put(ReaderMarks.keyOfPath(b.path), JSONArray(ReaderMarks.encode(marks)))
             }
         }
         return JSONObject()
@@ -366,7 +366,7 @@ object DataBackup {
         val marksObj = p.optJSONObject("marks")
         if (marksObj != null) {
             val entryMap = BookshelfStore.currentBooks(context)
-                .associate { ReaderMarks.keyOf(it.path) to it.path }
+                .associate { ReaderMarks.keyOfPath(it.path) to it.path }
             marksObj.keys().forEach { key ->
                 val localPath = entryMap[key] ?: return@forEach
                 val list = ReaderMarks.parse(marksObj.optJSONArray(key)?.toString())

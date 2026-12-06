@@ -53,7 +53,8 @@ data class ShelfBook(
     val type: String,             // "novel" | "comic"
     val lastChapter: Int = 0,     // 小说：章节序号
     val lastPosition: Int = 0,    // 漫画：页序号
-    val addedAt: Long = System.currentTimeMillis()
+    val addedAt: Long = System.currentTimeMillis(),
+    val bookId: String = ""       // 内容指纹（定版 #14 · R6）；空 = 旧数据未回填，用 path 兜底
 )
 
 /** 书架持久化（DataStore + org.json，key: books_json）。2026-12-05 迁移到 JsonListStore。 */
@@ -76,6 +77,7 @@ object BookshelfStore {
                     .put("lastChapter", b.lastChapter)
                     .put("lastPosition", b.lastPosition)
                     .put("addedAt", b.addedAt)
+                    .put("bookId", b.bookId)
             },
             decode = { o ->
                 ShelfBook(
@@ -84,7 +86,8 @@ object BookshelfStore {
                     type = o.optString("type", TYPE_NOVEL),
                     lastChapter = o.optInt("lastChapter", 0),
                     lastPosition = o.optInt("lastPosition", 0),
-                    addedAt = o.optLong("addedAt", 0L)
+                    addedAt = o.optLong("addedAt", 0L),
+                    bookId = o.optString("bookId", "")
                 )
             }
         )
@@ -93,40 +96,76 @@ object BookshelfStore {
 
     suspend fun currentBooks(context: Context): List<ShelfBook> = store.current(context)
 
-    /** 添加（按路径去重，已存在则移除旧的再加，保持「最近添加的排后」） */
+    /**
+     * 给无 bookId 的条目回填内容指纹（老数据迁移 + 新增时统一入口）。
+     * 漫画文件夹无法哈希（isFile=false），保持空串、退回 path 匹配。
+     */
+    private fun withFingerprint(book: ShelfBook): ShelfBook =
+        if (book.bookId.isNotBlank()) book
+        else BookFingerprint.ofPath(book.path).let { fid ->
+            if (fid.isBlank()) book else book.copy(bookId = fid)
+        }
+
+    /**
+     * 判断两个条目是否「同一本书」：bookId 命中优先（内容指纹），
+     * 任一 bookId 为空时回退 path 命中（兼容期）。
+     */
+    private fun sameBook(a: ShelfBook, b: ShelfBook): Boolean =
+        (a.bookId.isNotBlank() && a.bookId == b.bookId) ||
+            (a.bookId.isBlank() || b.bookId.isBlank()) && a.path == b.path
+
+    /** 添加（按「同一本书」去重，已存在则移除旧的再加，保持「最近添加的排后」） */
     suspend fun addBook(context: Context, book: ShelfBook) {
+        val resolved = withFingerprint(book)
         store.edit(context) { list ->
-            list.filterNot { it.path == book.path } + book
+            list.filterNot { sameBook(it, resolved) } + resolved
         }
     }
 
     suspend fun removeBook(context: Context, path: String) {
-        store.edit(context) { list -> list.filterNot { it.path == path } }
+        store.edit(context) { list ->
+            // path 直接命中；或算指纹后与条目 bookId 命中（改名后仍能删对）
+            val fid = BookFingerprint.ofPath(path)
+            list.filterNot {
+                it.path == path || (fid.isNotBlank() && it.bookId == fid)
+            }
+        }
     }
 
     /**
-     * 整体替换（云端恢复用）：按 path 合并，云端进度更新者优先。
+     * 整体替换（云端恢复用）：按「同一本书」合并，云端进度更新者优先。
      * 比较方式保持原样：lastChapter * 100000 + lastPosition 大者胜。
      */
     suspend fun replaceAll(context: Context, books: List<ShelfBook>) {
         store.edit(context) { local ->
-            val byPath = local.associateBy { it.path }.toMutableMap()
-            books.forEach { remote ->
-                val cur = byPath[remote.path]
-                val newer = cur == null ||
-                    remote.lastChapter * 100000 + remote.lastPosition >
-                    cur.lastChapter * 100000 + cur.lastPosition
-                byPath[remote.path] = if (newer) remote else cur
+            val result = local.toMutableList()
+            books.forEach { remoteRaw ->
+                val remote = withFingerprint(remoteRaw)
+                val idx = result.indexOfFirst { sameBook(it, remote) }
+                if (idx < 0) {
+                    result.add(remote)
+                } else {
+                    val cur = result[idx]
+                    val newer = remote.lastChapter * 100000 + remote.lastPosition >
+                        cur.lastChapter * 100000 + cur.lastPosition
+                    if (newer) result[idx] = remote.copy(
+                        // 保留本地 path（可能已改名），但进度取云端新版
+                        path = cur.path.ifBlank { remote.path }
+                    )
+                }
             }
-            byPath.values.toList()
+            result
         }
     }
 
-    /** 更新阅读进度 */
+    /** 更新阅读进度（按「同一本书」匹配，改写名/移动后仍能命中） */
     suspend fun updateProgress(context: Context, path: String, lastChapter: Int, lastPosition: Int) {
+        val fid = BookFingerprint.ofPath(path)
         store.edit(context) { list ->
-            list.map {
-                if (it.path == path) it.copy(lastChapter = lastChapter, lastPosition = lastPosition) else it
+            list.map { b ->
+                val hit = b.path == path || (fid.isNotBlank() && b.bookId == fid)
+                if (hit) b.copy(lastChapter = lastChapter, lastPosition = lastPosition, path = path)
+                else b
             }
         }
     }

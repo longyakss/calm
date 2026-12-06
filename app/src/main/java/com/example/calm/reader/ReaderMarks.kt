@@ -28,19 +28,34 @@ data class ReaderMark(
 
 object ReaderMarks {
 
-    fun keyOf(bookPath: String): String {
+    /**
+     * 由「书标识」生成 DataStore key。
+     *
+     * 定版 #14 · R6：书签 key 从「路径 sha1」改为「内容指纹 sha1」，改名/移动不丢书签。
+     * 传入的是**稳定身份串**（bookId），此处只做 sha1 命名。空身份回退到原文的 path 语义由调用方处理。
+     */
+    fun keyOf(bookId: String): String {
         val digest = java.security.MessageDigest.getInstance("SHA-1")
-            .digest(bookPath.toByteArray()).joinToString("") { "%02x".format(it) }
+            .digest(bookId.toByteArray()).joinToString("") { "%02x".format(it) }
         return "marks_$digest"
     }
 
     /**
-     * 每本书一个 key（路径 sha1），故用动态 keyFactory。
+     * 由「文件路径」取书签 key：优先内容指纹，读不到（漫画目录/文件不存在）回退 path sha1。
+     * 这样漫画（无法做内容指纹）仍按路径存，与既有行为兼容。
+     */
+    fun keyOfPath(bookPath: String): String {
+        val fid = BookFingerprint.ofPath(bookPath)
+        return keyOf(if (fid.isBlank()) bookPath else fid)
+    }
+
+    /**
+     * 每本书一个 key（内容指纹优先），故用动态 keyFactory。
      * 上限 200 条与 label 截断 120 字的原有语义保留在 encode 里。
      */
     private fun storeFor(bookPath: String) = JsonListStore(
         storeRef = { it.applicationContext.readerMarksStore },
-        key = { androidx.datastore.preferences.core.stringPreferencesKey(keyOf(bookPath)) },
+        key = { androidx.datastore.preferences.core.stringPreferencesKey(keyOfPath(bookPath)) },
         encode = codec::encodeOne,
         decode = codec::decodeOne
     )

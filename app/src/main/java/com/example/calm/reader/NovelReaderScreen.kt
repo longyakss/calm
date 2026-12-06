@@ -264,8 +264,11 @@ fun NovelReaderScreen(
     LaunchedEffect(chapterParagraphs) {
         if (!didRestore && chapterParagraphs.isNotEmpty()) {
             didRestore = true
+            val fid = BookFingerprint.ofPath(book.absolutePath)
             val saved = BookshelfStore.currentBooks(context)
-                .firstOrNull { it.path == book.absolutePath }?.lastPosition ?: 0
+                .firstOrNull {
+                    it.path == book.absolutePath || (fid.isNotBlank() && it.bookId == fid)
+                }?.lastPosition ?: 0
             if (saved > 0 && saved < chapterParagraphs.size) {
                 readerListState.scrollToItem(saved)
             }
