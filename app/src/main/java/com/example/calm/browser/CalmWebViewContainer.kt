@@ -1027,10 +1027,57 @@ class CalmBridge(
         ioPool.execute { deliverBridgeResult(callbackId, fetchHtml(url, referer)) }
     }
 
+    /** 异步 POST JSON（定版 #15 脚本解析用）：body 为已序列化 JSON，返回响应文本 */
+    @JavascriptInterface
+    fun fetchJsonAsync(callbackId: String, url: String, jsonBody: String, referer: String, userAgent: String) {
+        if (callbackId.isBlank()) return
+        ioPool.execute {
+            val r = HttpBridge.postJson(url, jsonBody, referer, userAgent.takeIf { it.isNotBlank() } ?: HttpBridge.DESKTOP_UA)
+            val payload = when (r) {
+                is HttpBridge.BridgeOutcome.Ok -> r.value
+                is HttpBridge.BridgeOutcome.Err -> "ERR:${r.reason}"
+            }
+            deliverBridgeResult(callbackId, payload)
+        }
+    }
+
     /** 异步保存文件：大文件 base64 解码/落盘同样不占页面 JS 线程 */
     @JavascriptInterface
     fun saveFileAsync(callbackId: String, filename: String, mimeType: String, base64: String) {
         ioPool.execute { deliverBridgeResult(callbackId, saveFile(filename, mimeType, base64)) }
+    }
+
+    /**
+     * 按 URL 入下载队列（定版 #15 · 解析器热更新化的下载通道）。
+     *
+     * 脚本拿到视频直链（YouTube/B站等）后调本方法，**不经 JS 内存**（base64 不适合大文件），
+     * 直接交给原生下载器按 URL 下载。referer 为空则不带。
+     *
+     * @param url      直链地址（http/https）
+     * @param filename 落盘文件名，空则按 URL 推导
+     * @param referer  HTTP Referer（B 站等 CDN 要求），空则不带
+     * @return 经 window.__calmBridgeCb 回传 "ok" 或 "ERR:原因"
+     */
+    @JavascriptInterface
+    fun enqueueDownloadAsync(callbackId: String, url: String, filename: String, referer: String) {
+        if (callbackId.isBlank()) return
+        if (url.isBlank() || !url.trim().startsWith("http")) {
+            deliverBridgeResult(callbackId, "ERR:无效下载地址")
+            return
+        }
+        val safeName = filename?.takeIf { it.isNotBlank() }?.let {
+            it.replace(Regex("[\\\\/:*?\"<>|]"), "_").substringAfterLast('/')
+        }
+        runCatching {
+            com.example.calm.downloader.DownloadManager.enqueueWithMeta(
+                url = url.trim(),
+                fileName = safeName,
+                referer = referer?.takeIf { it.isNotBlank() }
+            )
+            deliverBridgeResult(callbackId, "ok")
+        }.onFailure {
+            deliverBridgeResult(callbackId, "ERR:${it.message ?: "入队失败"}")
+        }
     }
 
     /** 回调页面 JS：payload 为普通字符串（HTML/base64/"ERR:xxx"/"ok"） */

@@ -233,7 +233,7 @@ fun ResourceSnifferSheet(
             }
             ytError?.let { err ->
                 Text(
-                    text = "YouTube 解析失败：$err",
+                    text = "YouTube 解析失败：$err\n解析规则可能已过期，可到「脚本市场」检查更新",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(bottom = 8.dp)
@@ -345,6 +345,14 @@ fun ResourceSnifferSheet(
                         }) { Text("下载", fontSize = 12.sp) }
                     }
                 }
+            }
+            biliError?.let { err ->
+                Text(
+                    text = "B站解析失败：$err\n解析规则可能已过期，可到「脚本市场」检查更新",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
             }
 
             // 五分类 Tab

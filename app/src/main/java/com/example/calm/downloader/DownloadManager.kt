@@ -107,8 +107,27 @@ object DownloadManager {
         cookie: String? = null,
         mirrors: List<String> = emptyList()
     ) {
+        enqueueWithMeta(url, fileName, cookie = cookie, mirrors = mirrors)
+    }
+
+    /**
+     * 带完整元数据的入队（定版 #15 · 脚本解析热更新用）。
+     *
+     * 脚本拿到的直链常需要 Referer（B 站等）才能下，`enqueueDownload` 不暴露 referer；
+     * 这里统一收口，脚本桥 `CalmBridge.enqueueDownloadAsync` 直接调本方法，**不经 JS 内存**。
+     *
+     * @param referer  下载时携带的 HTTP Referer（可空）
+     * @param headers  额外请求头（key=value 对，可空；已含 referer/cookie 时二者合一）
+     */
+    fun enqueueWithMeta(
+        url: String,
+        fileName: String?,
+        cookie: String? = null,
+        mirrors: List<String> = emptyList(),
+        referer: String? = null
+    ) {
         ioScope.launch {
-            runCatching { createTask(url, fileName, cookie, mirrors) }
+            runCatching { createTask(url, fileName, cookie, mirrors, referer) }
                 .onFailure { LogStore.log("下载", "建任务失败：${it.message}") }
         }
     }
@@ -245,7 +264,8 @@ object DownloadManager {
         url: String,
         fileName: String?,
         cookie: String?,
-        mirrors: List<String>
+        mirrors: List<String>,
+        referer: String? = null
     ) {
         var primary = url.trim()
         var mirrorList = mirrors.map { it.trim() }.filter { it.startsWith("http") }
@@ -270,7 +290,8 @@ object DownloadManager {
             displayName = name ?: deriveFileNameFromUrl(primary),
             totalSize = knownSize,
             cookie = cookie,
-            mirrors = mirrorList
+            mirrors = mirrorList,
+            referer = referer
         )
         // m3u8 改名成 .mp4 的动作已收进 persist（原 deriveFileNameFromUrl 里那份重复逻辑删掉）
     }

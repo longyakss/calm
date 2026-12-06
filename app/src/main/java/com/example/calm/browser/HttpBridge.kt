@@ -72,6 +72,53 @@ object HttpBridge {
             }
         }
 
+    /**
+     * POST JSON（定版 #15 · 解析器热更新脚本用）。
+     *
+     * innertube 等接口需要 POST JSON body + 自定义 UA/Referer，`getBytes` 只支持 GET；
+     * 这里补一个 POST 通道，返回响应体文本。仍复用 Cookie 与大小上限防呆。
+     *
+     * @param jsonBody 已序列化的 JSON 字符串
+     */
+    fun postJson(
+        url: String,
+        jsonBody: String,
+        referer: String = "",
+        userAgent: String = DESKTOP_UA,
+        accept: String = "application/json,*/*;q=0.8"
+    ): BridgeOutcome {
+        if (url.isBlank() || url.length > MAX_URL_LENGTH || !url.startsWith("http")) {
+            return BridgeOutcome.Err("非法地址")
+        }
+        return try {
+            val conn = URL(url).openConnection() as HttpURLConnection
+            try {
+                conn.connectTimeout = CONNECT_TIMEOUT_MS
+                conn.readTimeout = 30_000
+                conn.instanceFollowRedirects = true
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                conn.setRequestProperty("User-Agent", userAgent)
+                conn.setRequestProperty("Accept", accept)
+                if (referer.startsWith("http")) conn.setRequestProperty("Referer", referer)
+                runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { conn.setRequestProperty("Cookie", it) }
+                conn.outputStream.use { it.write(jsonBody.toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                if (code !in 200..299) return BridgeOutcome.Err("HTTP $code")
+                val bytes = conn.inputStream.use { it.readBytes() }
+                if (bytes.size > 10L * 1024 * 1024) return BridgeOutcome.Err("过大 ${bytes.size}B")
+                BridgeOutcome.Ok(String(bytes, Charsets.UTF_8))
+            } finally {
+                runCatching { conn.disconnect() }
+            }
+        } catch (e: Exception) {
+            BridgeOutcome.Err(e.message ?: e.javaClass.simpleName)
+        }
+    }
+
     private sealed interface ByteResult {
         class Ok(val bytes: ByteArray) : ByteResult
         data class Err(val reason: String) : ByteResult
