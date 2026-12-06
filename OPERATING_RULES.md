@@ -34,15 +34,32 @@
 - 暂停时**必须留下明确的续接信息**（改了哪些文件、下一步做什么），便于低峰续跑
 - 用户可在暂停点明确说「继续跑」强制跨越（成本自担）
 
-**③ 开工前主动判断时段**
+**③ 开工前主动判断时段 —— 用脚本，不要手写判断**
+
+开工前先跑 `scripts/check-peak.ps1`（已内置 2026/2027 法定节假日与调休数据，含自检）：
+
 ```powershell
-$now = Get-Date
-$isWeekday = $now.DayOfWeek -notin @('Saturday','Sunday')
-$h = $now.Hour
-$isPeak = $isWeekday -and (($h -ge 9 -and $h -lt 12) -or ($h -ge 14 -and $h -lt 18))
+# 人读输出（推荐，带「下次切换还有多久」）
+powershell -NoProfile -File scripts\check-peak.ps1
+
+# 需要机器判断时用 -Json + 退出码：0=空闲(半价)  2=高峰(全额)  1=出错
+powershell -NoProfile -File scripts\check-peak.ps1 -Quiet
+if ($LASTEXITCODE -eq 2) { '现在高峰，按 0.2① 提醒用户' }
 ```
-- `isPeak = true` → 按 0.2① 提醒
-- 法定节假日需人工确认（脚本无法判断），用户告知节假日时按空闲处理
+
+- 退出码 `2` → 高峰，按 0.2① 提醒用户
+- 退出码 `0` → 空闲，直接开工
+- 脚本输出「⚠ 未收录 XXXX 年节假日数据」→ **该年节假日/调休表需要维护**（每年 11 月国务院公布次年安排后补进脚本顶部两张表）
+
+**为什么不再手写判断**：手写四行只能算「现在」，算不出「下次什么时候切换」。
+旧版 `check-peak.ps1` 用 if-else 堆叠推下次切换，在周末和节假日会给出错误提示
+（周日 12:42 报「14:00 切换」，实际周日全天空闲、真正切换点是周一 09:00；
+国庆 13:00 同样错报 14:00）。现改为**逐分钟扫描状态翻转**，14 个断言覆盖了
+周末/节假日/调休/边界四种情形，改动脚本后务必跑 `-SelfTest` 回归。
+
+**调休口径（默认偏保守）**：调休上班日（如 2026-02-14 周六上班）默认按**高峰**处理。
+因为两个方向的代价不对称——若官方按日历周一到周五收费，我们只是多提醒一次（损失等待时间）；
+若官方按工作日收费，少报就会多付全额。若确认官方按日历周一到周五收费，加 `-MakeupAsIdle` 纠正。
 
 ### 0.3 与旧规则的协调
 
@@ -183,11 +200,23 @@ adb -s <serial> shell input swipe 480 700 481 701 1200   # 起止同点，1200ms
 - [ ] 路径是绝对的？或显式传了 `workdir`？
 - [ ] 目标路径 `Test-Path` 确认过？
 - [ ] 要改的文件，`git status` 看过没有他人改动？
-- [ ] 脚本带 UTF-8 BOM 了？
+- [ ] 脚本带 UTF-8 BOM 了？（`edit`/`write` 工具改完 .ps1 **会丢 BOM**，改后必须重补，见下）
 - [ ] 代码片段是从独立文件读的，不是 here-string 内嵌？
 - [ ] 大文件操作前停掉了占用进程？
 - [ ] 真机点按坐标来自 `wm size` / `uiautomator dump`，不是目测截图？
 - [ ] 屏幕临时文件放在 `/data/local/tmp/`，不在被扫描范围内？
+
+**BOM 快速修复**（`edit`/`write` 之后跑一次，字节应为 `239,187,191`）：
+
+```powershell
+$p = 'C:\Users\LY\Documents\Zcode\4. Calm\calm\scripts\check-peak.ps1'
+$t = [System.IO.File]::ReadAllText($p, [System.Text.Encoding]::UTF8)
+[System.IO.File]::WriteAllText($p, $t, (New-Object System.Text.UTF8Encoding($true)))
+[System.IO.File]::ReadAllBytes($p)[0..2] -join ','
+```
+
+> 2026-12-06 实测：用 `edit` 精准替换一行后，`check-peak.ps1` 的 BOM 被剥掉，
+> 语法检查立刻报「意外的标记」（中文全变乱码）。**这不是代码问题，先补 BOM 再排查。**
 
 ---
 
