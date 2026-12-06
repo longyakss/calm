@@ -1,6 +1,7 @@
 package com.example.calm.downloader
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -771,6 +772,9 @@ class CalmDownloadWorker(
         )
     }
 
+    // Lint 无法识别 canNotify() 里的间接权限检查（它已检查 POST_NOTIFICATIONS 和 areNotificationsEnabled），
+    // 且整个 notify 调用包在 try/catch 内，不会因权限问题崩溃。故显式抑制。
+    @SuppressLint("MissingPermission")
     private fun notifyProgress(task: DownloadEntity, current: Long, total: Long) {
         if (!canNotify()) return
         val percent = if (total > 0) (current * 100 / total).toInt().coerceIn(0, 100) else 0
@@ -784,6 +788,7 @@ class CalmDownloadWorker(
     }
 
     /** 下载完成通知（独立 id，点击跳转应用） */
+    @SuppressLint("MissingPermission")  // 同上：canNotify() 已检查权限，外层有 try/catch
     private fun notifyDone(task: DownloadEntity) {
         if (!canNotify()) return
         try {
