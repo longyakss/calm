@@ -451,6 +451,10 @@ fun CalmBrowserShell() {
     val externalBookFile = ExternalBook.file
     val readerOverlayOpen = openedNovel != null || openedComic != null ||
         (externalBookFile != null && externalBookFile.extension.lowercase() != "pdf")
+    // 任意全屏覆盖层（阅读器 / 播放器 / 外部电子书）打开时，底部五键栏必须优先关闭覆盖层，
+    // 否则 Home 无效、返回/前进会作用到底下被遮住的网页（2026-12-06 交互审计 P0）。
+    val anyOverlayOpen = openedComic != null || openedNovel != null ||
+        playingMedia != null || ExternalBook.file != null
 
     Scaffold(
         topBar = {
@@ -778,18 +782,24 @@ fun CalmBrowserShell() {
                     IconButton(
                         onClick = {
                             when {
+                                openedComic != null -> openedComic = null
+                                openedNovel != null -> openedNovel = null
+                                playingMedia != null -> playingMedia = null
+                                ExternalBook.file != null -> ExternalBook.file = null
                                 activeSubModule != SubModule.NONE -> activeSubModule = SubModule.NONE
                                 currentTab?.canGoBack == true -> currentTab.webView?.goBack()
                                 else -> isHomePage = true
                             }
                         },
-                        enabled = activeSubModule != SubModule.NONE || (currentTab?.canGoBack == true) || !isHomePage
+                        enabled = anyOverlayOpen || activeSubModule != SubModule.NONE ||
+                            (currentTab?.canGoBack == true) || !isHomePage
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
                     IconButton(
                         onClick = { currentTab?.webView?.goForward() },
-                        enabled = currentTab?.canGoForward == true
+                        // 覆盖层打开时禁用前进，避免作用到底下被遮住的网页
+                        enabled = !anyOverlayOpen && currentTab?.canGoForward == true
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "前进")
                     }
@@ -797,8 +807,16 @@ fun CalmBrowserShell() {
                         Icon(CalmIcons.MoreHoriz, contentDescription = "更多")
                     }
                     IconButton(onClick = {
-                        activeSubModule = SubModule.NONE
-                        isHomePage = true
+                        when {
+                            openedComic != null -> openedComic = null
+                            openedNovel != null -> openedNovel = null
+                            playingMedia != null -> playingMedia = null
+                            ExternalBook.file != null -> ExternalBook.file = null
+                            else -> {
+                                activeSubModule = SubModule.NONE
+                                isHomePage = true
+                            }
+                        }
                     }) {
                         Icon(Icons.Default.Home, contentDescription = "主页")
                     }

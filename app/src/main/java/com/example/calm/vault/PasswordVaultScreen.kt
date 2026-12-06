@@ -48,28 +48,46 @@ fun PasswordVaultScreen(onClose: () -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     var initialized by remember { mutableStateOf(PasswordVaultRepository.isInitialized(context)) }
-    var unlocked by remember { mutableStateOf(PasswordVaultRepository.unlocked) }
+    // 直接读取仓库的 Compose 状态：切后台延迟锁定后本界面会随状态变化立即重组到解锁页，
+    // 不再是一次性 remember 快照（旧实现导致 ON_STOP 重置后 UI 仍停在已解锁）。
+    val unlocked = PasswordVaultRepository.unlocked
+    val scope = rememberCoroutineScope()
 
-    // 锁屏/切出自动重置解锁状态
+    // 锁屏/切出：延迟 60 秒自动锁定。1 分钟内回到前台则取消，避免短暂切换就要重输主密码。
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        var pendingLock: kotlinx.coroutines.Job? = null
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
-                PasswordVaultRepository.unlocked = false
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    pendingLock?.cancel()
+                    pendingLock = scope.launch {
+                        kotlinx.coroutines.delay(60_000)
+                        PasswordVaultRepository.unlocked = false
+                    }
+                }
+                androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                    pendingLock?.cancel()
+                    pendingLock = null
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            pendingLock?.cancel()
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     when {
         !initialized -> SetupMasterPasswordScreen(
             onDone = {
                 initialized = true
-                unlocked = true
+                PasswordVaultRepository.unlocked = true
             }
         )
         !unlocked -> UnlockScreen(
-            onUnlocked = { unlocked = true }
+            onUnlocked = { PasswordVaultRepository.unlocked = true }
         )
         else -> VaultListScreen(onClose = onClose)
     }

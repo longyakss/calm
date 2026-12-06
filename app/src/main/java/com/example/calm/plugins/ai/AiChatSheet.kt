@@ -178,7 +178,12 @@ fun AiChatSheet(onDismiss: () -> Unit) {
         }
 
         if (showSettings) {
-            AiSettingsSheet(onDismiss = { showSettings = false })
+            AiSettingsSheet(onDismiss = {
+                showSettings = false
+                // 设置页保存后重新拉取配置，否则父面板仍持有首次加载的空 config，
+                // 会出现「首次配置完仍提示未配置、必须重开面板」的问题。
+                scope.launch { config = AiAssistantManager.loadConfig(context) }
+            })
         }
     }
 }

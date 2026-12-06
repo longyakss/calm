@@ -73,8 +73,24 @@ data class VideoQualityOption(
     val label: String,          // 例如 "1080P", "720P", "自动"
     val groupIndex: Int,
     val trackIndex: Int,
+    val height: Int = 0,        // 真实分辨率高度，用于排序与「较低一档」判断
     val isAuto: Boolean = false
 )
+
+/**
+ * 从降序清晰度列表中取比当前更低的下一档：
+ * - 当前是「自动」或未知 → 取最低的显式轨（最稳的兜底）
+ * - 当前是明确某档 → 取比它低的最高一档
+ */
+private fun List<VideoQualityOption>.lowerQualityThan(label: String): VideoQualityOption? {
+    val current = firstOrNull { it.label == label }
+    val candidates = filter { !it.isAuto }
+    return if (current == null || current.isAuto) {
+        candidates.minByOrNull { it.height }
+    } else {
+        candidates.filter { it.height < current.height }.maxByOrNull { it.height }
+    }
+}
 
 /**
  * Calm 独立全能视频播放器界面
@@ -237,9 +253,7 @@ fun CalmVideoPlayerScreen(
 
                     // 自动降画质重试：多码率源才有效，且只试一次
                     if (diag.suggestLowerQuality && !triedLowerQuality) {
-                        val lower = qualityOptions
-                            .filter { !it.isAuto }
-                            .lastOrNull { it.label != selectedQualityLabel }
+                        val lower = qualityOptions.lowerQualityThan(selectedQualityLabel)
                         if (lower != null) {
                             triedLowerQuality = true
                             selectedQualityLabel = lower.label
@@ -864,8 +878,7 @@ fun CalmVideoPlayerScreen(
                         }) { Text("重试") }
 
                         // 切到较低清晰度（有多码率才显示）
-                        val lower = qualityOptions.filter { !it.isAuto }
-                            .firstOrNull { it.label != selectedQualityLabel }
+                        val lower = qualityOptions.lowerQualityThan(selectedQualityLabel)
                         if (lower != null) {
                             OutlinedButton(onClick = {
                                 failure = null
@@ -951,14 +964,15 @@ private fun parseVideoQualities(tracks: Tracks): List<VideoQualityOption> {
                         else -> "清晰度 ${trackIdx + 1}"
                     }
                     if (result.none { it.label == label }) {
-                        result.add(VideoQualityOption(label, groupIdx, trackIdx, isAuto = false))
+                        result.add(VideoQualityOption(label, groupIdx, trackIdx, height, isAuto = false))
                     }
                 }
             }
         }
     }
+    // 按真实分辨率高度排序（自动轨置顶），不再拼接 label 里的数字（会把 4K 的 2160 拼进 bitrate 判错）
     return result.sortedByDescending {
-        if (it.isAuto) Int.MAX_VALUE else it.label.filter { ch -> ch.isDigit() }.toIntOrNull() ?: 0
+        if (it.isAuto) Int.MAX_VALUE else it.height
     }
 }
 
