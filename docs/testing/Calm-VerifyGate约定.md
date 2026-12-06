@@ -93,6 +93,34 @@ git config core.hooksPath .githooks     # 一次性
 | 敏感文件 | 暂存区无 keystore / local.properties | ✅ 阻塞 |
 | 临时文件残留 | 无 `_modelgen` / `_p0verify` | ✅ 阻塞 |
 | 指纹一致性 | 检查期间工作区未变 | ✅ 阻塞 |
+| **Android Lint** | `lintDebug`（仅 `-All`，约 2 分钟） | ✅ 阻塞 |
+
+### 为什么加 Android Lint（2026-12-06）
+
+推送到 GitHub 后发现 **CI 连续失败**，查证是 `lintDebug` 报
+`CalmDownloadWorker.kt:783 MissingPermission`。而这个问题 **12-05 就已经存在**，
+两次 CI 都以同样原因失败，只是当时没人查。
+
+**根因是本地和 CI 的验收标准不一致**：
+- 本地规矩：「单测全绿才 commit」
+- CI 实际跑的：`testDebugUnitTest` **和** `lintDebug` 两步
+
+所以「单测全绿」推上去照样挂，只能等 CI 跑完 4 分钟才发现。
+
+**为什么只放 `-All`**：lint 冷启动约 2 分钟，放 pre-commit（`-Quick`）会让
+每次提交都变慢，最终结果是大家开始习惯性 `--no-verify`，门就废了。
+
+**用法**：
+
+```powershell
+# 提交前（pre-commit 自动跑，3 秒）
+verify-gate.ps1 -Quick
+
+# 推送前（手动，含单测 + lint）
+verify-gate.ps1 -All
+```
+
+> **推荐：推送前跑一次 `-All`**，这样本地和 CI 标准一致。
 
 ### 为什么「文档章节引用」只提示不阻塞
 

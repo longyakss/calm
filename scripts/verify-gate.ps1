@@ -269,6 +269,36 @@ if ($All -and -not $Quick) {
         ($out -split "`n" | Select-String -Pattern 'FAILED|error:' | Select-Object -First 3) | ForEach-Object { Write-Host "         $($_.Line.Trim())" -ForegroundColor Red }
         $failed++
     }
+
+    # ---- Android Lint ----
+    # 为什么加：2026-12-06 推送后发现 CI 连续失败，原因是 lintDebug 报
+    # CalmDownloadWorker 的 MissingPermission —— 本地从来不跑 lint，
+    # 「单测全绿」和 CI 的标准不一致，问题只能等 CI 跑完 4 分钟才暴露。
+    #
+    # 为什么只放在 -All：lint 约 2 分钟，放 pre-commit（-Quick）会让每次提交都变慢。
+    Write-Step "  跑 Android Lint…（约 2 分钟）" "Yellow"
+    $lintEAP = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $lintOut = & .\gradlew.bat :app:lintDebug --console=plain 2>&1 | Out-String
+    $lintExit = $LASTEXITCODE
+    $ErrorActionPreference = $lintEAP
+    if ($lintExit -eq 0) {
+        Write-Host "  [PASS] Android Lint" -ForegroundColor Green
+    } else {
+        Write-Host "  [FAIL] Android Lint：" -ForegroundColor Red
+        # lint 的错误格式：<文件>:<行>: Error: <说明> [<规则名>]
+        # 注意 Windows 路径含盘符冒号（C:\...），所以用 '\.kt:<数字>:' 定位更稳
+        $lintErrs = $lintOut -split "`n" |
+            Select-String -Pattern '\.(kt|java|xml):\d+:\s*(Error|Warning):' |
+            Select-Object -Unique -First 5
+        if ($lintErrs) {
+            $lintErrs | ForEach-Object { Write-Host "         $($_.Line.Trim())" -ForegroundColor Red }
+        } else {
+            Write-Host "         （未解析到具体错误行，见 app/build/reports/lint-results-debug.html）" -ForegroundColor Red
+        }
+        Write-Host "         报告: app/build/reports/lint-results-debug.html" -ForegroundColor DarkGray
+        $failed++
+    }
 }
 
 # 关键一步：检查跑完后再算一次指纹
