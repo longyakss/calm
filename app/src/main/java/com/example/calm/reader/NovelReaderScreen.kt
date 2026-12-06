@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.widget.Toast
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -173,6 +174,9 @@ fun NovelReaderScreen(
     var listening by remember { mutableStateOf(false) }
     var currentHighlight by remember { mutableIntStateOf(-1) }
     var lastAutoAdvanced by remember { mutableIntStateOf(-1) }
+    // 全文搜索（定版 #14 · R1）
+    var showSearch by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
     // 功能清单 #12：段内进度 + 书签/划线
     val readerListState = androidx.compose.foundation.lazy.rememberLazyListState()
     // 顶部/底部浮动栏实测高度（含状态栏/导航栏 inset），用于给正文留出可滚动的安全区，
@@ -424,6 +428,9 @@ fun NovelReaderScreen(
                     Text(if (showEpubOriginal) "纯文本" else "原版", fontSize = 12.sp)
                 }
             }
+            IconButton(onClick = { showSearch = true }) {
+                Icon(Icons.Default.Search, contentDescription = "全文搜索", tint = Color(style.skin.textColor))
+            }
             IconButton(onClick = { showMarks = true }) {
                 Icon(CalmIcons.Checklist, contentDescription = "书签列表", tint = Color(style.skin.textColor))
             }
@@ -668,6 +675,28 @@ fun NovelReaderScreen(
                     }
                 }
             }
+        }
+
+        // 全文搜索（定版 #14 · R1）
+        if (showSearch) {
+            SearchPanel(
+                chapterTitle = ::chapterTitle,
+                fullChapters = fullChapters,
+                txtIndex = txtIndex,
+                book = book,
+                chapterCount = chapterCount,
+                currentChapter = currentChapter,
+                chapterParagraphs = chapterParagraphs,
+                onJump = { chapter, para ->
+                    currentChapter = chapter
+                    showSearch = false
+                    // 跳转后滚动到命中段落；loadChapter 异步完成后由 activePara 驱动滚动
+                    scope.launch {
+                        readerListState.scrollToItem(para.coerceAtLeast(0))
+                    }
+                },
+                onDismiss = { showSearch = false }
+            )
         }
 
         // 排版设置
@@ -970,6 +999,134 @@ private fun splitLongParagraphs(paras: List<String>, maxLen: Int = 800): List<St
                     rest = rest.substring(at)
                 }
                 if (rest.isNotEmpty()) add(rest)
+            }
+        }
+    }
+}
+
+// ================= 全文搜索面板（定版 #14 · R1） =================
+
+/**
+ * 全文搜索面板：当前章节内跳转 + 全书搜索。
+ * - 当前章节：对 `chapterParagraphs` 做 indexOf，列出命中段落序号，点击滚到那段
+ * - 全书搜索：对 fullChapters（内存）或 txtIndex（TXT 流式逐章 load）扫关键词，
+ *   结果列 (章 + 段落 + 上下文)，点击跳章并定位段落
+ * - 可取消：搜索放在 LaunchedEffect(query) 里，改词/关面板即自动取消上一次协程
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SearchPanel(
+    chapterTitle: (Int) -> String,
+    fullChapters: List<com.example.calm.reader.novel.BookChapter>?,
+    txtIndex: com.example.calm.reader.novel.TxtBookIndex?,
+    book: File,
+    chapterCount: Int,
+    currentChapter: Int,
+    chapterParagraphs: List<String>,
+    onJump: (chapter: Int, para: Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
+    var allHits by remember { mutableStateOf<List<FullTextSearch.Hit>>(emptyList()) }
+    val scope = rememberCoroutineScope()
+
+    // 当前章节命中段落
+    val chapterHits = remember(query, chapterParagraphs) {
+        FullTextSearch.searchInChapter(chapterParagraphs, query)
+    }
+
+    // 全书搜索：query 变化即重新搜（改词自动取消上一次 LaunchedEffect 协程）
+    LaunchedEffect(query) {
+        val term = query.trim()
+        if (term.isEmpty() || chapterCount == 0) {
+            allHits = emptyList(); searching = false; return@LaunchedEffect
+        }
+        searching = true
+        allHits = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val provider = if (fullChapters != null) {
+                FullTextSearch.providerOf(fullChapters)
+            } else if (txtIndex != null) {
+                // TXT：逐章流式读。取消由外层 withContext + LaunchedEffect(query) 保证：
+                // 改词/关面板即取消整个搜索协程（单章 IO 很快，取消粒度在章间）。
+                FullTextSearch.ChapterProvider { i ->
+                    txtIndex.chapters.getOrNull(i)?.let {
+                        com.example.calm.reader.novel.BookParser.loadTxtChapter(book, txtIndex, i)
+                    }
+                }
+            } else {
+                return@withContext emptyList()
+            }
+            FullTextSearch.searchAll(
+                chapterCount = chapterCount,
+                chapterTitle = chapterTitle,
+                provider = provider,
+                query = term,
+                maxHits = 200
+            )
+        }
+        searching = false
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.heightIn(max = 600.dp).padding(horizontal = 16.dp)) {
+            Text("全文搜索", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("输入关键词", fontSize = 13.sp) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+            )
+
+            val term = query.trim()
+            when {
+                term.isEmpty() -> {
+                    Text("输入关键词后：当前章节直接跳转，全书搜索列出所有命中。", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
+                    Spacer(Modifier.height(16.dp))
+                }
+                else -> {
+                    // 当前章节命中
+                    if (chapterHits.isNotEmpty()) {
+                        Text("当前章节 · 命中 ${chapterHits.size} 处", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        LazyColumn(modifier = Modifier.heightIn(max = 180.dp)) {
+                            items(chapterHits.size) { i ->
+                                val para = chapterHits[i]
+                                Text(
+                                    text = "第 ${para + 1} 段：${chapterParagraphs.getOrNull(para)?.take(40).orEmpty()}…",
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth().clickable { onJump(currentChapter, para) }.padding(vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                    // 全书搜索
+                    if (searching) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("全书搜索中…", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
+                        }
+                    } else if (allHits.isNotEmpty()) {
+                        Text("全书 · 命中 ${allHits.size} 处", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                            items(allHits.size) { i ->
+                                val h = allHits[i]
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().clickable { onJump(h.chapter, h.para) }.padding(vertical = 6.dp)
+                                ) {
+                                    Text(h.chapterTitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${h.context}", fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    } else if (chapterHits.isEmpty()) {
+                        Text("全书无命中", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
+                    }
+                    Spacer(Modifier.height(24.dp))
+                }
             }
         }
     }
