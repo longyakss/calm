@@ -905,6 +905,66 @@ class CalmBridge(
     }
 
     /**
+     * 分块追加保存：大文件(上百 MB 画集)一次性 saveFile 会因 base64 字符串+解码数组
+     * 约占 3 倍体积而 OOM(实测 127MB base64 在 200MB 堆上限上必崩)。
+     * 脚本把 base64 按 4 字符对齐切块,chunk 0 覆盖建文件,后续追加;isLast=true 时收尾
+     * (媒体库扫描 + 下载中心登记,与 saveFile 一致)。
+     */
+    @JavascriptInterface
+    fun saveFileChunkAsync(callbackId: String, filename: String, mimeType: String, base64: String, chunkIndex: Int, isLast: Boolean) {
+        ioPool.execute {
+            val payload = try {
+                if (filename.isBlank()) return@execute deliverBridgeResult(callbackId, "文件名为空")
+                if (base64.isEmpty()) return@execute deliverBridgeResult(callbackId, "内容为空")
+                val safeName = filename.replace(Regex("[\\\\/:*?\"<>|]"), "_").substringAfterLast('/')
+                val dir = com.example.calm.core.StorageDirs.downloadsSubDir(
+                    context, com.example.calm.core.StorageDirs.SUB_DOCUMENTS
+                )
+                dir.mkdirs()
+                val target = File(dir, safeName)
+                val data = android.util.Base64.decode(base64, android.util.Base64.NO_WRAP)
+                java.io.RandomAccessFile(target, "rw").use { raf ->
+                    if (chunkIndex <= 0) raf.setLength(0)
+                    raf.seek(raf.length())
+                    raf.write(data)
+                }
+                if (isLast) {
+                    runCatching {
+                        android.media.MediaScannerConnection.scanFile(
+                            context, arrayOf(target.absolutePath), arrayOf(mimeType), null
+                        )
+                    }
+                    com.example.calm.core.LogStore.log(
+                        "脚本保存", "$safeName → ${target.absolutePath}（分块）"
+                    )
+                    val savedPath = target.absolutePath
+                    val savedSize = target.length()
+                    containerScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching {
+                            com.example.calm.downloader.DownloadDatabase.getInstance(context)
+                                .downloadDao().insert(
+                                    com.example.calm.downloader.DownloadEntity(
+                                        url = "calm-script://saveFile",
+                                        fileName = safeName,
+                                        localPath = savedPath,
+                                        downloadedBytes = savedSize,
+                                        totalSize = savedSize,
+                                        status = com.example.calm.downloader.DownloadEntity.STATUS_COMPLETED,
+                                        supportResume = false
+                                    )
+                                )
+                        }.onFailure { android.util.Log.w("CalmBridge", "分块保存登记失败", it) }
+                    }
+                }
+                "ok"
+            } catch (e: Exception) {
+                "保存失败: ${e.message ?: e.javaClass.simpleName}"
+            }
+            deliverBridgeResult(callbackId, payload)
+        }
+    }
+
+    /**
      * 密码表单自动探测回调(功能清单 #10):密码库有该域名条目时,
      * 走与长按填充相同的授权链路(生物识别/主密码确认后注入)
      */

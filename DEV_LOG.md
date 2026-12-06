@@ -9,6 +9,20 @@
 > **写什么**：为什么这样改（决策依据）、踩到的坑与解法、影响到的其他模块。
 > **不写**：逐行 diff（git 里有）、纯状态同步。
 
+## 2026-12-06（傍晚）｜脚本大文件分块保存：`CalmBridge.saveFileChunkAsync`
+
+背景：给「小说/漫画下载」脚本加 ArtSee 设定集（artsee.cc）整本下载（ZIP/PDF，427 页 ≈95MB）。PC 浏览器验证通过后，MuMu 端到端一点「开始下载」**必崩**——
+`CalmBridge.saveFile` 里 `Base64.decode` 一次性申请 127MB（base64 字符串 + 解码数组约 3 倍体积），在 201MB 堆上限上 OOM，崩在 `calm-bridge-io` 线程直接杀进程。
+PC 测不出来（桌面走 Blob 下载兜底，不过桥），**这正是必须过一遍 MuMu 的原因**。
+
+- **改法**：`CalmWebViewContainer.kt` 的 `CalmBridge` 新增 `saveFileChunkAsync(callbackId, filename, mimeType, base64, chunkIndex, isLast)`：
+  `chunkIndex=0` 覆盖建文件，之后 `RandomAccessFile` 追加；`isLast` 时才做媒体库扫描 + 下载中心登记（与 `saveFile` 一致）。旧 `saveFile(Async)` 不动。
+- **脚本侧**（calm-scripts `linovelib-downloader.user.js` v0.9.0）：base64 >4MB 时自动切 8MB/块（4 字符对齐，padding 只可能出现在末块）串行逐块传；小文件仍走 `saveFileAsync`。
+- **验证**：MuMu 上 ZIP 427/427 成功，sha256 与 PC 产物完全一致；PDF 427 页结构有效（仅 2 页 canvas 转码页因设备编码器不同而字节不同）；全程无新增崩溃。
+- **测试中踩的坑**：① 脚本公共目录是 `Download/Documents`（不是中文「文档」），grep 错目录一度以为没落盘；② Git Bash 下 `adb pull /sdcard/...` 路径会被 MSYS 改写成 `C:/Program Files/Git/sdcard/...`，要加 `MSYS_NO_PATHCONV=1`。
+
+**顺带发现、未修**：同一轮测试里出现一次与下载无关的主线程崩溃 `IllegalStateException: The specified child already has a parent`（`CalmWebViewContainer.kt:330` `container.addView(web, …)`），触发场景是从带面板的页面返回/重建容器。属既有的 WebView 复用竞态，待单独处理。
+
 ## 2026-12-06（晚）｜交互审计收尾：四段清完剩余项
 
 用户要求「剩下的再分几个段，逐步做完」，按 A/B/C/D 四段推进，每段独立编译+单测+commit：

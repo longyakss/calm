@@ -29,7 +29,7 @@
 |---|---|---|
 | **原生 HTTP 抓取（油猴桥）** | `browser/HttpBridge.kt` | `fetchHtmlText()`、`fetchImageBase64()`、`BridgeOutcome`；合并原先 `fetchHtml` / `httpGetBase64` 两份重复实现，**错误仍是 `"ERR:"+reason` 协议**（勿改 Result） |
 | WebView 容器 / JS 注入 / 下载拦截 | `browser/CalmWebViewContainer.kt` | `CalmWebViewContainer()`(:92)、`createWebView()`(:500)、`shouldInterceptRequest`(:617 广告拦截)、`onPageFinished`(:574 脚本注入/历史)、`detectResourceType()`、`originalImageUrl()`、`handleWebVideoPlaying()` |
-| JS 桥（脚本/app 接口） | `browser/CalmWebViewContainer.kt` | `class CalmBridge`：`saveFileAsync`、`fetchHtmlAsync`、`fetchBinaryAsync`、`saveFile`、`fetchHtml`、`fetchBinary`、`toast`、`onTextSelected`、`onLinkCaptured`、`onVideoClicked`、`onInputLongPressed` |
+| JS 桥（脚本/app 接口） | `browser/CalmWebViewContainer.kt` | `class CalmBridge`：`saveFileAsync`、`saveFileChunkAsync`（大文件分块追加保存，脚本产出 >4MB 时用）、`fetchHtmlAsync`、`fetchBinaryAsync`、`saveFile`、`fetchHtml`、`fetchBinary`、`toast`、`onTextSelected`、`onLinkCaptured`、`onVideoClicked`、`onInputLongPressed` |
 | 划词浮条 | `browser/CalmWebViewContainer.kt` | 浮条 UI :139~193、`TEXT_SELECTION_HOOK_JS`(:811) |
 | 自动填充注入 | `browser/CalmWebViewContainer.kt` | `INPUT_HOOK_JS`(:716)、`injectAutofill`(:1212)、自动填充弹窗 :383~473 |
 | UA 切换（实时） | `browser/CalmWebViewContainer.kt` | :316~325（桌面/净化手机 UA） |
