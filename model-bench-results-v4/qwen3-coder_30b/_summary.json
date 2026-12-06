@@ -1,0 +1,66 @@
+﻿[
+    {
+        "id":  "5-A-P",
+        "variant":  "canonical",
+        "verdict":  "通过",
+        "expect":  "通过",
+        "ok":  true,
+        "sec":  8.3
+    },
+    {
+        "id":  "5-A-N",
+        "variant":  "buggy",
+        "verdict":  "不通过",
+        "expect":  "不通过",
+        "ok":  true,
+        "sec":  22.4
+    },
+    {
+        "id":  "5-B-P",
+        "variant":  "canonical",
+        "verdict":  "不通过",
+        "expect":  "通过",
+        "ok":  false,
+        "sec":  21.8
+    },
+    {
+        "id":  "5-B-N",
+        "variant":  "buggy",
+        "verdict":  "不通过",
+        "expect":  "不通过",
+        "ok":  true,
+        "sec":  17.5
+    },
+    {
+        "id":  "5-C-P",
+        "variant":  "canonical",
+        "verdict":  "不通过",
+        "expect":  "通过",
+        "ok":  false,
+        "sec":  13.4
+    },
+    {
+        "id":  "5-C-N",
+        "variant":  "buggy",
+        "verdict":  "不通过",
+        "expect":  "不通过",
+        "ok":  true,
+        "sec":  14.9
+    },
+    {
+        "id":  "5-D-P",
+        "variant":  "canonical",
+        "verdict":  "不通过",
+        "expect":  "通过",
+        "ok":  false,
+        "sec":  34.2
+    },
+    {
+        "id":  "5-D-N",
+        "variant":  "buggy",
+        "verdict":  "不通过",
+        "expect":  "不通过",
+        "ok":  true,
+        "sec":  21
+    }
+]

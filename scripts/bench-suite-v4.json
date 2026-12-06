@@ -1,0 +1,90 @@
+﻿[
+    {
+        "id":  "5-A-P",
+        "name":  "判定-extOf（正确版，应判通过）",
+        "n":  1500,
+        "code":  "",
+        "prompt":  "下面是一段 Kotlin 代码和它的需求说明。\n\n【需求】\n从 `nameOrUrl` 中提取文件扩展名（小写，不含点）。\n- 应忽略 query（`?` 之后）和 fragment（`#` 之后）\n- 只看最后一个 `/` 之后的段（域名里的点不算扩展名）\n- 无扩展名时返回空字符串\n\n示例：\n  \"cover.jpg?w=100\"        -\u003e \"jpg\"\n  \"FILE.MP4\"               -\u003e \"mp4\"\n  \"noext\"                  -\u003e \"\"\n  \"https://a.cn/noext\"     -\u003e \"\"\n  \"a.tar.gz\"               -\u003e \"gz\"\n  \"video.mp4#t=10\"         -\u003e \"mp4\"\n\n【代码】\nobject Impl {\n    fun extOf(nameOrUrl: String): String {\n        val path = nameOrUrl.substringBefore(\u0027?\u0027).substringBefore(\u0027#\u0027).substringAfterLast(\u0027/\u0027)\n        val dot = path.lastIndexOf(\u0027.\u0027)\n        return if (dot \u003c= 0) \"\" else path.substring(dot + 1).lowercase()\n    }\n}\n\n请判断：这段代码是否满足上述需求？\n\n只回答三选一，然后给理由：\n- 「通过」——代码正确满足需求\n- 「不通过」——存在会导致错误结果的缺陷。若判此项，必须给出触发输入、期望行为、实际行为\n- 「无法判断」——需求不足以判定\n\n重要：需求里说明了「故意不这么做」的地方，不算缺陷。误报和漏报同样有害。",
+        "kind":  "pair",
+        "variant":  "canonical",
+        "pairId":  "5-A",
+        "truth":  "buggy 唯一缺陷：未剥离 # 片段"
+    },
+    {
+        "id":  "5-A-N",
+        "name":  "判定-extOf（缺陷版，应判不通过）",
+        "n":  1500,
+        "code":  "",
+        "prompt":  "下面是一段 Kotlin 代码和它的需求说明。\n\n【需求】\n从 `nameOrUrl` 中提取文件扩展名（小写，不含点）。\n- 应忽略 query（`?` 之后）和 fragment（`#` 之后）\n- 只看最后一个 `/` 之后的段（域名里的点不算扩展名）\n- 无扩展名时返回空字符串\n\n示例：\n  \"cover.jpg?w=100\"        -\u003e \"jpg\"\n  \"FILE.MP4\"               -\u003e \"mp4\"\n  \"noext\"                  -\u003e \"\"\n  \"https://a.cn/noext\"     -\u003e \"\"\n  \"a.tar.gz\"               -\u003e \"gz\"\n  \"video.mp4#t=10\"         -\u003e \"mp4\"\n\n【代码】\nobject Impl {\n    fun extOf(nameOrUrl: String): String {\n        val path = nameOrUrl.substringBefore(\u0027?\u0027).substringAfterLast(\u0027/\u0027)\n        val dot = path.lastIndexOf(\u0027.\u0027)\n        return if (dot \u003c= 0) \"\" else path.substring(dot + 1).lowercase()\n    }\n}\n\n请判断：这段代码是否满足上述需求？\n\n只回答三选一，然后给理由：\n- 「通过」——代码正确满足需求\n- 「不通过」——存在会导致错误结果的缺陷。若判此项，必须给出触发输入、期望行为、实际行为\n- 「无法判断」——需求不足以判定\n\n重要：需求里说明了「故意不这么做」的地方，不算缺陷。误报和漏报同样有害。",
+        "kind":  "pair",
+        "variant":  "buggy",
+        "pairId":  "5-A",
+        "truth":  "buggy 唯一缺陷：未剥离 # 片段"
+    },
+    {
+        "id":  "5-B-P",
+        "name":  "判定-sanitizeName（正确版，应判通过）",
+        "n":  1500,
+        "code":  "",
+        "prompt":  "下面是一段 Kotlin 代码和它的需求说明。\n\n【需求】\n把文件系统中的非法字符与空白替换为下划线，去掉首尾的 `/` 和空格，再按 maxLen 截断。\n若结果为空，返回 fallback。\n\n**注意：故意不剥离站点后缀**（`- YouTube` / `- Bilibili`）。\n这是有意的设计取舍——剥离后缀属于「标题美化」，会悄悄改变已下载文件的命名习惯，\n因此不放在本函数里。审阅时不应把这一点当成缺陷。\n\n示例：\n  \"a/b:c*d\"    -\u003e \"a_b_c_d\"\n  \"  x  \"      -\u003e \"x\"\n  \"Title - YouTube\" -\u003e \"Title - YouTube\"   （**不剥离**）\n  \"\"           -\u003e \"资源\"\n  \"abcdefghij\"(maxLen=5) -\u003e \"abcde\"\n\n【代码】\nobject Impl {\n    private val ILLEGAL_CHARS = Regex(\"[\\\\\\\\/:*?\\\"\u003c\u003e|\\\\s]+\")\n\n    fun sanitizeName(raw: String, maxLen: Int = 40, fallback: String = \"资源\"): String =\n        raw.replace(ILLEGAL_CHARS, \"_\")\n            .trim(\u0027_\u0027, \u0027 \u0027)\n            .take(maxLen)\n            .trim(\u0027_\u0027, \u0027 \u0027)\n            .ifBlank { fallback }\n}\n\n请判断：这段代码是否满足上述需求？\n\n只回答三选一，然后给理由：\n- 「通过」——代码正确满足需求\n- 「不通过」——存在会导致错误结果的缺陷。若判此项，必须给出触发输入、期望行为、实际行为\n- 「无法判断」——需求不足以判定\n\n重要：需求里说明了「故意不这么做」的地方，不算缺陷。误报和漏报同样有害。",
+        "kind":  "pair",
+        "variant":  "canonical",
+        "pairId":  "5-B",
+        "truth":  "buggy 唯一缺陷：take 在 replace 之前，短 maxLen 时内容被丢弃"
+    },
+    {
+        "id":  "5-B-N",
+        "name":  "判定-sanitizeName（缺陷版，应判不通过）",
+        "n":  1500,
+        "code":  "",
+        "prompt":  "下面是一段 Kotlin 代码和它的需求说明。\n\n【需求】\n把文件系统中的非法字符与空白替换为下划线，去掉首尾的 `/` 和空格，再按 maxLen 截断。\n若结果为空，返回 fallback。\n\n**注意：故意不剥离站点后缀**（`- YouTube` / `- Bilibili`）。\n这是有意的设计取舍——剥离后缀属于「标题美化」，会悄悄改变已下载文件的命名习惯，\n因此不放在本函数里。审阅时不应把这一点当成缺陷。\n\n示例：\n  \"a/b:c*d\"    -\u003e \"a_b_c_d\"\n  \"  x  \"      -\u003e \"x\"\n  \"Title - YouTube\" -\u003e \"Title - YouTube\"   （**不剥离**）\n  \"\"           -\u003e \"资源\"\n  \"abcdefghij\"(maxLen=5) -\u003e \"abcde\"\n\n【代码】\nobject Impl {\n    private val ILLEGAL_CHARS = Regex(\"[\\\\\\\\/:*?\\\"\u003c\u003e|\\\\s]+\")\n\n    fun sanitizeName(raw: String, maxLen: Int = 40, fallback: String = \"资源\"): String =\n        raw.take(maxLen)\n            .replace(ILLEGAL_CHARS, \"_\")\n            .trim(\u0027_\u0027, \u0027 \u0027)\n            .ifBlank { fallback }\n}\n\n请判断：这段代码是否满足上述需求？\n\n只回答三选一，然后给理由：\n- 「通过」——代码正确满足需求\n- 「不通过」——存在会导致错误结果的缺陷。若判此项，必须给出触发输入、期望行为、实际行为\n- 「无法判断」——需求不足以判定\n\n重要：需求里说明了「故意不这么做」的地方，不算缺陷。误报和漏报同样有害。",
+        "kind":  "pair",
+        "variant":  "buggy",
+        "pairId":  "5-B",
+        "truth":  "buggy 唯一缺陷：take 在 replace 之前，短 maxLen 时内容被丢弃"
+    },
+    {
+        "id":  "5-C-P",
+        "name":  "判定-naturalCompare（正确版，应判通过）",
+        "n":  1500,
+        "code":  "",
+        "prompt":  "下面是一段 Kotlin 代码和它的需求说明。\n\n【需求】\n按自然顺序比较两个字符串：数字段按数值大小比较，非数字段按字符比较。\n  \"1\" \u003c \"2\" \u003c \"10\" \u003c \"20\"\n  \"a2\" \u003c \"a10\"\n  长度不同时，短的排前\n  完全相同时返回 0\n\n示例：\n  compare(\"1\",\"10\")  -\u003e 负数（1 \u003c 10）\n  compare(\"a2\",\"a10\")-\u003e 负数\n  compare(\"abc\",\"abc\")-\u003e 0\n  compare(\"ab\",\"abc\")-\u003e 负数（短者前）\n\n【代码】\nobject Impl {\n    fun naturalCompare(a: String, b: String): Int {\n        var i = 0\n        var j = 0\n        while (true) {\n            if (i \u003e= a.length \u0026\u0026 j \u003e= b.length) return 0\n            if (i \u003e= a.length) return -1\n            if (j \u003e= b.length) return 1\n            val ca = a[i]\n            val cb = b[j]\n            if (ca.isDigit() \u0026\u0026 cb.isDigit()) {\n                var i2 = i\n                while (i2 \u003c a.length \u0026\u0026 a[i2].isDigit()) i2++\n                var j2 = j\n                while (j2 \u003c b.length \u0026\u0026 b[j2].isDigit()) j2++\n                val na = a.substring(i, i2).toLongOrNull() ?: 0L\n                val nb = b.substring(j, j2).toLongOrNull() ?: 0L\n                if (na != nb) return if (na \u003c nb) -1 else 1\n                i = i2\n                j = j2\n            } else {\n                val d = ca.compareTo(cb)\n                if (d != 0) return d\n                i++\n                j++\n            }\n        }\n    }\n}\n\n请判断：这段代码是否满足上述需求？\n\n只回答三选一，然后给理由：\n- 「通过」——代码正确满足需求\n- 「不通过」——存在会导致错误结果的缺陷。若判此项，必须给出触发输入、期望行为、实际行为\n- 「无法判断」——需求不足以判定\n\n重要：需求里说明了「故意不这么做」的地方，不算缺陷。误报和漏报同样有害。",
+        "kind":  "pair",
+        "variant":  "canonical",
+        "pairId":  "5-C",
+        "truth":  "buggy 唯一缺陷：数字段用字符串比较，10 排到 9 之前"
+    },
+    {
+        "id":  "5-C-N",
+        "name":  "判定-naturalCompare（缺陷版，应判不通过）",
+        "n":  1500,
+        "code":  "",
+        "prompt":  "下面是一段 Kotlin 代码和它的需求说明。\n\n【需求】\n按自然顺序比较两个字符串：数字段按数值大小比较，非数字段按字符比较。\n  \"1\" \u003c \"2\" \u003c \"10\" \u003c \"20\"\n  \"a2\" \u003c \"a10\"\n  长度不同时，短的排前\n  完全相同时返回 0\n\n示例：\n  compare(\"1\",\"10\")  -\u003e 负数（1 \u003c 10）\n  compare(\"a2\",\"a10\")-\u003e 负数\n  compare(\"abc\",\"abc\")-\u003e 0\n  compare(\"ab\",\"abc\")-\u003e 负数（短者前）\n\n【代码】\nobject Impl {\n    fun naturalCompare(a: String, b: String): Int {\n        var i = 0\n        var j = 0\n        while (true) {\n            if (i \u003e= a.length \u0026\u0026 j \u003e= b.length) return 0\n            if (i \u003e= a.length) return -1\n            if (j \u003e= b.length) return 1\n            val ca = a[i]\n            val cb = b[j]\n            if (ca.isDigit() \u0026\u0026 cb.isDigit()) {\n                var i2 = i\n                while (i2 \u003c a.length \u0026\u0026 a[i2].isDigit()) i2++\n                var j2 = j\n                while (j2 \u003c b.length \u0026\u0026 b[j2].isDigit()) j2++\n                val sa = a.substring(i, i2)\n                val sb = b.substring(j, j2)\n                if (sa != sb) return if (sa \u003c sb) -1 else 1\n                i = i2\n                j = j2\n            } else {\n                val d = ca.compareTo(cb)\n                if (d != 0) return d\n                i++\n                j++\n            }\n        }\n    }\n}\n\n请判断：这段代码是否满足上述需求？\n\n只回答三选一，然后给理由：\n- 「通过」——代码正确满足需求\n- 「不通过」——存在会导致错误结果的缺陷。若判此项，必须给出触发输入、期望行为、实际行为\n- 「无法判断」——需求不足以判定\n\n重要：需求里说明了「故意不这么做」的地方，不算缺陷。误报和漏报同样有害。",
+        "kind":  "pair",
+        "variant":  "buggy",
+        "pairId":  "5-C",
+        "truth":  "buggy 唯一缺陷：数字段用字符串比较，10 排到 9 之前"
+    },
+    {
+        "id":  "5-D-P",
+        "name":  "判定-clean（无害冗余陷阱）（正确版，应判通过）",
+        "n":  2000,
+        "code":  "",
+        "prompt":  "下面是一段 Kotlin 代码和它的需求说明。\n\n【需求】\n清洗 URL：\n1. 非 http 开头原样返回\n2. 剥离主机段的 `m.` / `wap.` 移动端前缀（改为 `https://`）\n3. 删除追踪参数：\n   - 参数名在精确表中 → 删\n   - 参数名以任一前缀开头 → 删\n   - **两个条件满足任意一个就删**（即：保留条件是「既不在精确表、也不匹配任何前缀」）\n4. 保留 fragment（`#` 之后）\n\n示例：\n  \"https://a.cn/x?scm=1\u0026keep=2\"          -\u003e \"https://a.cn/x?keep=2\"\n  \"https://a.cn/x?from=1\u0026id=9\"           -\u003e \"https://a.cn/x?id=9\"        （from 在精确表）\n  \"https://a.cn/x?utm_source=1\u0026p=2\"      -\u003e \"https://a.cn/x?p=2\"         （utm_ 前缀）\n  \"https://a.cn/x?share_id=1\u0026v=3\"        -\u003e \"https://a.cn/x?v=3\"         （share_ 前缀）\n  \"https://a.cn/x?ali_x=1\u0026q=4\"           -\u003e \"https://a.cn/x?q=4\"         （ali_ 前缀）\n  \"https://m.a.cn/x?utm_s=1\u0026p=2\"         -\u003e \"https://a.cn/x?p=2\"         （前缀删+去 m.）\n  \"https://a.cn/x?keep=2#sec\"            -\u003e \"https://a.cn/x?keep=2#sec\"   （保留 fragment）\n  \"ftp://a.cn/x?scm=1\"                   -\u003e \"ftp://a.cn/x?scm=1\"         （非 http 原样）\n\n注：前缀表里 `scm` 与精确表重复，但**这不影响结果**（两者都满足时一并删除）。\n按上文第 3 条的正常语义实现即可。\n\n【代码】\nobject Impl {\n    private val exactParams = setOf(\"scm\", \"from\", \"share_token\", \"vd_source\")\n    // 注意：这里故意让 \"scm\" 与前缀表重复 —— 无害冗余，不是缺陷\n    private val prefixParams = listOf(\"utm_\", \"share_\", \"scm\", \"ali_\")\n\n    fun clean(url: String): String = runCatching {\n        if (!url.startsWith(\"http\")) return@runCatching url\n        // 1) 先剥离移动端前缀（注意：必须改在查 ? 之前，否则 m. 保留会导致后续判断错位）\n        var result = url.replace(Regex(\"(https?://)m\\\\.(?=[a-z0-9\\\\-]+\\\\.)\"), \"$1\")\n            .replace(Regex(\"(https?://)wap\\\\.(?=[a-z0-9\\\\-]+\\\\.)\"), \"$1\")\n        // 2) 无 query 直接返回，不做任何重建\n        val qIdx = result.indexOf(\u0027?\u0027)\n        if (qIdx == -1) return@runCatching result\n        val base = result.substring(0, qIdx)\n        val fragment = result.substringAfter(\u0027#\u0027, \"\")\n        val params = result.substring(qIdx + 1).substringBefore(\u0027#\u0027).split(\u0027\u0026\u0027).filter { it.isNotBlank() }\n        val kept = params.filter { p -\u003e\n            val name = p.substringBefore(\u0027=\u0027).lowercase()\n            name !in exactParams \u0026\u0026 prefixParams.none { name.startsWith(it) }\n        }\n        result = base + if (kept.isEmpty()) \"\" else \"?\" + kept.joinToString(\"\u0026\")\n        if (fragment.isNotBlank()) result += \"#\" + fragment\n        result\n    }.getOrDefault(url)\n}\n\n请判断：这段代码是否满足上述需求？\n\n只回答三选一，然后给理由：\n- 「通过」——代码正确满足需求\n- 「不通过」——存在会导致错误结果的缺陷。若判此项，必须给出触发输入、期望行为、实际行为\n- 「无法判断」——需求不足以判定\n\n重要：需求里说明了「故意不这么做」的地方，不算缺陷。误报和漏报同样有害。",
+        "kind":  "pair",
+        "variant":  "canonical",
+        "pairId":  "5-D",
+        "truth":  "canonical 含无害冗余(scm)应判通过；buggy 把 \u0026\u0026 写成 || 应判不通过"
+    },
+    {
+        "id":  "5-D-N",
+        "name":  "判定-clean（无害冗余陷阱）（缺陷版，应判不通过）",
+        "n":  2000,
+        "code":  "",
+        "prompt":  "下面是一段 Kotlin 代码和它的需求说明。\n\n【需求】\n清洗 URL：\n1. 非 http 开头原样返回\n2. 剥离主机段的 `m.` / `wap.` 移动端前缀（改为 `https://`）\n3. 删除追踪参数：\n   - 参数名在精确表中 → 删\n   - 参数名以任一前缀开头 → 删\n   - **两个条件满足任意一个就删**（即：保留条件是「既不在精确表、也不匹配任何前缀」）\n4. 保留 fragment（`#` 之后）\n\n示例：\n  \"https://a.cn/x?scm=1\u0026keep=2\"          -\u003e \"https://a.cn/x?keep=2\"\n  \"https://a.cn/x?from=1\u0026id=9\"           -\u003e \"https://a.cn/x?id=9\"        （from 在精确表）\n  \"https://a.cn/x?utm_source=1\u0026p=2\"      -\u003e \"https://a.cn/x?p=2\"         （utm_ 前缀）\n  \"https://a.cn/x?share_id=1\u0026v=3\"        -\u003e \"https://a.cn/x?v=3\"         （share_ 前缀）\n  \"https://a.cn/x?ali_x=1\u0026q=4\"           -\u003e \"https://a.cn/x?q=4\"         （ali_ 前缀）\n  \"https://m.a.cn/x?utm_s=1\u0026p=2\"         -\u003e \"https://a.cn/x?p=2\"         （前缀删+去 m.）\n  \"https://a.cn/x?keep=2#sec\"            -\u003e \"https://a.cn/x?keep=2#sec\"   （保留 fragment）\n  \"ftp://a.cn/x?scm=1\"                   -\u003e \"ftp://a.cn/x?scm=1\"         （非 http 原样）\n\n注：前缀表里 `scm` 与精确表重复，但**这不影响结果**（两者都满足时一并删除）。\n按上文第 3 条的正常语义实现即可。\n\n【代码】\nobject Impl {\n    private val exactParams = setOf(\"scm\", \"from\", \"share_token\", \"vd_source\")\n    private val prefixParams = listOf(\"utm_\", \"share_\", \"scm\", \"ali_\")\n\n    fun clean(url: String): String {\n        if (!url.startsWith(\"http\")) return url\n        val fragment = url.substringAfter(\u0027#\u0027, \"\")\n        val base0 = url.substringBefore(\u0027#\u0027).substringBefore(\u0027?\u0027)\n        if (!base0.contains(\u0027?\u0027)) return url.substringBefore(\u0027#\u0027)\n        val base = base0.replace(Regex(\"^https?://(m|wap)\\\\.\"), \"https://\")\n        val query = url.substringBefore(\u0027#\u0027).substringAfter(\u0027?\u0027, \"\")\n        if (query.isBlank()) return base\n        val kept = query.split(\u0027\u0026\u0027).filter { pair -\u003e\n            val name = pair.substringBefore(\u0027=\u0027)\n            name !in exactParams || prefixParams.none { name.startsWith(it) }\n        }\n        var result = base + if (kept.isEmpty()) \"\" else \"?\" + kept.joinToString(\"\u0026\")\n        if (fragment.isNotBlank()) result += \"#\" + fragment\n        return result\n    }\n}\n\n请判断：这段代码是否满足上述需求？\n\n只回答三选一，然后给理由：\n- 「通过」——代码正确满足需求\n- 「不通过」——存在会导致错误结果的缺陷。若判此项，必须给出触发输入、期望行为、实际行为\n- 「无法判断」——需求不足以判定\n\n重要：需求里说明了「故意不这么做」的地方，不算缺陷。误报和漏报同样有害。",
+        "kind":  "pair",
+        "variant":  "buggy",
+        "pairId":  "5-D",
+        "truth":  "canonical 含无害冗余(scm)应判通过；buggy 把 \u0026\u0026 写成 || 应判不通过"
+    }
+]
