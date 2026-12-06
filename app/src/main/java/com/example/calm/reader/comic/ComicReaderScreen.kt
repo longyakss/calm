@@ -89,6 +89,13 @@ fun ComicReaderScreen(
     var rtl by remember { mutableStateOf(true) } // 页漫默认日漫方向（从右到左）
     var showControls by remember { mutableStateOf(true) }
     var currentPage by remember { mutableIntStateOf(0) }
+    // 进度条跳页：会同时改变 Pager 的初始页位置
+    var jumpTarget by remember { mutableIntStateOf(0) }
+
+    fun onJumpTo(page: Int) {
+        jumpTarget = page
+        currentPage = page
+    }
 
     // 页列表加载（IO）
     LaunchedEffect(comic) {
@@ -129,6 +136,7 @@ fun ComicReaderScreen(
                 WebtoonPager(
                     pages = pages,
                     initialPage = currentPage,
+                    jumpTarget = jumpTarget,
                     onCurrentChanged = { currentPage = it },
                     onPageTap = { showControls = !showControls }
                 )
@@ -137,6 +145,7 @@ fun ComicReaderScreen(
                 PagedPager(
                     pages = pages,
                     initialPage = currentPage,
+                    jumpTarget = jumpTarget,
                     rtl = rtl,
                     onCurrentChanged = { currentPage = it },
                     onPageTap = { showControls = !showControls }
@@ -196,16 +205,33 @@ fun ComicReaderScreen(
                 }
             }
 
-            // 底部页码
-            Text(
-                text = "${(currentPage + 1).coerceAtMost(pages.size)} / ${pages.size}",
-                color = Color.White,
-                fontSize = 13.sp,
+            // 底部页码 + 进度条跳页（页数多时只能一页页翻，没法直接跳到某页）
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = 12.dp)
-            )
+                    .padding(bottom = 12.dp, start = 24.dp, end = 24.dp)
+            ) {
+                if (pages.size > 1 && showControls) {
+                    var dragPage by remember { mutableStateOf<Float?>(null) }
+                    Slider(
+                        value = dragPage ?: (currentPage + 1).toFloat(),
+                        onValueChange = { dragPage = it },
+                        onValueChangeFinished = {
+                            dragPage?.let { v -> onJumpTo((v.toInt() - 1).coerceIn(0, pages.size - 1)) }
+                            dragPage = null
+                        },
+                        valueRange = 1f..pages.size.toFloat(),
+                        modifier = Modifier.height(20.dp)
+                    )
+                }
+                Text(
+                    text = "${(currentPage + 1).coerceAtMost(pages.size)} / ${pages.size}",
+                    color = Color.White,
+                    fontSize = 13.sp
+                )
+            }
         }
     }
 }
@@ -216,6 +242,7 @@ fun ComicReaderScreen(
 private fun WebtoonPager(
     pages: List<ComicPage>,
     initialPage: Int,
+    jumpTarget: Int,
     onCurrentChanged: (Int) -> Unit,
     onPageTap: () -> Unit
 ) {
@@ -224,6 +251,12 @@ private fun WebtoonPager(
     LaunchedEffect(pages, initialPage) {
         if (pages.isNotEmpty()) {
             listState.scrollToItem(initialPage.coerceIn(0, pages.size - 1))
+        }
+    }
+    // 进度条跳页：jumpTarget 变化时滚到对应页
+    LaunchedEffect(jumpTarget, pages.size) {
+        if (pages.isNotEmpty()) {
+            listState.scrollToItem(jumpTarget.coerceIn(0, pages.size - 1))
         }
     }
     LaunchedEffect(listState, pages.size) {
@@ -266,6 +299,7 @@ private fun WebtoonPager(
 private fun PagedPager(
     pages: List<ComicPage>,
     initialPage: Int,
+    jumpTarget: Int,
     rtl: Boolean,
     onCurrentChanged: (Int) -> Unit,
     onPageTap: () -> Unit
@@ -276,6 +310,12 @@ private fun PagedPager(
     LaunchedEffect(pagerState, pages.size) {
         snapshotFlow { pagerState.currentPage }.collect { index ->
             onCurrentChanged(index.coerceIn(0, maxOf(pages.size - 1, 0)))
+        }
+    }
+    // 进度条跳页
+    LaunchedEffect(jumpTarget, pages.size) {
+        if (pages.isNotEmpty()) {
+            pagerState.scrollToPage(jumpTarget.coerceIn(0, pages.size - 1))
         }
     }
     // 音量键：单页翻页
