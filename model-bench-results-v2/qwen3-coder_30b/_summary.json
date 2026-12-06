@@ -1,0 +1,86 @@
+﻿[
+    {
+        "id":  "1-A",
+        "name":  "读懂函数语义",
+        "ok":  true,
+        "sec":  81.5,
+        "chars":  2376
+    },
+    {
+        "id":  "1-B",
+        "name":  "读懂渲染逻辑",
+        "ok":  true,
+        "sec":  57.9,
+        "chars":  1787
+    },
+    {
+        "id":  "1-C",
+        "name":  "读懂条件分支",
+        "ok":  true,
+        "sec":  34.7,
+        "chars":  1577
+    },
+    {
+        "id":  "2-A",
+        "name":  "纯函数测试",
+        "ok":  true,
+        "sec":  39.6,
+        "chars":  2385
+    },
+    {
+        "id":  "2-B",
+        "name":  "边界测试",
+        "ok":  true,
+        "sec":  54.8,
+        "chars":  4503
+    },
+    {
+        "id":  "2-C",
+        "name":  "异常路径测试",
+        "ok":  true,
+        "sec":  123.6,
+        "chars":  2124
+    },
+    {
+        "id":  "3-A",
+        "name":  "找bug-文件名",
+        "ok":  true,
+        "sec":  35.1,
+        "chars":  1731
+    },
+    {
+        "id":  "3-B",
+        "name":  "找bug-参数表",
+        "ok":  true,
+        "sec":  32,
+        "chars":  1596
+    },
+    {
+        "id":  "3-C",
+        "name":  "找bug-章节合并",
+        "ok":  true,
+        "sec":  41.2,
+        "chars":  2111
+    },
+    {
+        "id":  "4-A",
+        "name":  "小修-去前缀",
+        "ok":  true,
+        "sec":  8,
+        "chars":  249
+    },
+    {
+        "id":  "4-B",
+        "name":  "加功能-百分比",
+        "ok":  true,
+        "sec":  6.7,
+        "chars":  205
+    },
+    {
+        "id":  "4-C",
+        "name":  "修bug-扩展名",
+        "ok":  true,
+        "sec":  9.1,
+        "chars":  470
+    }
+]
