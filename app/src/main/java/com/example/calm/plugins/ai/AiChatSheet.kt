@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -110,6 +111,17 @@ fun AiChatSheet(onDismiss: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(8.dp))
+            } else {
+                // 常驻显示当前服务商/模型：配好后不再有可见的身份信息，换过配置也看不出在用哪个
+                Text(
+                    text = "当前：" + AiProvider.fromId(config.provider).label +
+                        " / " + config.model.ifBlank { "默认模型" },
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.outline,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(4.dp))
             }
 
             LazyColumn(

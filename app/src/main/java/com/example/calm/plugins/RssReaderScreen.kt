@@ -211,7 +211,18 @@ fun RssReaderScreen(
             IconButton(onClick = onClose) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
             }
-            Text("RSS 阅读器", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("RSS 阅读器", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            // 当前 RSSHub 实例常驻可见，否则只在设置对话框里才知道自己在用哪个实例
+            Text(
+                text = rsshubInstance.substringAfter("//").take(28),
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.outline,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 8.dp)
+            )
             IconButton(onClick = { showInstanceDialog = true }) {
                 Icon(Icons.Default.Settings, contentDescription = "RSSHub 实例设置")
             }

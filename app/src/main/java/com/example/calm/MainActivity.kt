@@ -566,8 +566,24 @@ fun CalmBrowserShell() {
                                                 text = currentTab?.title?.ifEmpty { currentTab.url } ?: "新标签页",
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
                                             )
+                                            // 桌面版 UA 模式标识：切了 UA 但界面没有任何提示，容易忘了自己在桌面模式
+                                            if (manager.desktopMode) {
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Surface(
+                                                    shape = RoundedCornerShape(4.dp),
+                                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                                                ) {
+                                                    Text(
+                                                        text = "桌面",
+                                                        fontSize = 9.sp,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

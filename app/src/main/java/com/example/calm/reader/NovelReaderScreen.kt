@@ -486,11 +486,25 @@ fun NovelReaderScreen(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    if (listening) CalmIcons.Pause else CalmIcons.Headphones,
-                    contentDescription = if (listening) "暂停听书（长按设置）" else "开始听书（长按设置）",
-                    tint = if (listening) MaterialTheme.colorScheme.primary else Color(style.skin.textColor)
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        if (listening) CalmIcons.Pause else CalmIcons.Headphones,
+                        contentDescription = if (listening) "暂停听书（长按设置）" else "开始听书（长按设置）",
+                        tint = if (listening) MaterialTheme.colorScheme.primary else Color(style.skin.textColor)
+                    )
+                    // 听书时标出正在用的朗读源，三种源同图标时看不出区别
+                    if (listening) {
+                        Text(
+                            text = when (val s = tts.source) {
+                                is TtsSource.Network -> "网络"
+                                is TtsSource.System ->
+                                    if (s.enginePackage.isNullOrBlank()) "系统" else "第三方"
+                            },
+                            fontSize = 9.sp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
             }
             IconButton(onClick = {
                 scope.launch {
