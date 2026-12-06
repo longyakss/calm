@@ -26,11 +26,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 /** GitHub 辅助访问设置（复刻旧版 BR-028）：两种独立加速方式 + 均可关闭。 */
 @Composable
 fun GitHubAccelScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
     var directOn by remember { mutableStateOf(GithubProxyManager.prefEnabled) }
     var directRunning by remember { mutableStateOf(GithubProxyManager.isRunning) }
     var mirrorEnabled by remember { mutableStateOf(GithubProxyManager.mirrorEnabled) }
@@ -94,7 +96,11 @@ fun GitHubAccelScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(8.dp))
-            Button(onClick = { GithubProxyManager.mirrorTemplate = template }) { Text("保存模板") }
+            Button(onClick = {
+                GithubProxyManager.mirrorTemplate = template
+                // 原来保存后界面毫无变化，看不出到底存没存上
+                android.widget.Toast.makeText(context, "模板已保存", android.widget.Toast.LENGTH_SHORT).show()
+            }) { Text("保存模板") }
 
             Spacer(Modifier.height(16.dp))
             Surface(

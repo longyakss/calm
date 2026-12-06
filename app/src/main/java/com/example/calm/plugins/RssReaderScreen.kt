@@ -386,11 +386,14 @@ fun RssReaderScreen(
                 TextButton(
                     enabled = canConfirm,
                     onClick = {
-                        if (rsshubMode) {
-                            val finalUrl = RssHubConfig.buildUrl(rsshubInstance, route, accessKey.trim().ifBlank { null })
-                            scope.launch { RssSourceStore.addFeed(context, finalUrl) }
-                        } else {
-                            scope.launch { RssSourceStore.addFeed(context, url.trim()) }
+                        val addedUrl = if (rsshubMode) {
+                            RssHubConfig.buildUrl(rsshubInstance, route, accessKey.trim().ifBlank { null })
+                        } else url.trim()
+                        scope.launch {
+                            RssSourceStore.addFeed(context, addedUrl)
+                            // 添加后直接拉取，不必再手动点 chip（与向导路径一致地给成功反馈）
+                            refresh(addedUrl)
+                            Toast.makeText(context, "订阅已添加", Toast.LENGTH_SHORT).show()
                         }
                         showAddDialog = false
                     }
@@ -407,9 +410,12 @@ fun RssReaderScreen(
             currentInstance = rsshubInstance,
             onDismiss = { showWizard = false },
             onConfirm = { finalUrl ->
-                scope.launch { RssSourceStore.addFeed(context, finalUrl) }
+                scope.launch {
+                    RssSourceStore.addFeed(context, finalUrl)
+                    refresh(finalUrl) // 添加后自动拉取，不用再点 chip
+                    Toast.makeText(context, "订阅已添加", Toast.LENGTH_SHORT).show()
+                }
                 showWizard = false
-                Toast.makeText(context, "订阅已添加", Toast.LENGTH_SHORT).show()
             }
         )
     }

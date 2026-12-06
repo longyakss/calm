@@ -68,6 +68,8 @@ fun ResourceSnifferSheet(
     var linkScanning by remember { mutableStateOf(false) }
     var imageMeta by remember { mutableStateOf<Map<String, ImageMeta>>(emptyMap()) }
     var mediaSize by remember { mutableStateOf<Map<String, String>>(emptyMap()) } // 音视频文件大小
+    // 本面板打开期间累计入队数（持久可见，不只靠一闪而过的 Toast）
+    var totalEnqueued by remember { mutableStateOf(0) }
 
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
@@ -164,6 +166,7 @@ fun ResourceSnifferSheet(
             }.getOrNull()
             DownloadManager.enqueueDownload(r.url, defaultName(r), cookie = cookie)
         }
+        totalEnqueued += items.size
         toast("已加入下载队列 ${items.size} 项")
         selectedUrls = emptySet()
         selectMode = false
@@ -182,6 +185,14 @@ fun ResourceSnifferSheet(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
+                // 本次会话累计入队数常驻可见：原来入队只有一闪而过的 Toast，没有可回溯的状态
+                if (totalEnqueued > 0) {
+                    Text(
+                        text = "已入队 $totalEnqueued",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 // 深度探测常驻标题右侧（原来藏在「链接」Tab 里，语音类页面不好找）
                 TextButton(onClick = { deepProbe() }, enabled = !deepProbeRunning) {
                     Text(if (deepProbeRunning) "探测中…" else "深度探测", fontSize = 12.sp)

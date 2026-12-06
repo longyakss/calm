@@ -224,7 +224,15 @@ fun AiSettingsSheet(onDismiss: () -> Unit) {
                 Button(onClick = {
                     scope.launch {
                         AiAssistantManager.saveConfig(context, config)
-                        toast("已保存")
+                        // 保存后顺手测一次连通性：原来要重开面板再点「测试连接」才知道配没配对
+                        if (AiAssistantManager.isConfigured(config)) {
+                            val ok = runCatching {
+                                AiAssistantManager.chatStream(config, listOf("user" to "回复：ok")) {}
+                            }.isSuccess
+                            toast(if (ok) "已保存，连接正常" else "已保存，但连接失败，请检查配置")
+                        } else {
+                            toast("已保存")
+                        }
                         onDismiss()
                     }
                 }) { Text("保存") }
