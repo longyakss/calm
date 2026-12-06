@@ -157,3 +157,105 @@ dependencies {
     androidTestImplementation(composeBom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
 }
+
+// ============================================================
+//  JaCoCo 行覆盖率（2026-12-06 引入）
+//
+//  目的：bench-coverage.ps1 的「覆盖率」是「我设计的注入点里测试捕获了几个」，
+//  不是真正的代码行覆盖。这里补上行的维度。
+//
+//  用法：
+//    ./gradlew :app:testDebugUnitTest :app:jacocoTestReport
+//    报告：app/build/reports/jacoco/testDebugUnitTest/html/index.html
+//    XML：app/build/reports/jacoco/testDebugUnitTest/testDebugUnitTest.xml
+//         （jacoco-report.ps1 解析这个，与注入点覆盖率对照）
+//
+//  注意 Kotlin 的两个坑：
+//    1. 编译器会生成大量合成类/方法（$default、$lambda$、Companion），
+//       不排除会把覆盖率虚高。下面用全限定名排除。
+//    2. Android 的 R/BuildConfig 也是生成物，一并排除。
+// ============================================================
+plugins.apply("jacoco")
+
+// 用类型化访问代替 jacoco { } 扩展块：apply 之后扩展已存在，但 Kotlin DSL 的
+// 访问器生成依赖 plugins {} 声明，直接 extensions.getByType 更稳。
+extensions.configure<JacocoPluginExtension> {
+    toolVersion = "0.8.12"
+}
+
+tasks.withType<Test>().configureEach {
+    extensions.configure<JacocoTaskExtension> {
+        isIncludeNoLocationClasses = true
+        // JDK 17 + JaCoCo 0.8.12：需要排除 JDK 自身类，否则 instrumentation 会失败
+        excludes = listOf("jdk.internal.*")
+    }
+}
+
+// 只对 debug 变体生成（release 单测结果意义不大，且更慢）
+// 注意：不用 androidComponents.onVariants —— 实测在 AGP 8.13 里注册的 task
+// 不会出现在 :app:tasks 列表中（variant API 的时机与 Kotlin DSL 访问器不匹配）。
+// 直接用 afterEvaluate + 固定任务名，简单且可验证。
+afterEvaluate {
+    val variantName = "debug"
+    val testTask = tasks.findByName("testDebugUnitTest") ?: return@afterEvaluate
+
+    tasks.register<JacocoReport>("jacocoTestReport") {
+        group = "verification"
+        description = "Generate JaCoCo 行覆盖率报告（debug 单元测试）"
+        dependsOn(testTask)
+
+        // 类目录：Kotlin 编译输出 + Java 输出
+        val kotlinClasses = fileTree(file("$buildDir/tmp/kotlin-classes/$variantName")) {
+            exclude(exclusions())
+        }
+        val javaClasses = fileTree(file("$buildDir/intermediates/javac/$variantName/classes")) {
+            exclude(exclusions())
+        }
+        classDirectories.setFrom(files(kotlinClasses, javaClasses))
+
+        sourceDirectories.setFrom(files("src/main/java", "src/main/kotlin"))
+
+        // 执行数据：实测 AGP 8.13 把 .exec 放在 build/jacoco/ 下，
+        // 不是文档里常提的 outputs/unit_test_code_coverage/。
+        // 用 fileTree 递归找，两个位置都覆盖，避免 AGP 版本变动后再挂。
+        executionData.setFrom(
+            fileTree(file("$buildDir")) {
+                include("jacoco/*.exec")
+                include("outputs/**/*.exec")
+                include("intermediates/**/*.exec")
+            }
+        )
+
+        reports {
+            xml.required.set(true)
+            html.required.set(true)
+            csv.required.set(false)
+        }
+    }
+}
+
+/**
+ * JaCoCo 排除规则。
+ * 这里排除的是「不属于被测逻辑」的生成物/框架代码，不是「难测的代码」——
+ * 后者故意排除会让覆盖率虚高，那是自欺欺人。
+ */
+fun exclusions(): List<String> = listOf(
+    // ---- Kotlin 编译器合成 ----
+    "**/R.class",
+    "**/R$*.class",
+    "**/BuildConfig.*",
+    "**/Manifest*.*",
+    "**/*\$Companion.class",
+    "**/*\$WhenMappings.class",
+    "**/*\$inlined\$*.class",
+    // ---- Compose 编译器生成的合成方法 ----
+    "**/ComposableSingletons\$*",
+    // ---- 纯 UI 层（Compose 需要 instrumentation 才能覆盖，JVM 单测覆盖不到）----
+    "**/ui/**",
+    "**/*Screen.class",
+    "**/*Screen$*",
+    "**/*Sheet.class",
+    "**/*Sheet$*",
+    "**/*Dialog.class",
+    "**/*Dialog$*"
+)
