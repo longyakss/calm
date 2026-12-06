@@ -9,6 +9,41 @@
 > **写什么**：为什么这样改（决策依据）、踩到的坑与解法、影响到的其他模块。
 > **不写**：逐行 diff（git 里有）、纯状态同步。
 
+## 2026-12-06（深夜）｜定版 #14 第 1 批：书标识改内容指纹 + 全文搜索
+
+用户指示「补完超期清理后开始阅读器」。先补 #13 超期清理接线（`9cae076`），再 #14（`6036452` R6 / `966bd60` R1）。
+
+### R6 书标识从路径改为内容指纹（`6036452`）
+
+- 新增 `reader/BookFingerprint.kt`：`SHA-1(文件大小 8B 大端 + 首 4KB + 尾 4KB)`，
+  改名/移动/拷贝不丢进度与书签；目录（漫画）无法哈希返回空串、回退 path。纯 JVM 可测。
+- `ShelfBook` 加 `bookId` 字段（encode/decode 用 `optString` 向后兼容老数据零迁移）。
+- `BookshelfStore` 四个写入口（addBook/removeBook/updateProgress/replaceAll）改为
+  「同一本书」匹配：bookId 命中优先、任一为空回退 path；addBook/replaceAll 惰性回填指纹。
+- `ReaderMarks.keyOfPath`：书签 key 从路径 sha1 改为内容指纹 sha1（keyOf 保留，语义收敛）；
+  `DataBackup` 导出/导入、`NovelReaderScreen` 恢复段内位置同步改用 bookId 匹配。
+- `CloudSync` 无需单独改（它走 DataBackup 同一套 JSON + `replaceAll` 合并，已继承 bookId 语义）。
+
+### R1 阅读器全文搜索（`966bd60`）
+
+- 新增 `reader/FullTextSearch.kt`：全书搜索（逐章取正文按行切段、大小写不敏感、上限 200 可配、
+  snippet 前后各 24 字截断）+ 当前章节搜索。TXT 大文件走 `ChapterProvider` 惰性 `loadTxtChapter`。
+- 可取消：搜索放 `LaunchedEffect(query)` 里，改词/关面板自动取消；TXT 逐章读在 `withContext(IO)` 内。
+- `NovelReaderScreen` 顶部栏加搜索按钮 + `SearchPanel`（当前章节跳段 + 全书命中列表点击跳章定位）。
+
+### 踩的坑（记录）
+
+1. **`ensureActive()` 的 receiver 问题**：`kotlinx.coroutines.ensureActive` 是 `CoroutineContext` /
+   `CoroutineScope` 的扩展，裸调 `ensureActive()` 报 `Unresolved reference`；加 receiver 后又因
+   `ChapterProvider.content` 是**非 suspend** 接口而无法调 suspend 的 `currentCoroutineContext()`。
+   最终结论：**同步 IO 的取消靠外层 `withContext` + `LaunchedEffect` 保证**（改词即取消整段 withContext），
+   不需要也不应该逐章 `ensureActive`——`loadTxtChapter` 本身是同步函数，单章很快。
+2. **编辑大文件又误删相邻行**：改 `showSettings` 那处时把 `ReaderStyleSheet(` 一行带掉，编译报错才回看。
+   与 #13 时「删 import 连带删 Color」是同一类错误——**改动后通读上下文**。
+
+> **未做/待办**：#14 的 UI 未真机回归（搜索面板 / 改名后进度不丢需真机验证）；
+> R7（书签 charOffset）、R9（200 上限）属第 2 批，未做。
+
 ## 2026-12-06（深夜）｜定版清单 #10 + #13 落地（密码库零风险两件 + 文件管理第 1 批）
 
 用户指示「做 13-10」，按安全优先顺序先 #10 后 #13，共三个 commit（`145c596` / `7620e3a`）。
