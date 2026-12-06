@@ -241,6 +241,7 @@ private fun VaultListScreen(onClose: () -> Unit) {
     var entryToDelete by remember { mutableStateOf<VaultEntry?>(null) }
     var showNewDialog by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
+    var showVaultExport by remember { mutableStateOf(false) }
     var showImport by remember { mutableStateOf<File?>(null) }
     var showChangePwd by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
@@ -310,6 +311,7 @@ private fun VaultListScreen(onClose: () -> Unit) {
                 }
                 DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                     DropdownMenuItem(text = { Text("导出加密备份") }, leadingIcon = { Icon(CalmIcons.FileDownload, null, Modifier.size(18.dp)) }, onClick = { showMenu = false; showExport = true })
+                    DropdownMenuItem(text = { Text("导出 JSON / CSV（明文）") }, leadingIcon = { Icon(CalmIcons.FileDownload, null, Modifier.size(18.dp)) }, onClick = { showMenu = false; showVaultExport = true })
                     DropdownMenuItem(text = { Text("导入备份") }, leadingIcon = { Icon(CalmIcons.FileUpload, null, Modifier.size(18.dp)) }, onClick = { showMenu = false; importLauncher.launch(arrayOf("*/*")) })
                     DropdownMenuItem(text = { Text("修改主密码") }, leadingIcon = { Icon(CalmIcons.Password, null, Modifier.size(18.dp)) }, onClick = { showMenu = false; showChangePwd = true })
                     DropdownMenuItem(text = { Text("立即锁定") }, leadingIcon = { Icon(Icons.Default.Lock, null, Modifier.size(18.dp)) }, onClick = {
@@ -419,6 +421,11 @@ private fun VaultListScreen(onClose: () -> Unit) {
                 TextButton(onClick = { editEntry = null; showNewDialog = false }) { Text("取消") }
             }
         )
+    }
+
+    // JSON / CSV 明文导出（入口统一到密码库内，替代原设置页重复入口）
+    if (showVaultExport) {
+        com.example.calm.core.VaultExportDialog(onDismiss = { showVaultExport = false })
     }
 
     // 导出（设置导出密码后选择保存位置）
