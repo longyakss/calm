@@ -38,6 +38,55 @@ private val sourceLanguages = linkedMapOf(
     "th" to "泰语", "pt" to "葡萄牙语", "ar" to "阿拉伯语", "it" to "意大利语"
 )
 
+/**
+ * 批量翻译的合并/拆分（定版 #11 · P1/P3 核心，纯函数可单测）。
+ *
+ * ML Kit 离线翻译没有「批量」API，每次 translate 只收一段。为消除 P1「逐条无上下文」，
+ * 用罕见分隔符 [SEP] 把相邻多段拼成一批，一次 translate，再按分隔符拆回——这样前后段落
+ * 在模型请求里互为上下文（沉浸式翻译同款思路）。分隔符用 `\n%%\n` 减少与正文撞车的概率。
+ */
+internal object BatchText {
+
+    /** 罕见分隔符：整批 translate 时段与段的边界。 */
+    const val SEP = "\n%%\n"
+
+    /** 一批：拼好的待翻字符串 + 这批对应的原文段落（拆回时对齐用）。 */
+    data class Batch(val text: String, val sources: List<String>)
+
+    /**
+     * 把超长的段落列表切分成若干批，每批拼成一个字符串（段落间用 [SEP] 分隔），
+     * 同时记录每批的原文段落。跳过空段。
+     * @param maxChars 单批合并后的最大字符数（ML Kit 对超长输入不稳，控制上限）
+     */
+    fun batch(texts: List<String>, maxChars: Int = 4000): List<Batch> {
+        val batches = mutableListOf<Batch>()
+        val cur = StringBuilder()
+        val curSrc = mutableListOf<String>()
+        for (t in texts) {
+            val chunk = t.trim()
+            if (chunk.isEmpty()) continue
+            if (cur.isNotEmpty() && cur.length + SEP.length + chunk.length > maxChars) {
+                batches.add(Batch(cur.toString(), curSrc.toList()))
+                cur.setLength(0)
+                curSrc.clear()
+            }
+            if (cur.isNotEmpty()) cur.append(SEP)
+            cur.append(chunk)
+            curSrc.add(chunk)
+        }
+        if (cur.isNotEmpty()) batches.add(Batch(cur.toString(), curSrc.toList()))
+        return batches
+    }
+
+    /** 把一批翻译结果按 [SEP] 拆回段落列表；数量不足时用原文兜底补足（失败可见的降级）。 */
+    fun split(batchResult: String, original: List<String>): List<String> {
+        val parts = batchResult.split(SEP).map { it.trim() }
+        return original.mapIndexed { i, orig ->
+            parts.getOrNull(i)?.takeIf { it.isNotEmpty() } ?: orig
+        }
+    }
+}
+
 private fun langCodeToOption(code: String): String? = when (code) {
     "en" -> TranslateLanguage.ENGLISH
     "ja" -> TranslateLanguage.JAPANESE
@@ -285,18 +334,29 @@ private suspend fun runTranslate(
             return@withContext false
         }
 
-        // 4. 批量逐条翻译
+        // 4. 批量翻译：多段合并成批（%% 分隔）一次 translate，再拆回（P1 消除逐条无上下文）
+        val batches = BatchText.batch(texts)
         val results = mutableListOf<String>()
-        texts.forEachIndexed { index, text ->
-            onStatus("翻译中 ${index + 1}/${texts.size}")
-            val translatedText = suspendCancellableCoroutine { cont ->
-                translator.translate(text)
+        var failedBatches = 0
+        batches.forEach { batch ->
+            onStatus("翻译中 ${results.size + 1}/${texts.size}")
+            val translated = suspendCancellableCoroutine { cont ->
+                translator.translate(batch.text)
                     .addOnSuccessListener { cont.resume(it) }
-                    .addOnFailureListener { cont.resume(text) }
+                    .addOnFailureListener { cont.resume(null) }  // null = 本批失败
             }
-            results.add(translatedText)
+            if (translated == null) {
+                failedBatches++
+                results.addAll(batch.sources) // 失败回落原文（后续 onStatus 提示）
+            } else {
+                results.addAll(BatchText.split(translated, batch.sources))
+            }
         }
         translator.close()
+
+        if (failedBatches > 0) {
+            onStatus("部分段落翻译失败（$failedBatches 批），已保留原文")
+        }
 
         // 5. 注入双语对照
         onStatus("正在注入译文…")
