@@ -160,7 +160,7 @@
 1. `./gradlew :app:testDebugUnitTest` 全绿（新增测试先红后绿）；
 2. `git status` 只包含本批文件，无 `keystore`/`properties`；
 3. 行为变化写进 commit message（尤其第 2 批的 `.mpd`/`.jar`/`.md`）；
-4. `DEV_LOG.md` 顶部追加一条；结构性改动回写 `CODE_MAP.md`（新增 `core/StorageDirs.kt`、`core/FileTypes.kt`、`browser/HttpBridge.kt`）；
+4. `../../DEV_LOG.md` 顶部追加一条；结构性改动回写 `../../CODE_MAP.md`（新增 `core/StorageDirs.kt`、`core/FileTypes.kt`、`browser/HttpBridge.kt`）；
 5. 不 push；按需打 `safe-*` 标签。
 
 ## 六、回滚

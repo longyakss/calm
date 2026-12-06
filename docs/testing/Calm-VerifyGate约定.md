@@ -98,8 +98,8 @@ git config core.hooksPath .githooks     # 一次性
 
 第一版做成了阻塞，实测**误报率超过 50%**：
 
-- `OPERATING_RULES.md:L149` 引用 `#8.5.3` —— 实际是指 `ARCHITECTURE.md` 的章节，省略了文件名
-- `Calm-一年一更架构评审.md:L128` 引用 `#8.5` —— 同上
+- OPERATING_RULES.md 的 L149 引用 `#8.5.3` —— 实际是指 `../../ARCHITECTURE.md` 的章节，省略了文件名
+- `../planning/Calm-一年一更架构评审.md:L128` 引用 `#8.5` —— 同上
 
 判定「某个 `#X` 属于哪个文件」只能靠启发式（看有没有提到别的文档名），
 而中文文档里跨文件引用经常省略后缀。**启发式必然误报。**

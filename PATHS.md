@@ -73,14 +73,14 @@ Start-Process 'C:\AI\zibiancheng\app\ollama.exe' -ArgumentList 'serve' -WindowSt
 |---|---|
 | 项目工作约定 | `calm\AGENTS.md` |
 | **AI 操作防错** | `calm\OPERATING_RULES.md` |
-| 模型分工与红线 | `calm\AI-分工守则.md` |
+| 模型分工与红线 | `calm\docs/rules/AI-分工守则.md` |
 | 架构与已知问题 | `calm\ARCHITECTURE.md` |
 | 功能→代码索引 | `calm\CODE_MAP.md` |
 | 改动日志 | `calm\DEV_LOG.md` |
 | 发版流程 | `calm\RELEASE.md` |
 | 测试坑 | `calm\TESTING.md` |
-| 编译坑清单 | `calm\Calm-开发方案.md` |
-| 踩坑总集 | `calm\Calm-踩坑经验.md` |
+| 编译坑清单 | `calm\docs/rules/Calm-开发方案.md` |
+| 踩坑总集 | `calm\docs/rules/Calm-踩坑经验.md` |
 | 模型评测 | `calm\scripts\model-bench-results.md` |
 
 ---

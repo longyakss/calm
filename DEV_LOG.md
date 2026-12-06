@@ -54,7 +54,7 @@ PC 测不出来（桌面走 Blob 下载兜底，不过桥），**这正是必须
 
 ## 2026-12-06｜交互体验审计修复（P0 13 处 + 数据风险 + 自动续章 + P2 选做）
 
-依据 `Calm-交互体验审计报告.md`（两轮静态扫描）。用户决策：范围 = P0 全部 + 第二批数据风险 + 自动续章 + 少量 P2；密码库延迟 1 分钟锁定；自动续章给开关默认开；关键 P0 先复现再修；P2 顺带低风险。执行计划见 `Calm-交互审计-修复执行计划-2026-12-06.md`。
+依据 `docs/audit/Calm-交互体验审计报告.md`（两轮静态扫描）。用户决策：范围 = P0 全部 + 第二批数据风险 + 自动续章 + 少量 P2；密码库延迟 1 分钟锁定；自动续章给开关默认开；关键 P0 先复现再修；P2 顺带低风险。执行计划见 `docs/audit/Calm-交互审计-修复执行计划-2026-12-06.md`。
 
 三个 commit，`./gradlew :app:testDebugUnitTest` 全程全绿：
 
@@ -298,7 +298,7 @@ while+catch+delay 除上限与标签外逐字相同 → 一个 `withRetry(maxAtt
 
 ## 2026-12-05｜重构：按深度 Code Review 落地前三批（P0 修复 + 单一事实源 + 下载链路去 runBlocking）
 
-**背景**：外部评审文档《Calm 深度 Code Review 与重构方案》（WorkBuddy 会话产出）给了 6 大类问题与逐行方案。核对后发现主线判断成立，但有 3 类偏差：行号/数量不准（如扩展名集合实测 7 份、条件更新实测 6 次、顶部栏实测 23 个文件）、给出的替换代码有 8 处与现有 API/行为不符（如 `persist()` 用 `finalName` 作显示名会与磁盘名不一致）、P3 与 P0 风险量级混在一起。处理方案见仓库根的 `Calm-重构执行计划.md`（含核对表、可拍板事项、每批验收）。
+**背景**：外部评审文档《Calm 深度 Code Review 与重构方案》（WorkBuddy 会话产出）给了 6 大类问题与逐行方案。核对后发现主线判断成立，但有 3 类偏差：行号/数量不准（如扩展名集合实测 7 份、条件更新实测 6 次、顶部栏实测 23 个文件）、给出的替换代码有 8 处与现有 API/行为不符（如 `persist()` 用 `finalName` 作显示名会与磁盘名不一致）、P3 与 P0 风险量级混在一起。处理方案见仓库根的 `docs/planning/Calm-重构执行计划.md`（含核对表、可拍板事项、每批验收）。
 
 **共 4 个 commit（每批独立可回退，`safe-2026-12-04` 标签为基线）**
 
@@ -331,7 +331,7 @@ while+catch+delay 除上限与标签外逐字相同 → 一个 `withRetry(maxAtt
 - 本会话沙箱一开始禁止 Gradle 写 `~/.gradle` 锁文件，只好先申请提权；后来会话策略改为完全访问。
 - `androidx.lifecycle.lifecycleScope` 在本工程解析不到（`FragmentActivity` 下未引入该扩展），改为 Application 级作用域，反而更合适（身份态是进程级的）。
 
-**验证**：`./gradlew :app:testDebugUnitTest` 全绿（8 个测试类 / 72 用例，新增 `FileTypesTest` 9 例）+ `:app:assembleDebug` 成功。**下载链路（直链续传 / m3u8 / YouTube 双流 / B 站 / 断网恢复）仍需真机或 MuMu 手测**，清单见 `Calm-重构执行计划.md` #四 第 3 批。
+**验证**：`./gradlew :app:testDebugUnitTest` 全绿（8 个测试类 / 72 用例，新增 `FileTypesTest` 9 例）+ `:app:assembleDebug` 成功。**下载链路（直链续传 / m3u8 / YouTube 双流 / B 站 / 断网恢复）仍需真机或 MuMu 手测**，清单见 `docs/planning/Calm-重构执行计划.md` #四 第 3 批。
 
 ## 2026-12-03｜修复：阅读器加载中点屏幕触发浏览器打开网页（触摸穿透）
 
@@ -372,7 +372,7 @@ while+catch+delay 除上限与标签外逐字相同 → 一个 `withRetry(maxAtt
 - **修法**：抽出纯函数 `sanitizeUa(raw)`（可 JVM 单测），同时处理 `; wv` / ` wv` 两种形态 + 兜底删 `Version/4.0` + 连续空白折叠 + trim。
 - **验证**：新增 `UaSanitizeTest`（8 个用例，覆盖末尾空格/分号/括号内三种 wv 位置 + 干净 UA 不变 + 空串不崩）；全量单测 + assembleDebug + lint 全绿。
 
-**② qwen3-coder:30b 四级难度实测**（结论已写入 `AI-分工守则.md`）
+**② qwen3-coder:30b 四级难度实测**（结论已写入 `docs/rules/AI-分工守则.md`）
 | 难度 | 任务 | 结果 |
 |---|---|---|
 | 1 | 按 checklist 写单测（UrlCleaner） | ✅ 10/10 全过 |
@@ -513,10 +513,10 @@ while+catch+delay 除上限与标签外逐字相同 → 一个 `withRetry(maxAtt
 - 收尾第 4 批重构遗留：`ReaderMarks` 迁到 `JsonListStore` 动态 key 工厂（commit `bb94ee1`），testDebugUnitTest 全绿后提交，打首个安全标签 `safe-2026-12-01`
 - 项目文档从工作区根目录迁入仓库根（commit `2b42f30`）：dsh 按 .git 定位自动加载仓库根 AGENTS.md；文档从此有 git 版本，改错可回退
 - `AGENTS.md` 重写：① commit 门禁改为「单测全绿才 commit，失败停下报告」② 新增禁区节（`../calm-旧版备份/`、`../ClashHelper/`、`../archive/`、keystore 一律只读）③ 新增会话环境分工表（dsh 接触不到 MuMu/签名，验证以编译+单测为准）④ 修正 SafeIO 引用、文件数 86
-- 新增 `AI-分工守则.md`：flash 级模型允许/禁止清单、主力模型流程、共同红线、workbuddy-connect 版本匹配备忘、故障回退（`git reset --hard safe-<标签>`）
+- 新增 `docs/rules/AI-分工守则.md`：flash 级模型允许/禁止清单、主力模型流程、共同红线、workbuddy-connect 版本匹配备忘、故障回退（`git reset --hard safe-<标签>`）
 - `ARCHITECTURE.md` 过期校正：代码规模 86 文件/25.4k 行、删 QR_CODE 行、修正 #3.1「fallbackToDestructiveMigration」前后矛盾（实际已移除）、#8.5 SafeIO 落地方式改为各模块实现；`CODE_MAP.md` 删二维码两行、SafeIO 行改写、SubModule 行号 192→194
 - `libs.versions.toml` 顶部加警告（[libraries] 未接入 build.gradle.kts）并把版本同步为实际值，消除弱模型照 catalog 改版本的陷阱
-- 修复 `Calm-踩坑经验.md` 里的真实 NUL 字节（正是本文件自己记载的「heredoc 把 \0 写成真 NUL」坑的真实再现），还原为字面 `\0`，原文件备份 `.bak`
+- 修复 `docs/rules/Calm-踩坑经验.md` 里的真实 NUL 字节（正是本文件自己记载的「heredoc 把 \0 写成真 NUL」坑的真实再现），还原为字面 `\0`，原文件备份 `.bak`
 - 根目录 4 个一次性 patch_*.py 移入 `archive/`
 - CI 加 `lintDebug` 步骤（暂 continue-on-error 只出报告）
 

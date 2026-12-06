@@ -1,7 +1,7 @@
 # 发版清单（RELEASE.md）
 
 > 对外分发**必须走 GitHub Release**（Actions artifact 外人无法匿名下载）。
-> 版本策略见 `Calm-开发方案.md`：1.0 才是正式版，日常走 0.2.x 序列，不要随手 bump。
+> 版本策略见 `docs/rules/Calm-开发方案.md`：1.0 才是正式版，日常走 0.2.x 序列，不要随手 bump。
 
 ---
 

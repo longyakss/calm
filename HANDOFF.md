@@ -67,15 +67,15 @@
 | `jacoco-report.ps1` | 代码分支没执行 |
 
 配套：
-- `Calm-验证机制追踪.md` —— 效果追踪与判定表
+- `docs/testing/Calm-验证机制追踪.md` —— 效果追踪与判定表
 - `scripts/verify-tracking/` —— 事件日志与快照
 - `scripts/remind-verify-review.ps1` + Windows 计划任务 `Calm-验证机制复查`（12-08 22:00 弹窗）
 
 ### 2.5 守则类文档（新建 3 份）
 
-- `AI-协作防错守则.md` —— 通用认知层，30+ 实际错误分六类
-- `DeepSeek-工作守则.md` —— DeepSeek 专册，含错误日志 E-01~E-13 与复盘机制
-- `Calm-aria2-GUI对接约定.md` —— aria2 统一走 GUI 接口
+- `docs/rules/AI-协作防错守则.md` —— 通用认知层，30+ 实际错误分六类
+- `docs/rules/DeepSeek-工作守则.md` —— DeepSeek 专册，含错误日志 E-01~E-13 与复盘机制
+- `docs/ops/Calm-aria2-GUI对接约定.md` —— aria2 统一走 GUI 接口
 
 ---
 
@@ -134,7 +134,7 @@
 | 中 | `BookParser` 剩余 350 行未覆盖（UMD/MOBI/KF8，需真实二进制样本） | 未做 |
 | 中 | `M3u8Downloader` 6 个纯函数全是 private，要测需改可见性 | 未做，需评估 |
 | 低 | 12-08 复查验证机制效果 | 已设提醒 |
-| 低 | `Calm-统一架构方案-v2.md` 状态「待用户评审」已两周无进展 | 待用户决定 |
+| 低 | `docs/planning/Calm-统一架构方案-v2.md` 状态「待用户评审」已两周无进展 | 待用户决定 |
 
 ### 已知的坑（本会话新增）
 
@@ -164,19 +164,19 @@
 | 文档 | 用途 |
 |---|---|
 | `OPERATING_RULES.md` | 操作层：路径/编码/并行冲突 |
-| `AI-协作防错守则.md` | 认知层：验证/判断/归因/测量 |
-| `DeepSeek-工作守则.md` | DeepSeek 专册 + 错误日志 |
-| `AI-分工守则.md` | 权限等级 + 能力画像 |
+| `docs/rules/AI-协作防错守则.md` | 认知层：验证/判断/归因/测量 |
+| `docs/rules/DeepSeek-工作守则.md` | DeepSeek 专册 + 错误日志 |
+| `docs/rules/AI-分工守则.md` | 权限等级 + 能力画像 |
 
 ### 验证机制
 
 | 文档 | 用途 |
 |---|---|
-| `Calm-VerifyGate约定.md` | 内容指纹绑定 |
-| `Calm-RedGreen自证约定.md` | 证明测试不是空壳 |
-| `Calm-测试覆盖率约定.md` | 多注入点覆盖率 |
-| `Calm-JaCoCo覆盖率约定.md` | 行覆盖率 |
-| `Calm-验证机制追踪.md` | 效果追踪与判定 |
+| `docs/testing/Calm-VerifyGate约定.md` | 内容指纹绑定 |
+| `docs/testing/Calm-RedGreen自证约定.md` | 证明测试不是空壳 |
+| `docs/testing/Calm-测试覆盖率约定.md` | 多注入点覆盖率 |
+| `docs/testing/Calm-JaCoCo覆盖率约定.md` | 行覆盖率 |
+| `docs/testing/Calm-验证机制追踪.md` | 效果追踪与判定 |
 
 ### 评测
 

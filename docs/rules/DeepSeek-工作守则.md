@@ -1,7 +1,7 @@
 # DeepSeek 工作守则
 
 > **这份文件的定位**：不是通用守则，是**给 DeepSeek 系列模型（v4.1-flash / v4-pro / flash）专用**的工作约束。
-> 通用防错见 `AI-协作防错守则.md`；项目分工见 `AI-分工守则.md`；操作层见 `OPERATING_RULES.md`。
+> 通用防错见 `AI-协作防错守则.md`；项目分工见 `AI-分工守则.md`；操作层见 `../../OPERATING_RULES.md`。
 >
 > **两条铁律**：
 > 1. **每次犯错都必须记进 #五 错误日志**（带编号），不记等于白犯。
@@ -278,5 +278,5 @@ E-010：一个评测方案从 v1 做到 v5，每版都在加复杂度，直到�
 |---|---|
 | `AI-协作防错守则.md` | 通用认知层防错（六类错误、检查清单），模型无关 |
 | `AI-分工守则.md` | 项目分工：权限等级 + 能力画像 + 任务分派表 |
-| `OPERATING_RULES.md` | 操作层：路径 / 编码 / 并行冲突 / PS 脚本 BOM |
-| `scripts/model-bench-suite-quality-issues.md` | 评测题库自身缺陷（Q1-Q16），是 E-001~E-009 的详细版 |
+| `../../OPERATING_RULES.md` | 操作层：路径 / 编码 / 并行冲突 / PS 脚本 BOM |
+| `../../scripts/model-bench-suite-quality-issues.md` | 评测题库自身缺陷（Q1-Q16），是 E-001~E-009 的详细版 |

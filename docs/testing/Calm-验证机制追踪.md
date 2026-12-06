@@ -55,7 +55,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify-tracking.ps1 
 ```
 
 > ⚠️ **注意编码**：中文 Note 通过 `-File` 传参会经过 ANSI 解码。
-> 需要用中文时，改为**直接编辑 `events.md`**（UTF-8）或用 python 写入。
+> 需要用中文时，改为**直接编辑 `../../scripts/verify-tracking/events.md`**（UTF-8）或用 python 写入。
 > 脚本本身已修正读写均为 UTF-8。
 
 ---

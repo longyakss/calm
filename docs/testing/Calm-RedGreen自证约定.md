@@ -171,7 +171,7 @@ red-green 只回答「**有没有**测到东西」，不回答「**测全了没�
 | `DeepSeek-工作守则` R-06 | 「产出可执行就必须执行后打分」——本脚本把「执行」推到「**证明测试有效**」 |
 | `DeepSeek-工作守则` R-07 | 「验证工具先用已知答案自测」——本文 #五 就是执行它 |
 | `Calm-VerifyGate约定` | 那个防「验证跑在修改之前」，这个防「验证的东西是空的」 |
-| `scripts/model-bench-suite-quality-issues.md` Q9 | 「评分全靠人工」——本脚本把「测试质量」从主观评审变成机器证明 |
+| `../../scripts/model-bench-suite-quality-issues.md` Q9 | 「评分全靠人工」——本脚本把「测试质量」从主观评审变成机器证明 |
 
 ---
 

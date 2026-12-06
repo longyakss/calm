@@ -153,12 +153,12 @@ YouTube/B站解析**三条现在都不满足第 1 条**：坏了只能等发版�
 
 > 目标：用**最小改动**完成一次年度更新。禁用词：重构、架构调整、DB schema 破坏性变更、native 代码改动。
 
-1. **读文档**：`HANDOFF.md` → `ARCHITECTURE.md` #7 约束与已知问题 → `CODE_MAP.md` → 本文件。
+1. **读文档**：`../../HANDOFF.md` → `../../ARCHITECTURE.md` #7 约束与已知问题 → `../../CODE_MAP.md` → 本文件。
 2. **定范围**：① Android 新版本兼容（若新系统实测出问题）② 致命 bug 修复 ③ 1~2 个高价值功能。其余一律「不做」。
 3. **动依赖**：统一升一次（media3 / Compose BOM / AGP），跑全量 `:app:testDebugUnitTest` + `scripts/ui-regress.sh`，任一红灯就回退该依赖。
 4. **不动的红线**：Room schema（只能加表/加列 + 迁移）、签名配置、网络协议栈、已冻结的 FFmpeg 产物。
-5. **发版**：照 `RELEASE.md`；发布说明照 `通用发布提示词.md`。
-6. **收尾**：更新 `HANDOFF.md` / `DEV_LOG.md` / 本文件的状态表。
+5. **发版**：照 `../../RELEASE.md`；发布说明照 `../ops/通用发布提示词.md`。
+6. **收尾**：更新 `../../HANDOFF.md` / `../../DEV_LOG.md` / 本文件的状态表。
 
 **人类侧三件事（不懂代码也能做）**：① 确认密钥还在 ② 装新包跑一遍日常功能（下载/看书/看视频/播放）③ 确认 GitHub Actions 构建出包成功。
 

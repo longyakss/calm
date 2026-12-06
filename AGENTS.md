@@ -2,7 +2,7 @@
 
 安卓全能工具箱(浏览器+下载器+文件管理+播放器)。**本仓库即主工程**(单模块 `:app`,Kotlin + Compose,minSdk 26 / targetSdk 35,applicationId `com.example.calm`,入口 MainActivity singleTask)。上级目录里的 `../ClashHelper/` 是独立小工程,`../calm-旧版备份/` 存旧版参考实现和正式签名文件。
 
-> **会话环境说明(2026-12-01 起)**:主力开发在本机 dsh CLI(标准模式)上进行,dsh 会自动加载本文件;经 dsh-workbuddy-connect 接入的轻量模型同样受本文件与 `AI-分工守则.md` 约束。本机 ZCode 会话与本仓库兼容,两者规则一致。
+> **会话环境说明(2026-12-01 起)**:主力开发在本机 dsh CLI(标准模式)上进行,dsh 会自动加载本文件;经 dsh-workbuddy-connect 接入的轻量模型同样受本文件与 `docs/rules/AI-分工守则.md` 约束。本机 ZCode 会话与本仓库兼容,两者规则一致。
 
 > **💰 价格时段纪律(2026-12-03 修订,最高优先级)**:DeepSeek 高峰=**工作日 9:00–12:00 与 14:00–18:00**(全额),其余时段(含 **12:00–14:00**、夜间、周末、法定节假日)为**空闲半价**。
 > ① 用户在**高峰时段**提问/下令 → **先提醒一句**(可等空闲再做),用户坚持则照做;
@@ -16,11 +16,11 @@
 - **完成大功能或修完大 bug 后,往 `DEV_LOG.md` 顶部追加一条**(今天做了什么/改了哪些文件/遇到什么问题怎么解决)。
 - 结构性改动(新增模块、改数据存储表结构、改主路由)要同步回写 `ARCHITECTURE.md` 与 `CODE_MAP.md`。
 - 发版照 `RELEASE.md` 走;测试坑见 `TESTING.md`。
-- **模型分工见 `AI-分工守则.md`**:分四级(旗舰/标准/轻量/边缘);**等级是权限轴,能力画像另看一张表**——派活时先按任务类型查「#三 分派表」,再用等级确认权限。轻量级可接多文件活**前提是有可逐条核对的完整 spec**(决策量是闸门,不是文件数);禁止碰核心逻辑与 git。
-- **跨项目方法论见 `Calm-可复用经验.md`**(规范文档体系/模型调教/对抗性平台/性能与数据/安全合规等八个方向提炼);新项目启动、接入新模型前先读。
-- **认知层防错见 `AI-协作防错守则.md`(交付前必读)**:收录实际犯过的 30+ 个错误,按「工具链/未验证产出/评分判断/归因/测量方法」六类整理。
+- **模型分工见 `docs/rules/AI-分工守则.md`**:分四级(旗舰/标准/轻量/边缘);**等级是权限轴,能力画像另看一张表**——派活时先按任务类型查「#三 分派表」,再用等级确认权限。轻量级可接多文件活**前提是有可逐条核对的完整 spec**(决策量是闸门,不是文件数);禁止碰核心逻辑与 git。
+- **跨项目方法论见 `docs/rules/Calm-可复用经验.md`**(规范文档体系/模型调教/对抗性平台/性能与数据/安全合规等八个方向提炼);新项目启动、接入新模型前先读。
+- **认知层防错见 `docs/rules/AI-协作防错守则.md`(交付前必读)**:收录实际犯过的 30+ 个错误,按「工具链/未验证产出/评分判断/归因/测量方法」六类整理。
   三条最贵的:**① 自己写的东西必须验证一遍再采信(本项目一半以上错误是写完没回头验) ② 产出可执行就必须执行后打分(人眼 85 分→实测 44 分) ③ 出错先排工具链和环境,再谈对象(本次没有一个错误真是"对象不行")**。
-- **DeepSeek 专册见 `DeepSeek-工作守则.md`(用 DeepSeek 系列时必读)**:含模型档案、6 类已验失效模式、派活规则、12 条固化规则、错误日志(E-0xx)、定期复盘机制。
+- **DeepSeek 专册见 `docs/rules/DeepSeek-工作守则.md`(用 DeepSeek 系列时必读)**:含模型档案、6 类已验失效模式、派活规则、12 条固化规则、错误日志(E-0xx)、定期复盘机制。
   **纪律:每次犯错必须追加一条错误日志;累计 5 条或同类第 3 次出现时复盘,把错误提炼成规则——改方法,不靠记性。**
 - **操作防错见 `OPERATING_RULES.md`(每次动手前必读)**:路径先验证再操作/不留相对路径依赖/写前查 git 状态防并行冲突/PS 脚本带 UTF-8 BOM/代码片段落文件不内嵌 here-string。**本仓库可能多会话并行改,提交只 add 自己的文件。**
 
@@ -30,15 +30,15 @@
 
 | 主题 | 文档 |
 |---|---|
-| **测试与验证** | `Calm-VerifyGate约定.md`(内容指纹) / `Calm-RedGreen自证约定.md`(防空壳测试) / `Calm-测试覆盖率约定.md`(注入点) / `Calm-JaCoCo覆盖率约定.md`(行覆盖) / `Calm-验证机制追踪.md`(效果追踪) / `Calm-补测记录-BookParser.md`(补测实例) |
+| **测试与验证** | `docs/testing/Calm-VerifyGate约定.md`(内容指纹) / `docs/testing/Calm-RedGreen自证约定.md`(防空壳测试) / `docs/testing/Calm-测试覆盖率约定.md`(注入点) / `docs/testing/Calm-JaCoCo覆盖率约定.md`(行覆盖) / `docs/testing/Calm-验证机制追踪.md`(效果追踪) / `docs/testing/Calm-补测记录-BookParser.md`(补测实例) |
 | **模型评测** | `scripts/model-bench-suite.md`(题库) / `scripts/model-bench-suite-quality-issues.md`(题库缺陷) / `model-bench-results/`(各版报告) |
-| **交互体验** | `Calm-交互体验审计报告.md` / `Calm-交互审计-修复执行计划-2026-12-06.md` / `Calm-交互体验检查提示词.md`(可复制给 AI 的体检提示词) |
-| **规划** | `Calm-后续规划-2026-12-06.md`(**当前有效**) / `Calm-定版前四件事-任务拆解.md` / `Calm-一年一更架构评审.md` |
-| **模块对比调研** | `Calm-浏览器对照开源分析.md` / `Calm-下载器对照开源分析.md` / `Calm-阅读器对照开源分析.md` / `Calm-文件管理对照开源分析.md` / `Calm-RSS对照开源分析.md` / `Calm-网页翻译方案调研.md` |
-| **安全与健康度** | `Calm-密码库安全审查-2026-12-06.md` / `Calm-依赖健康度审计-2026-12-06.md` / `Calm-core模块健康度分析.md` / `Calm-media3升级回归清单.md` |
-| **遗留问题** | `Calm-RSS遗留问题-2026-12-06.md` |
-| **环境约定** | `Calm-aria2-GUI对接约定.md` |
-| **历史归档** | `Calm-统一架构方案-v2.md`(11-17,状态"待评审",已两周无进展) / `Calm-后续计划-2026-12-05.md`(**已被 12-06 规划取代**) |
+| **交互体验** | `docs/audit/Calm-交互体验审计报告.md` / `docs/audit/Calm-交互审计-修复执行计划-2026-12-06.md` / `docs/ops/Calm-交互体验检查提示词.md`(可复制给 AI 的体检提示词) |
+| **规划** | `docs/planning/Calm-后续规划-2026-12-06.md`(**当前有效**) / `docs/planning/Calm-定版前四件事-任务拆解.md` / `docs/planning/Calm-一年一更架构评审.md` |
+| **模块对比调研** | `docs/research/Calm-浏览器对照开源分析.md` / `docs/research/Calm-下载器对照开源分析.md` / `docs/research/Calm-阅读器对照开源分析.md` / `docs/research/Calm-文件管理对照开源分析.md` / `docs/research/Calm-RSS对照开源分析.md` / `docs/research/Calm-网页翻译方案调研.md` |
+| **安全与健康度** | `docs/audit/Calm-密码库安全审查-2026-12-06.md` / `docs/audit/Calm-依赖健康度审计-2026-12-06.md` / `docs/audit/Calm-core模块健康度分析.md` / `docs/audit/Calm-media3升级回归清单.md` |
+| **遗留问题** | `docs/audit/Calm-RSS遗留问题-2026-12-06.md` |
+| **环境约定** | `docs/ops/Calm-aria2-GUI对接约定.md` |
+| **历史归档** | `docs/planning/Calm-统一架构方案-v2.md`(11-17,状态"待评审",已两周无进展) / `docs/planning/Calm-后续计划-2026-12-05.md`(**已被 12-06 规划取代**) |
 
 ## 防御性设计(新增功能强制)
 
@@ -83,7 +83,7 @@
 
 - Windows + JDK 17(Temurin)。Git Bash 用 `./gradlew :app:assembleDebug`;cmd 用 `gradlew.bat`。
 - **已接回 signingConfigs**(2026-11-29):读取 `keystore.properties` → 环境变量,缺签名时打未签名包不中断。密钥文件在 `../calm-旧版备份/`,**绝不能入库**(CI 走 GitHub Actions Secrets)。流程见 `RELEASE.md`。
-- 高频编译坑清单:`Calm-开发方案.md`(11+ 条);踩坑总集:`Calm-踩坑经验.md`。动手前先查这两个文件,不要重复踩。
+- 高频编译坑清单:`docs/rules/Calm-开发方案.md`(11+ 条);踩坑总集:`docs/rules/Calm-踩坑经验.md`。动手前先查这两个文件,不要重复踩。
 
 ## 本机环境约定(2026-12-02)
 
@@ -108,7 +108,7 @@
   **架构事实**(2026-12-06 实测):`aria2c`(pid 变动)监听 **6800=JSON-RPC**(token `aria2gui`),
   `pythonw` 监听 **6801=/api/add**(GUI 后端),两者是同一实例、同一份任务列表。
   注意还有另一个无关进程 `C:\Game\mumu\...\aria2.exe`(MuMu 自带,端口 64852),**不要碰**。
-  详细验证记录见 `Calm-aria2-GUI对接约定.md`。
+  详细验证记录见 `docs/ops/Calm-aria2-GUI对接约定.md`。
 - **本地模型目录分明**:每个模型独立 `OLLAMA_MODELS` 目录,互相隔离
   - `C:\AI\zibiancheng\qwen3-coder30b` —— **当前生效目录**,已合并 `qwen3-coder:30b` / `qwen3:14b` / `phi4:14b` 三个
   - `C:\AI\zibiancheng\qwen3-14b`、`phi4-14b` —— 原独立目录,blob 已复制进生效目录,留着作备份
@@ -120,7 +120,7 @@
   完整 7 轮排查记录见 `scripts/model-bench-results.md`。**该模型已于 2026-12-06 删除**(确认输出仍是 `8888...` 乱码)。
 - **qwen3 系列必须传 `think=false`**:默认思考模式会吃光 `num_predict`,实测 12 题里 4 题返回 0 字符。
   `/no_think` prompt 后缀在本机无效,必须用 API 参数。
-- **模型能力实测结论**见 `AI-分工守则.md` #二 能力画像:等级是权限轴、能力画像另看一张表。
+- **模型能力实测结论**见 `docs/rules/AI-分工守则.md` #二 能力画像:等级是权限轴、能力画像另看一张表。
   30b 强在写测试(11/15)、phi4 强在代码理解(10/12);**找 bug 是全部本地模型的崩盘点**,只能交旗舰级。
 
 ## 设备与测试
@@ -150,8 +150,8 @@
 - **本地每改完(单测全绿)即自动提交**;push 等用户明确指令。远端分叉已体检(2026-11-29):本地单模块 vs 远端多模块,远端已归档到 `remote-legacy` 分支。**禁止 force push**。
 - push main 自动触发 GitHub Actions 构建;**对外分发必须发 GitHub Release**(Actions artifact 外人无法匿名下载)。
 - git push 后必须校验退出码,不能靠管道输出判断成败。
-- 版本号政策见 `Calm-开发方案.md`(1.0 才是正式版,日常走 0.2.x 序列,不要随手 bump)。
-- 发布话术模板:`通用发布提示词.md`。
+- 版本号政策见 `docs/rules/Calm-开发方案.md`(1.0 才是正式版,日常走 0.2.x 序列,不要随手 bump)。
+- 发布话术模板:`docs/ops/通用发布提示词.md`。
 
 ## 分支说明
 

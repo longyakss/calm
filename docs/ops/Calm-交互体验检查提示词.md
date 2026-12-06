@@ -14,8 +14,8 @@ Kotlin + Jetpack Compose，单模块 `:app`。入口 `MainActivity` singleTask�
 
 ### 先读这些文件建立认知（按顺序）
 
-1. `ARCHITECTURE.md` —— 重点看 #2.4（主路由 switch）、#7（约束与已知问题，尤其约束 6）
-2. `CODE_MAP.md` —— 定位各模块文件
+1. `../../ARCHITECTURE.md` —— 重点看 #2.4（主路由 switch）、#7（约束与已知问题，尤其约束 6）
+2. `../../CODE_MAP.md` —— 定位各模块文件
 3. `MainActivity.kt` 的 `SubModule` 枚举（约 :218）与主路由 switch（约 :803~931）
 4. `ui/TouchIsolation.kt` —— `blockTouchPassthrough()` 是防点击穿透的统一工具
 

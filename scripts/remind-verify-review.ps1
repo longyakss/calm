@@ -129,7 +129,7 @@ $bodyLines += "  · 事件太少（<3 条）就如实说「样本不足」，别
 $bodyLines += ""
 $bodyLines += "【操作】"
 $bodyLines += "  cd C:\Users\LY\Documents\Zcode\4. Calm\calm"
-$bodyLines += "  dir Calm-验证机制追踪.md  # 判定表在 #五.3"
+$bodyLines += "  dir docs/testing/Calm-验证机制追踪.md  # 判定表在 #五.3"
 $bodyLines += ""
 $bodyLines += "详细数据见：build\reminders\verify-review.log"
 
@@ -185,7 +185,7 @@ try {
     $btnOpen.Location = New-Object System.Drawing.Point(160, 484)
     $btnOpen.Size = New-Object System.Drawing.Size(160, 32)
     $btnOpen.Add_Click({
-        $doc = Join-Path $repoRoot 'Calm-验证机制追踪.md'
+        $doc = Join-Path $repoRoot 'docs/testing/Calm-验证机制追踪.md'
         if (Test-Path $doc) { Start-Process $doc } else { Start-Process explorer.exe $repoRoot }
         Write-Log "用户点击「打开追踪文档」"
     })

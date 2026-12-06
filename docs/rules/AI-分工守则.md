@@ -1,7 +1,7 @@
 # AI 分工守则（模型分级、能力画像与红线）
 
 > 目的：用户不懂代码、无法逐行审查 AI 改动。本守则规定**不同等级模型能干什么、不能干什么**，防止低等级模型在 Calm 上跑偏。
-> 适用范围：dsh 会话（含 dsh-workbuddy-connect 接入的模型）与 ZCode 会话**一体适用**——dsh 会自动加载仓库根的 `AGENTS.md`，本守则被其引用，对任何模型生效。
+> 适用范围：dsh 会话（含 dsh-workbuddy-connect 接入的模型）与 ZCode 会话**一体适用**——dsh 会自动加载仓库根的 `../../AGENTS.md`，本守则被其引用，对任何模型生效。
 
 ## 〇、本守则的两个正交概念（先读这个，否则后面会混）
 
@@ -72,8 +72,8 @@
 
 ## 二、各模型的能力画像（实测，按维度看）
 
-> 数据来源：`scripts/model-bench-suite.md`（12 题 / 4 维 / 满分 46），
-> 明细见 `model-bench-results/2026-12-06-qwen3-14b-phi4-14b.md`。
+> 数据来源：`../../scripts/model-bench-suite.md`（12 题 / 4 维 / 满分 46），
+> 明细见 `../../model-bench-results/2026-12-06-qwen3-14b-phi4-14b.md`。
 > **这张表是能力轴，与 #一 的权限等级无关**——等级决定「准不准」，本表决定「派给谁」。
 
 ### 2.1 维度得分矩阵
@@ -256,7 +256,7 @@ M4 的**宣称能力**完全落在旗舰级区间。
 ### 实测样本：qwen3:14b / phi4:14b（2026-12-06，12 题细粒度）
 
 同一套测评，满分 46。完整逐题评语见
-`model-bench-results/2026-12-06-qwen3-14b-phi4-14b.md`，能力矩阵见 #二。
+`../../model-bench-results/2026-12-06-qwen3-14b-phi4-14b.md`，能力矩阵见 #二。
 
 | 模型 | 总分 | 等级 | 判定 |
 |---|---|---|---|
@@ -280,13 +280,13 @@ M4 的**宣称能力**完全落在旗舰级区间。
 ### 标准级（常规开发，不碰架构与核心禁区）
 - ✅ 修 bug、单文件功能、UI 改动、普通业务逻辑（含 downloader/reader/player 的**单文件**改动）
 - ✅ 跑 `./gradlew :app:testDebugUnitTest` 并汇报结果
-- ✅ 结构性改动同步回写 `ARCHITECTURE.md` / `CODE_MAP.md`；大功能/大 bug 追加 `DEV_LOG.md`
+- ✅ 结构性改动同步回写 `../../ARCHITECTURE.md` / `../../CODE_MAP.md`；大功能/大 bug 追加 `../../DEV_LOG.md`
 - ❌ 跨文件重构、架构改动、改主路由、新增模块
-- ❌ 修改 `AGENTS.md` / 本守则 / `ARCHITECTURE.md` 中的规则与架构结论
+- ❌ 修改 `../../AGENTS.md` / 本守则 / `../../ARCHITECTURE.md` 中的规则与架构结论
 - ❌ `git commit` / `git push` / 打标签 / 回退历史（要旗舰级，或用户明确授权）
 
 ### 轻量级（只读 + **有完整 spec 的机械执行** + 文档整理）
-1. **纯只读**：读代码回答问题、总结 `DEV_LOG.md`/崩溃日志、查 `CODE_MAP.md`/`ARCHITECTURE.md` 定位、解释 API
+1. **纯只读**：读代码回答问题、总结 `../../DEV_LOG.md`/崩溃日志、查 `../../CODE_MAP.md`/`../../ARCHITECTURE.md` 定位、解释 API
 2. **有完整 spec 的机械执行**：改哪些文件/哪些行/改成什么全部写死，执行者**不做任何设计决策**。
    文件数不限（见 #一 修正后的准入条件）。改完必须跑测试并汇报结果。
 3. **限定单文件微调**：文案/颜色/间距/字号
@@ -294,16 +294,16 @@ M4 的**宣称能力**完全落在旗舰级区间。
 - ❌ 改核心逻辑、任何重构、需要自行判断「哪里该改」的活、`git`、安装/删除文件
 
 ### 边缘级（纯查询，零改动）
-- ✅ 查 `CODE_MAP.md`/`ARCHITECTURE.md` 定位、解释 API/库、翻译日志与报错、总结
+- ✅ 查 `../../CODE_MAP.md`/`../../ARCHITECTURE.md` 定位、解释 API/库、翻译日志与报错、总结
 - ❌ 任何代码或文档改动
 
 **遇到禁止项时**：停下，向用户说明「这活超出我的等级，建议换更高等级模型」，不要硬做。
 
-## 六、开发流程（旗舰级 / 标准级，照 `AGENTS.md` 全流程）
+## 六、开发流程（旗舰级 / 标准级，照 `../../AGENTS.md` 全流程）
 
-1. 先读 `AGENTS.md` → `ARCHITECTURE.md` → `CODE_MAP.md` 定位
+1. 先读 `../../AGENTS.md` → `../../ARCHITECTURE.md` → `../../CODE_MAP.md` 定位
 2. 改代码 → 跑 `./gradlew :app:testDebugUnitTest`，**全绿才 commit**，失败停下报告
-3. 结构性改动同步回写 `ARCHITECTURE.md` / `CODE_MAP.md`；大功能/大 bug 修完追加 `DEV_LOG.md`
+3. 结构性改动同步回写 `../../ARCHITECTURE.md` / `../../CODE_MAP.md`；大功能/大 bug 修完追加 `../../DEV_LOG.md`
 4. push 等用户明确指令；禁止 force push；稳定点打 `safe-YYYY-MM-DD` 标签
 
 ## 七、所有模型共同红线

@@ -1,7 +1,7 @@
 # Calm 架构说明（ARCHITECTURE.md）
 
 > 维护约定：**每次修改代码前先读本文件**；结构性改动（新增模块/改数据存储/改路由）完成后同步更新。
-> 配套文档：`CODE_MAP.md`（功能 → 代码位置索引）、`DEV_LOG.md`（改动日志）、`Calm-开发方案.md`（编译坑清单）、`Calm-踩坑经验.md`（踩坑总集）。
+> 配套文档：`CODE_MAP.md`（功能 → 代码位置索引）、`DEV_LOG.md`（改动日志）、`docs/rules/Calm-开发方案.md`（编译坑清单）、`docs/rules/Calm-踩坑经验.md`（踩坑总集）。
 
 ---
 
@@ -27,9 +27,9 @@
 4. Calm/
 ├── calm/                          # ★本仓库 = 主工程（单模块 :app）
 │   ├── AGENTS.md                  # 项目工作约定（dsh 自动加载）
-│   ├── AI-分工守则.md             # 模型分级与红线（轻量模型护栏）
+│   ├── docs/rules/AI-分工守则.md             # 模型分级与红线（轻量模型护栏）
 │   ├── ARCHITECTURE.md / CODE_MAP.md / DEV_LOG.md
-│   ├── TESTING.md / RELEASE.md / Calm-开发方案.md / Calm-踩坑经验.md / 通用发布提示词.md 等
+│   ├── TESTING.md / RELEASE.md / docs/rules/Calm-开发方案.md / docs/rules/Calm-踩坑经验.md / docs/ops/通用发布提示词.md 等
 │   ├── app/src/main/java/com/example/calm/
 │   │   ├── MainActivity.kt         # 唯一 Activity + 全部路由/弹层
 │   │   ├── CalmApp.kt              # Application + 图片 Referer 拦截器
@@ -349,7 +349,7 @@ OpenAI 兼容接口（Ollama 同此路径）：配置 baseUrl/apiKey/model/系�
 2. 主题实际由 `core/ThemeManager.AppThemeWrapper` 接管，`ui/theme/CalmTheme()` 是模板残留，不要照它改样式。
 3. WebView 创建时 `userScripts` 必须传 getter（`{ userScripts }`），传快照会导致导入脚本不生效。
 4. 用户脚本注入用 `evaluateJavascript`，**不要用** `loadUrl("javascript:")`（`%`/`#` 会被截断）。
-5. 编译坑先查 `Calm-开发方案.md` 与 `Calm-踩坑经验.md`。
+5. 编译坑先查 `docs/rules/Calm-开发方案.md` 与 `docs/rules/Calm-踩坑经验.md`。
 6. **叠在内容区上面的整页覆盖层，根节点必须带 pointer-input**：统一用 `Modifier.blockTouchPassthrough()`（`ui/TouchIsolation.kt`）。Compose 命中测试会跳过没有 pointer-input 的布局，覆盖层里只有进度圈 / 文字的区域会被点击穿透到同一 Box 后面的兄弟节点（2026-12-03「加载中点屏幕触发浏览器打开网页」即此因）。
 
 **已知问题 / 待清理**
@@ -478,7 +478,7 @@ OpenAI 兼容接口（Ollama 同此路径）：配置 baseUrl/apiKey/model/系�
 |---|---|---|
 | **视频 H265/HEVC** | ✅ **方案 C 已实施**（2026-11-29）：设备编码能力探测 + 片源编码识别 + 错误分类 + 可读提示 + 自动降画质重试 + 结构化日志。**仍无软解**：设备不支持时只能提示用户切画质/换播放器。 | 软解方案见 #8.3.1；是否上线取决于日志统计的失败占比 |
 | **防御性设计（持续要求）** | 凡是「解析外部文件 / 抓外部网页 / 加载外部媒体」的入口，都必须具备：① 失败可见（用户能看到原因）② 降级路径 ③ 重试上限。**新增任何功能都要先过这一关**，详见 8.6。 | `SafeIO.kt` 已于 2026-12-01 删除，规则落地在各模块（见 #8.5.2） |
-| **包体积优化** | ✅ 图标子集化已完成（2026-11-29）：移除 material-icons-extended，换 core + 本地 `ui/icons/CalmIcons.kt`（58 个官方 path 数据，生成脚本抓取），**release APK 85MB → 76.9MB**。剩余大头：ML Kit ~30MB（必须保留）、Media3 ~10MB | **⚠️ 2026-12-06 用户决定：体积优化降为最低优先级**，R8 / shrinkResources / 图标清理 / abi-split 全部暂停；仅当软解 FFmpeg 让包体超 ~120MB 时被动重评。见 `Calm-后续规划-2026-12-06.md #四` |
+| **包体积优化** | ✅ 图标子集化已完成（2026-11-29）：移除 material-icons-extended，换 core + 本地 `ui/icons/CalmIcons.kt`（58 个官方 path 数据，生成脚本抓取），**release APK 85MB → 76.9MB**。剩余大头：ML Kit ~30MB（必须保留）、Media3 ~10MB | **⚠️ 2026-12-06 用户决定：体积优化降为最低优先级**，R8 / shrinkResources / 图标清理 / abi-split 全部暂停；仅当软解 FFmpeg 让包体超 ~120MB 时被动重评。见 `docs/planning/Calm-后续规划-2026-12-06.md #四` |
 | **material-icons-extended 图标** | 尚未决定是清理还是保留。清理收益 5-8MB，代价是每个新图标要单独引入 | 暂缓，等功能稳定后再定 |
 | **单元测试扩充** | 现有 8 JVM + 5 设备用例，仅覆盖 `BookParser`。未覆盖的高风险区：`CalmDownloadWorker` 断点续传、`M3u8Downloader` 解密合并、`ArchiveHelper` 解压、`AiAssistantManager` SSE 流 | 建议只在「出过 bug 的地方」补回归测试，不追求覆盖率 |
 | **UI 精修** | 主题 token 统一、清除散落硬编码色 | 等功能完善后再做 |
@@ -497,7 +497,7 @@ OpenAI 兼容接口（Ollama 同此路径）：配置 baseUrl/apiKey/model/系�
 
 **决策依据**：`CalmPlaybackService` 当前 media3 **1.4.1**，而 nextlib 在 Maven Central 最早只发布到 `1.7.1-*`，无 1.4.x 版本。
 
-**⚠️ 2026-12-06 用户决定：软解走「最保底方案」，不考虑体积（+25~40MB）**——内置 FFmpeg 全量软解，三层兜底：外部播放器（已内置）→ 实时软解（NextLib/自建 FFmpeg decoder，硬解失败自动切换）→ 转码缓存（FFmpeg 转 H.264/AAC，与 media3 零耦合）。完整方案（选型/16KB 对齐/验收样本/工作量）见 `Calm-后续规划-2026-12-06.md #二`。**状态：暂不做**（2026-12-06 列为后续规划）。
+**⚠️ 2026-12-06 用户决定：软解走「最保底方案」，不考虑体积（+25~40MB）**——内置 FFmpeg 全量软解，三层兜底：外部播放器（已内置）→ 实时软解（NextLib/自建 FFmpeg decoder，硬解失败自动切换）→ 转码缓存（FFmpeg 转 H.264/AAC，与 media3 零耦合）。完整方案（选型/16KB 对齐/验收样本/工作量）见 `docs/planning/Calm-后续规划-2026-12-06.md #二`。**状态：暂不做**（2026-12-06 列为后续规划）。
 
 ### 8.4 功能闭环（✅ 5 条已全部实施，2026-11-29）
 
