@@ -34,6 +34,10 @@ class CalmApp : Application() {
         // 远程配置：注入 appContext + 启动先载缓存（首帧可用），后台刷新拉最新（定版 #2）
         com.example.calm.core.RemoteConfig.appContext = this
         appScope.initRemoteConfig(this)
+        // 回收站超期清理（定版 #13）：启动后台清掉超过保留天数的条目，静默失败不打扰用户
+        appScope.launch {
+            runCatching { com.example.calm.files.TrashStore.purgeExpired(this@CalmApp) }
+        }
         Coil.setImageLoader(
             ImageLoader.Builder(this)
                 .okHttpClient {
