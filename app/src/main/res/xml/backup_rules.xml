@@ -1,13 +1,12 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 11 及以下（API ≤ 30）的 Auto Backup 规则。
+  作用：显式排除密码库密文与主密码哈希，避免被备份到 Google 账号 /
+  换机恢复后因 Keystore 密钥不存在而永久打不开（定版清单 #10 · M2）。
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- 密码库密文（files/calm_vault.enc） -->
+    <exclude domain="file" path="calm_vault.enc" />
+    <!-- 密码库偏好（主密码加盐哈希等，shared_prefs/calm_vault_prefs.xml） -->
+    <exclude domain="sharedpref" path="calm_vault_prefs.xml" />
 </full-backup-content>

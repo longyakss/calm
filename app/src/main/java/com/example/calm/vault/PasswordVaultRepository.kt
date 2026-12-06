@@ -37,6 +37,43 @@ object PasswordVaultRepository {
     /** 解锁状态（由 UI 在锁屏/切后台时重置为 false） */
     var unlocked by mutableStateOf(false)
 
+    // ================= 主密码尝试限制（定版清单 #10 · L1） =================
+    // 设计：连续失败计数 + 递增锁定期。第 5/10/20 次失败后分别冻结 1s/5s/30s，
+    // 冻结期内 verifyMasterPassword 直接拒绝、不比对哈希（避免在线暴力破解）。
+    // 成功（含 changeMasterPassword 走 verify）即清零。计数与冻结时间戳存本地 prefs。
+
+    private const val KEY_FAIL_COUNT = "master_fail_count"
+    private const val KEY_LOCK_UNTIL = "master_lock_until_ms"
+
+    /** 当前连续失败次数（供 UI 提示）。 */
+    fun masterFailCount(context: Context): Int = prefs(context).getInt(KEY_FAIL_COUNT, 0)
+
+    /** 距下次允许尝试还需等待的秒数（0 = 未冻结）。 */
+    fun masterLockRemainingSeconds(context: Context): Long {
+        val until = prefs(context).getLong(KEY_LOCK_UNTIL, 0L)
+        return MasterLockPolicy.remainingSeconds(until - System.currentTimeMillis())
+    }
+
+    /** 冻结期内是否被拒绝（不清计数，只判断）。 */
+    fun isMasterLocked(context: Context): Boolean =
+        prefs(context).getLong(KEY_LOCK_UNTIL, 0L) > System.currentTimeMillis()
+
+    private fun onMasterFail(context: Context) {
+        val p = prefs(context)
+        val count = p.getInt(KEY_FAIL_COUNT, 0) + 1
+        val lockMs = MasterLockPolicy.failLockMillis(count)
+        val editor = p.edit().putInt(KEY_FAIL_COUNT, count)
+        if (lockMs > 0) editor.putLong(KEY_LOCK_UNTIL, System.currentTimeMillis() + lockMs)
+        editor.apply()
+    }
+
+    private fun onMasterSuccess(context: Context) {
+        prefs(context).edit()
+            .putInt(KEY_FAIL_COUNT, 0)
+            .putLong(KEY_LOCK_UNTIL, 0L)
+            .apply()
+    }
+
     private fun vaultFile(context: Context) = File(context.filesDir, FILE_NAME)
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -58,9 +95,13 @@ object PasswordVaultRepository {
     }
 
     fun verifyMasterPassword(context: Context, password: String): Boolean = runCatching {
+        // 冻结期内直接拒绝，不比对哈希（L1：防暴力破解）
+        if (isMasterLocked(context)) return false
         val salt = Base64.decode(prefs(context).getString("master_salt", "") ?: "", Base64.NO_WRAP)
         val stored = Base64.decode(prefs(context).getString("master_hash", "") ?: "", Base64.NO_WRAP)
-        VaultCryptoManager.constantTimeEquals(VaultCryptoManager.pbkdf2(password, salt), stored)
+        val ok = VaultCryptoManager.constantTimeEquals(VaultCryptoManager.pbkdf2(password, salt), stored)
+        if (ok) onMasterSuccess(context) else onMasterFail(context)
+        ok
     }.getOrDefault(false)
 
     /** 修改主密码（本地文件由 Keystore 加密，仅更新校验哈希） */

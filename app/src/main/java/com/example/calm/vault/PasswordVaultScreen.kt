@@ -186,7 +186,13 @@ private fun UnlockScreen(onUnlocked: () -> Unit) {
                 if (PasswordVaultRepository.verifyMasterPassword(context, pwd)) {
                     onUnlocked()
                 } else {
-                    Toast.makeText(context, "主密码错误", Toast.LENGTH_SHORT).show()
+                    val remain = PasswordVaultRepository.masterLockRemainingSeconds(context)
+                    val msg = if (remain > 0) {
+                        "主密码错误，请在 $remain 秒后重试"
+                    } else {
+                        "主密码错误"
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
             },
             modifier = Modifier.fillMaxWidth()
