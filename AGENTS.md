@@ -64,6 +64,11 @@
 
 - **本地:每次改完代码先跑 `./gradlew :app:testDebugUnitTest`,全绿才自动 `git commit`;失败停下报告,禁止带病提交**。按功能拆成小 commit,信息写清「做了什么/为什么」。
 - **推送 GitHub:必须等用户明确指令**(「推送」「push」「发版」),不要自作主张 push。
+- **推送前必跑 `verify-gate.ps1 -All`**(2026-12-06 加)。原因:本地原先只要求「单测全绿」,但 CI 实际跑的是 `testDebugUnitTest` **和** `lintDebug` 两步 —— 两边标准不一致,导致「本地全绿、推上去挂」。`-All` 含单测 + lint,约 7 秒(缓存命中)。
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify-gate.ps1 -All
+  ```
+  > 注意:用**文件重定向**接输出(`> file 2>&1`),不要用 `Select-Object -Last N` 管道 —— 后者接长时命令会挂住(2026-12-06 实测卡了十几分钟)。
 - 提交前确认:`git status` 无敏感文件(keystore/properties),构建通过。
 - **禁止 force push**(会覆盖远端历史)。远端分叉时先体检再处理。
 - **安全标签**:稳定点打 `safe-YYYY-MM-DD` 标签(首个 `safe-2026-12-01`),出问题时 `git reset --hard safe-<日期>` 一键回退。
@@ -148,7 +153,9 @@
 ## 发布与纪律
 
 - **本地每改完(单测全绿)即自动提交**;push 等用户明确指令。远端分叉已体检(2026-11-29):本地单模块 vs 远端多模块,远端已归档到 `remote-legacy` 分支。**禁止 force push**。
+- **推送前必跑 `verify-gate.ps1 -All`**(含单测 + Android Lint),对齐 CI 的 `testDebugUnitTest` + `lintDebug` 两步。详见上节「Git 节奏」。
 - push main 自动触发 GitHub Actions 构建;**对外分发必须发 GitHub Release**(Actions artifact 外人无法匿名下载)。
+- **推送后必须查 CI 结果**:`gh run list --limit 1` 确认 `success`。**不要看到 `PUSH_EXIT=0` 就以为完事** —— 2026-12-06 就出现过推送成功但 CI 因 lint 失败(而且该问题已存在两天无人发现)。
 - git push 后必须校验退出码,不能靠管道输出判断成败。
 - 版本号政策见 `docs/rules/Calm-开发方案.md`(1.0 才是正式版,日常走 0.2.x 序列,不要随手 bump)。
 - 发布话术模板:`docs/ops/通用发布提示词.md`。
