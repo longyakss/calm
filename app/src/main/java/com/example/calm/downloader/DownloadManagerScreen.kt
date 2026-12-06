@@ -197,47 +197,53 @@ fun DownloadCenterScreen(
                 embedded = true
             )
             else -> {
-        // 批量多选操作栏
+        // 批量多选操作栏：控件多，改为两行——首行「已选/全选/反选/关闭」，次行是具体动作
         if (selected.isNotEmpty()) {
             Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = "已选 ${selected.size}",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(onClick = {
-                        val list = if (mainTab == 0) activeTasks else doneTasks
-                        selected = list.map { it.id }.toSet()
-                    }) { Text("全选", fontSize = 12.sp) }
-                    TextButton(onClick = {
-                        val list = if (mainTab == 0) activeTasks else doneTasks
-                        selected = list.map { it.id }.filterNot { it in selected }.toSet()
-                    }) { Text("反选", fontSize = 12.sp) }
-                    TextButton(onClick = {
-                        selected.forEach { DownloadManager.resumeDownload(it) }
-                        selected = emptySet()
-                    }) { Text("开始", fontSize = 12.sp) }
-                    TextButton(onClick = {
-                        selected.forEach { DownloadManager.pauseDownload(it) }
-                        selected = emptySet()
-                    }) { Text("暂停", fontSize = 12.sp) }
-                    TextButton(onClick = { showBatchDelete = true }) {
-                        Text("删除", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "已选 ${selected.size}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = {
+                            val list = if (mainTab == 0) activeTasks else doneTasks
+                            selected = list.map { it.id }.toSet()
+                        }) { Text("全选", fontSize = 12.sp) }
+                        TextButton(onClick = {
+                            val list = if (mainTab == 0) activeTasks else doneTasks
+                            selected = list.map { it.id }.filterNot { it in selected }.toSet()
+                        }) { Text("反选", fontSize = 12.sp) }
+                        IconButton(onClick = { selected = emptySet() }) {
+                            Icon(Icons.Default.Close, contentDescription = "取消多选", Modifier.size(16.dp))
+                        }
                     }
-                    TextButton(onClick = {
-                        DownloadManager.prioritize(selected.toList())
-                        selected = emptySet()
-                    }) {
-                        Icon(CalmIcons.VerticalAlignTop, contentDescription = null, Modifier.size(16.dp))
-                        Text("置顶", fontSize = 12.sp)
-                    }
-                    IconButton(onClick = { selected = emptySet() }) {
-                        Icon(Icons.Default.Close, contentDescription = "取消多选", Modifier.size(16.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(bottom = 2.dp)
+                    ) {
+                        TextButton(onClick = {
+                            selected.forEach { DownloadManager.resumeDownload(it) }
+                            selected = emptySet()
+                        }) { Text("开始", fontSize = 12.sp) }
+                        TextButton(onClick = {
+                            selected.forEach { DownloadManager.pauseDownload(it) }
+                            selected = emptySet()
+                        }) { Text("暂停", fontSize = 12.sp) }
+                        TextButton(onClick = {
+                            DownloadManager.prioritize(selected.toList())
+                            selected = emptySet()
+                        }) {
+                            Icon(CalmIcons.VerticalAlignTop, contentDescription = null, Modifier.size(16.dp))
+                            Text("置顶", fontSize = 12.sp)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { showBatchDelete = true }) {
+                            Text("删除", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                        }
                     }
                 }
             }

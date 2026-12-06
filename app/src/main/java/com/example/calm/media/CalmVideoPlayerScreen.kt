@@ -178,6 +178,8 @@ fun CalmVideoPlayerScreen(
     var showCastSheet by remember { mutableStateOf(false) }
     var castingDevice by remember { mutableStateOf<DlnaDevice?>(null) }
     var showQualitySheet by remember { mutableStateOf(false) }
+    // 底栏「⋯」更多播放操作（快退/快进/倍速/投屏收进来，底栏只留高频）
+    var showMoreMenu by remember { mutableStateOf(false) }
 
     // 清晰度列表与当前选中项
     var qualityOptions by remember { mutableStateOf<List<VideoQualityOption>>(emptyList()) }
@@ -763,37 +765,8 @@ fun CalmVideoPlayerScreen(
                                     modifier = Modifier.size(28.dp)
                                 )
                             }
-                            // 快退 10 秒
-                            IconButton(onClick = {
-                                mediaController?.let { it.seekTo((it.currentPosition - 10_000L).coerceAtLeast(0L)) }
-                            }) {
-                                Icon(CalmIcons.Replay10, contentDescription = "快退10秒", tint = Color.White)
-                            }
-                            // 快进 10 秒
-                            IconButton(onClick = {
-                                mediaController?.let { it.seekTo(it.currentPosition + 10_000L) }
-                            }) {
-                                Icon(CalmIcons.Forward10, contentDescription = "快进10秒", tint = Color.White)
-                            }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            // 投屏按钮（DLNA）
-                            TextButton(onClick = { showCastSheet = true }) {
-                                Icon(
-                                    CalmIcons.Cast, contentDescription = "投屏",
-                                    tint = if (castingDevice != null) MaterialTheme.colorScheme.primary else Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            // 倍速按钮
-                            TextButton(onClick = { showSpeedSheet = true }) {
-                                Text(
-                                    text = if (currentSpeed == 1.0f) "倍速" else "${currentSpeed}x",
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
-                                )
-                            }
                             // 清晰度按钮（仅当解析出 m3u8 多轨道时显示）
                             if (qualityOptions.size > 1) {
                                 TextButton(onClick = { showQualitySheet = true }) {
@@ -802,6 +775,51 @@ fun CalmVideoPlayerScreen(
                                         color = Color.White,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp
+                                    )
+                                }
+                            }
+                            // 次级操作收进「⋯」：快退/快进/倍速/投屏，避免底栏 7 个同级入口挤满
+                            Box {
+                                IconButton(onClick = { showMoreMenu = true }) {
+                                    Icon(Icons.Default.MoreVert, contentDescription = "更多播放操作", tint = Color.White)
+                                }
+                                DropdownMenu(
+                                    expanded = showMoreMenu,
+                                    onDismissRequest = { showMoreMenu = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("快退 10 秒") },
+                                        leadingIcon = { Icon(CalmIcons.Replay10, contentDescription = null) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            mediaController?.let {
+                                                it.seekTo((it.currentPosition - 10_000L).coerceAtLeast(0L))
+                                            }
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("快进 10 秒") },
+                                        leadingIcon = { Icon(CalmIcons.Forward10, contentDescription = null) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            mediaController?.let { it.seekTo(it.currentPosition + 10_000L) }
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(if (currentSpeed == 1.0f) "播放倍速" else "播放倍速（${currentSpeed}x）") },
+                                        leadingIcon = { Icon(CalmIcons.Speed, contentDescription = null) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            showSpeedSheet = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(if (castingDevice != null) "投屏（已连接）" else "投屏") },
+                                        leadingIcon = { Icon(CalmIcons.Cast, contentDescription = null) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            showCastSheet = true
+                                        }
                                     )
                                 }
                             }

@@ -651,6 +651,13 @@ fun CalmBrowserShell() {
                                         }
 
                                     HorizontalDivider()
+                                    // ===== 页面工具（当前网页的阅读/抓取/翻译） =====
+                                    Text(
+                                        text = "页面工具",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.outline,
+                                        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 2.dp)
+                                    )
                                     DropdownMenuItem(
                                         text = { Text("阅读模式") },
                                         leadingIcon = { Icon(CalmIcons.MenuBook, contentDescription = null) },
@@ -699,6 +706,16 @@ fun CalmBrowserShell() {
                                             showGrabber = true
                                         }
                                     )
+
+                                    HorizontalDivider()
+
+                                    // ===== 脚本与拦截（低频入口降级到设置/脚本面板） =====
+                                    Text(
+                                        text = "脚本与拦截",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.outline,
+                                        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 2.dp)
+                                    )
                                     DropdownMenuItem(
                                         text = { Text("油猴脚本") },
                                         leadingIcon = { Icon(CalmIcons.Code, contentDescription = null) },
@@ -723,17 +740,10 @@ fun CalmBrowserShell() {
                                             }
                                         )
                                     }
+                                    // 屏蔽开关与规则管理合并为一条（打开的就是同一个对话框，规则页内含总开关）
                                     DropdownMenuItem(
-                                        text = { Text(if (adBlockEnabled) "广告屏蔽（开，已拦 ${currentTab?.adBlockedCount ?: 0}）" else "广告屏蔽（关）") },
+                                        text = { Text("广告屏蔽（${if (adBlockEnabled) "开" else "关"}，已拦 ${currentTab?.adBlockedCount ?: 0}）· 管理规则") },
                                         leadingIcon = { Icon(CalmIcons.Block, contentDescription = null) },
-                                        onClick = {
-                                            showTopMenu = false
-                                            showAdBlockRules = true
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("管理屏蔽规则") },
-                                        leadingIcon = { Icon(CalmIcons.Rule, contentDescription = null) },
                                         onClick = {
                                             showTopMenu = false
                                             showAdBlockRules = true
@@ -1051,7 +1061,12 @@ fun CalmBrowserShell() {
                         )
 
                         SubModule.entries
-                            .filter { it != SubModule.NONE && !it.needsPage && it != SubModule.SETTINGS }
+                            .filter {
+                                it != SubModule.NONE && !it.needsPage &&
+                                    it != SubModule.SETTINGS &&
+                                    // 操作日志是排障入口，已在设置页；底部抽屉不再重复列一条
+                                    it != SubModule.APP_LOGS
+                            }
                             .forEach { module ->
                                 ListItem(
                                     headlineContent = { Text(module.title) },

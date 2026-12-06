@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.widget.Toast
@@ -105,7 +106,10 @@ object TtsSourceStore {
  * - UnifiedTextReaderView 渲染 + ReaderStyleSheet 独立排版
  * - 三源 TTS 听书：当前段高亮 + 自动滚动跟随，章末自动连播下一章
  */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class
+)
 @Composable
 fun NovelReaderScreen(
     book: File,
@@ -465,11 +469,19 @@ fun NovelReaderScreen(
             ) {
                 Text("上一章", color = if (currentChapter > 0) Color(style.skin.textColor) else Color.Gray, fontSize = 13.sp)
             }
-            // 听书开关
-            IconButton(onClick = { listening = !listening }) {
+            // 听书：单击开始/暂停，长按打开听书设置（原两个入口合并，底栏少一项）
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .combinedClickable(
+                        onClick = { listening = !listening },
+                        onLongClick = { showTtsPanel = true }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
                 Icon(
                     if (listening) CalmIcons.Pause else CalmIcons.Headphones,
-                    contentDescription = if (listening) "暂停听书" else "开始听书",
+                    contentDescription = if (listening) "暂停听书（长按设置）" else "开始听书（长按设置）",
                     tint = if (listening) MaterialTheme.colorScheme.primary else Color(style.skin.textColor)
                 )
             }
@@ -501,9 +513,7 @@ fun NovelReaderScreen(
                     fontSize = 13.sp
                 )
             }
-            IconButton(onClick = { showTtsPanel = true }) {
-                Icon(Icons.Default.MoreVert, contentDescription = "听书设置", tint = Color(style.skin.textColor))
-            }
+            // 听书设置入口已合并到上一项长按，底栏少一个同级入口
         }
         }
         }
