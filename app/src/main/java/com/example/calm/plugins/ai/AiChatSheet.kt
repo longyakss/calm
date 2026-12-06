@@ -37,6 +37,7 @@ fun AiChatSheet(onDismiss: () -> Unit) {
     var messages by remember { mutableStateOf(listOf<Pair<String, String>>()) } // ("user"|"assistant", content)
     var input by remember { mutableStateOf("") }
     var streaming by remember { mutableStateOf(false) }
+    var showClearConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { config = AiAssistantManager.loadConfig(context) }
 
@@ -86,7 +87,7 @@ fun AiChatSheet(onDismiss: () -> Unit) {
                 Icon(CalmIcons.AutoAwesome, contentDescription = null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(6.dp))
                 Text("AI 助手", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                TextButton(enabled = !streaming, onClick = { messages = emptyList() }) { Text("清空", fontSize = 12.sp) }
+                TextButton(enabled = !streaming, onClick = { showClearConfirm = true }) { Text("清空", fontSize = 12.sp) }
                 IconButton(onClick = { showSettings = true }) {
                     Icon(Icons.Default.Settings, contentDescription = "AI 配置", Modifier.size(18.dp))
                 }
@@ -184,6 +185,23 @@ fun AiChatSheet(onDismiss: () -> Unit) {
                 // 会出现「首次配置完仍提示未配置、必须重开面板」的问题。
                 scope.launch { config = AiAssistantManager.loadConfig(context) }
             })
+        }
+
+        if (showClearConfirm) {
+            AlertDialog(
+                onDismissRequest = { showClearConfirm = false },
+                title = { Text("清空对话") },
+                text = { Text("确定清空当前对话记录？此操作不可恢复。", fontSize = 13.sp) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        messages = emptyList()
+                        showClearConfirm = false
+                    }) { Text("清空", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showClearConfirm = false }) { Text("取消") }
+                }
+            )
         }
     }
 }

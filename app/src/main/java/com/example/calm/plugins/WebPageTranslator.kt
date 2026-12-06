@@ -129,7 +129,7 @@ fun WebTranslateSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val tab = manager.currentTab()
 
-    var selectedSource by remember { mutableStateOf("en") } // auto 或语言码
+    var selectedSource by remember { mutableStateOf("auto") } // auto 或语言码，默认自动检测
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var translated by remember { mutableStateOf(false) }

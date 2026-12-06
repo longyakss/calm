@@ -159,7 +159,7 @@ fun DownloadCenterScreen(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
-            if (mainTab <= 1) {
+            if (mainTab == 0) {
                 IconButton(onClick = { showNewDialog = true }) {
                     Icon(Icons.Default.Add, contentDescription = "新建下载")
                 }
