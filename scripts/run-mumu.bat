@@ -1,12 +1,14 @@
 @echo off
-rem 一键迭代:构建 -> 连 MuMu -> 安装 -> 启动 -> logcat
+rem 一键迭代:构建 -> 自动发现并连 MuMu -> 安装 -> 启动 -> logcat
 rem 用法: run-mumu.bat [yt]
 rem   yt = 额外做 adb reverse + 模拟器代理(YouTube 测试,需宿主机 Clash 7897)
+rem
+rem 端口不再写死:MuMu 实例端口会漂移(文档写 16384,实测常是 16416),
+rem 统一交给 scripts\mumu-adb.ps1 从实际监听端口自动发现。
 setlocal
 set PROJ=%~dp0..
 set ADB=%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe
 set PKG=com.example.calm
-set DEV=127.0.0.1:16384
 set APK=%PROJ%\app\build\outputs\apk\debug\app-debug.apk
 
 if not exist "%ADB%" (
@@ -20,13 +22,13 @@ call gradlew.bat :app:assembleDebug
 if errorlevel 1 goto :fail
 popd
 
-echo [2/5] adb connect %DEV% ...
-"%ADB%" connect %DEV%
-"%ADB%" -s %DEV% get-state >nul 2>&1
-if errorlevel 1 (
-    echo [错误] MuMu 未连上,确认模拟器已启动(端口 %DEV%)
+echo [2/5] 自动发现 MuMu ...
+for /f "delims=" %%i in ('powershell -NoProfile -ExecutionPolicy Bypass -File "%PROJ%\scripts\mumu-adb.ps1" -Quiet') do set DEV=%%i
+if not defined DEV (
+    echo [错误] 未发现可用的 MuMu 模拟器,请确认模拟器已启动
     goto :fail
 )
+echo     设备: %DEV%
 
 echo [3/5] install -r ...
 "%ADB%" -s %DEV% install -r "%APK%"

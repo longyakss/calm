@@ -58,7 +58,7 @@
 |---|---|---|
 | 改代码 | ✅ 遵守本文件全部规则 | ✅ |
 | 编译 + 单测 | ✅ `./gradlew :app:testDebugUnitTest` | ✅ |
-| 自动装 MuMu(127.0.0.1:16384) | ❌ 不做(接触不到模拟器) | ✅ 构建成功后 `adb install -r`,无需确认 |
+| 自动装 MuMu(设备号由 `scripts/mumu-adb.ps1` 自动发现) | ❌ 不做(接触不到模拟器) | ✅ 构建成功后 `adb install -r`,无需确认 |
 | 真机 dc513474 安装 | ❌ | 必须用户明说「安装」才装 |
 | UI 回归脚本 | ❌ | `scripts/ui-regress.sh` |
 | 签名 release 打包 | ❌(签名文件不在仓库) | ✅ 或走 CI |
@@ -110,11 +110,24 @@
 ## 设备与测试
 
 - adb:`C:\Users\LY\AppData\Local\Android\Sdk\platform-tools\adb.exe`
-- **MuMu 模拟器**(装在 `C:\Game\mumu\MuMuPlayer`):`adb connect 127.0.0.1:16384`(MuMu 12;多开实例 16416+)。UI 自动化可用(`input tap/swipe`、`uiautomator dump`)。
+- **MuMu 模拟器**(装在 `C:\Game\mumu\MuMuPlayer`):**端口会漂移,不要写死 16384**。
+  文档长期写 16384,但实测常是 **16416**(instance-1),而且 `.nemu` 配置文件里仍写着 16384 —— **读配置也不可靠**。
+  → **统一用 `scripts/mumu-adb.ps1` 自动发现**(从 MuMu 虚拟机进程的实际 LISTEN 端口反查,再校验 `get-state=device`):
+
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\mumu-adb.ps1          # 发现+连接,打印序列号
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\mumu-adb.ps1 -Quiet    # 只输出序列号,供脚本调用
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\mumu-adb.ps1 -Disconnect  # 断开全部模拟器连接
+  ```
+
+  UI 自动化可用(`input tap/swipe`、`uiautomator dump`)。
+  **坐标坑(2026-12-06 实测)**:`screencap` 可能输出横屏 1920×1080,而 `wm size` 是竖屏 1080×1920、应用横屏渲染 ——
+  按截图目测的坐标点 `input tap` **会全部落空**。**一律先 `uiautomator dump` 拿 bounds 再点,不要凭截图估坐标。**
 - **真机 dc513474**:USB 常断连;ROM 禁止输入注入(input tap 报 SecurityException),只能截图 + `adb exec-out uiautomator dump /dev/tty`;logcat 某些参数组合会挂起,用 `timeout N` 包住。
-- 一键迭代:`scripts/run-mumu.bat`——构建 → connect → install → 启动 → 按 pid 过滤 logcat。加参数 `yt` 额外做代理 reverse(YouTube 测试)。
+- 一键迭代:`scripts/run-mumu.bat`——构建 → **自动发现并连 MuMu** → install → 启动 → 按 pid 过滤 logcat。加参数 `yt` 额外做代理 reverse(YouTube 测试)。
+- 快速重装:`scripts/connect-mumu.bat`——只连+装+启动,不重新构建(调试时反复装省时间)。
 - YouTube 测试需代理:`adb reverse tcp:7897 tcp:7897` + 模拟器内 `settings put global http_proxy 127.0.0.1:7897`(Clash 只绑 127.0.0.1 时的技巧);reverse 在 app force-stop 后失效,重测要重连。
-- 安装节奏:**MuMu 默认装**(仅限 ZCode 本机会话)——构建成功后直接 `adb install -r` 到 16384,无需用户确认;**真机 dc513474 必须用户明说「安装」才装**(USB 常断连,断连时构建完成留待重连再装)。
+- 安装节奏:**MuMu 默认装**(仅限 ZCode 本机会话)——构建成功后直接 `adb install -r` 到**自动发现到的设备**(不要写死 16384),无需用户确认;**真机 dc513474 必须用户明说「安装」才装**(USB 常断连,断连时构建完成留待重连再装)。
 
 ## 发布与纪律
 
