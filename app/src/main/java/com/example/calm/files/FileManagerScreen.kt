@@ -26,6 +26,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -56,6 +57,11 @@ private enum class SortMode(val label: String) { NAME("按名称"), TIME("按时
 private enum class PasteMode { COPY, MOVE }
 private data class ClipboardState(val mode: PasteMode, val files: List<File>)
 private data class InputAction(val title: String, val initial: String, val onConfirm: (String) -> Unit)
+
+/** 文件冲突策略（定版清单 #13 · F6）：覆盖 / 跳过 / 重命名 / 全部覆盖 / 全部跳过 */
+private enum class ConflictAction {
+    OVERWRITE, SKIP, RENAME, OVERWRITE_ALL, SKIP_ALL
+}
 
 /**
  * 全盘文件管理器
@@ -93,8 +99,14 @@ fun FileManagerScreen(
 
     var showSortMenu by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showTrash by remember { mutableStateOf(false) }
+    // 全盘搜索开关：开启后递归扫描当前目录及子目录（F1），off = 仅当前目录名过滤
+    var deepSearch by remember { mutableStateOf(false) }
+    var searchTruncated by remember { mutableStateOf(false) }
     var inputAction by remember { mutableStateOf<InputAction?>(null) }
     var confirmDelete by remember { mutableStateOf<List<File>?>(null) }
+    // 粘贴冲突（F6）：检测到目标有同名时，pending 存「冲突文件名」，弹框拿用户选择
+    var pendingPasteConflict by remember { mutableStateOf<ClipboardState?>(null) }
     var archiveBrowse by remember { mutableStateOf<File?>(null) }
     var imagePreview by remember { mutableStateOf<Pair<List<File>, Int>?>(null) }
     var videoPlay by remember { mutableStateOf<File?>(null) }
@@ -118,6 +130,22 @@ fun FileManagerScreen(
     }
 
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+
+    // 执行粘贴（F6 冲突策略选定后调用）。conflict 决定同名项处理方式。
+    fun doPaste(clip: ClipboardState, conflict: ConflictAction) {
+        busy = true
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                clip.files.all { file -> pasteFile(file, currentDir, clip.mode, conflict) }
+            }
+            busy = false
+            if (ok) {
+                toast("粘贴完成")
+                refreshTick++
+            } else toast("部分文件粘贴失败")
+            if (clip.mode == PasteMode.MOVE) clipboard = null
+        }
+    }
 
     fun dispatch(file: File, siblings: List<File> = emptyList()) {
         val types = com.example.calm.core.FileTypes
@@ -223,23 +251,40 @@ fun FileManagerScreen(
         selected = selected.filterTo(HashSet()) { it in alive }
     }
 
-    // 目录读取（IO + 排序 + 搜索过滤）
-    LaunchedEffect(currentDir, sortMode, query, refreshTick) {
+    // 目录读取（IO + 排序 + 搜索过滤）。
+    // deepSearch 开启时递归扫子目录（全盘搜索 F1）。LaunchedEffect 本身在 key 变化时
+    // 自动取消上一个协程，天然满足「可取消」——用户改词/退出即中断上一次扫描。
+    LaunchedEffect(currentDir, sortMode, query, refreshTick, deepSearch) {
         loading = true
-        entries = withContext(Dispatchers.IO) {
-            val list = currentDir.listFiles()?.toList() ?: emptyList()
-            list.filter { it.name.contains(query.trim(), ignoreCase = true) }
-                .sortedWith(
-                    compareByDescending<File> { it.isDirectory }
-                        .then(
-                            when (sortMode) {
-                                SortMode.NAME -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
-                                SortMode.TIME -> compareByDescending<File> { it.lastModified() }
-                                SortMode.SIZE -> compareByDescending<File> { if (it.isFile) it.length() else 0L }
-                            }
-                        )
-                )
+        searchTruncated = false
+        val result = withContext(Dispatchers.IO) {
+            val term = query.trim()
+            val list: List<File> = if (deepSearch && term.isNotEmpty()) {
+                // 递归搜索：从 currentDir 出发，含子目录；500 条上限（截断则置 searchTruncated）
+                val out = mutableListOf<File>()
+                deepSearch(dir = currentDir, term = term, out = out, maxResults = 500)
+                out
+            } else {
+                currentDir.listFiles()?.toList() ?: emptyList()
+            }
+            val filtered = if (deepSearch && term.isNotEmpty()) {
+                list // 递归结果已在 deepSearch 内按 term 过滤
+            } else {
+                list.filter { it.name.contains(term, ignoreCase = true) }
+            }
+            if (deepSearch && term.isNotEmpty() && filtered.size >= 500) searchTruncated = true
+            filtered.sortedWith(
+                compareByDescending<File> { it.isDirectory }
+                    .then(
+                        when (sortMode) {
+                            SortMode.NAME -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+                            SortMode.TIME -> compareByDescending<File> { it.lastModified() }
+                            SortMode.SIZE -> compareByDescending<File> { if (it.isFile) it.length() else 0L }
+                        }
+                    )
+            )
         }
+        entries = result
         loading = false
     }
 
@@ -536,43 +581,75 @@ fun FileManagerScreen(
                         onClick = {
                             showMoreMenu = false
                             val clip = clipboard ?: return@DropdownMenuItem
-                            busy = true
                             scope.launch {
-                                val ok = withContext(Dispatchers.IO) {
-                                    clip.files.all { file -> pasteFile(file, currentDir, clip.mode) }
+                                // 冲突检测：目标目录是否有同名项（F6）
+                                val hasConflict = withContext(Dispatchers.IO) {
+                                    clip.files.any { File(currentDir, it.name).exists() }
                                 }
-                                busy = false
-                                if (ok) {
-                                    toast("粘贴完成")
-                                    refreshTick++
-                                } else toast("部分文件粘贴失败")
-                                if (clip.mode == PasteMode.MOVE) clipboard = null
+                                if (hasConflict) {
+                                    pendingPasteConflict = clip
+                                } else {
+                                    doPaste(clip, ConflictAction.RENAME)
+                                }
                             }
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("回收站") },
+                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, Modifier.size(18.dp)) },
+                        onClick = {
+                            showMoreMenu = false
+                            showTrash = true
                         }
                     )
                 }
             }
         }
 
-        // 搜索框
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text("搜索当前目录", fontSize = 13.sp) },
-            singleLine = true,
-            shape = MaterialTheme.shapes.extraLarge,
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, Modifier.size(18.dp)) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Default.Close, contentDescription = "清除", Modifier.size(16.dp))
-                    }
-                }
-            },
+        // 搜索框（含全盘搜索开关 F1）
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp)
-        )
+                .padding(horizontal = 12.dp)
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text(if (deepSearch) "搜索当前目录及子目录" else "搜索当前目录", fontSize = 13.sp) },
+                singleLine = true,
+                shape = MaterialTheme.shapes.extraLarge,
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, Modifier.size(18.dp)) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "清除", Modifier.size(16.dp))
+                        }
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(start = 6.dp)) {
+                Text(
+                    if (deepSearch) "深度" else "深度",
+                    fontSize = 9.sp,
+                    color = if (deepSearch) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                )
+                Switch(
+                    checked = deepSearch,
+                    onCheckedChange = { deepSearch = it },
+                    modifier = Modifier.scale(0.8f)
+                )
+            }
+        }
+        if (searchTruncated) {
+            Text(
+                text = "结果已截断（最多 500 条），请细化关键词",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+            )
+        }
 
         SelectionActionBar()
 
@@ -656,27 +733,112 @@ fun FileManagerScreen(
         )
     }
 
-    // 删除确认
+    // 删除确认（移入回收站，可还原）
     confirmDelete?.let { files ->
+        var permanent by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
             title = { Text("删除 ${files.size} 项") },
-            text = { Text("删除后无法恢复，确定要删除所选文件/文件夹吗？") },
+            text = {
+                Column {
+                    Text(
+                        if (permanent) {
+                            "彻底删除后无法恢复，确定要永久删除所选文件/文件夹吗？"
+                        } else {
+                            "所选文件/文件夹将移入回收站，可在回收站中还原。"
+                        }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = permanent, onCheckedChange = { permanent = it })
+                        Text(
+                            "彻底删除（不进回收站）",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.clickable { permanent = !permanent }
+                        )
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = null
                     busy = true
                     scope.launch {
-                        withContext(Dispatchers.IO) { files.forEach { it.deleteRecursively() } }
+                        if (permanent) {
+                            withContext(Dispatchers.IO) { files.forEach { it.deleteRecursively() } }
+                            toast("已彻底删除")
+                        } else {
+                            val moved = TrashStore.moveToTrash(context, files)
+                            toast("已移入回收站 $moved 项")
+                        }
                         busy = false
                         selected = emptySet()
                         refreshTick++
-                        toast("已删除")
                     }
-                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                }) { Text(if (permanent) "彻底删除" else "移入回收站", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmDelete = null }) { Text("取消") }
+            }
+        )
+    }
+
+    // 粘贴冲突选择（F6）：目标已有同名文件时弹四选。
+    // 「全部应用」= OVERWRITE_ALL / SKIP_ALL，对本批所有文件统一生效。
+    pendingPasteConflict?.let { clip ->
+        val conflictNames = remember(clip) {
+            clip.files.filter { File(currentDir, it.name).exists() }.map { it.name }
+        }
+        AlertDialog(
+            onDismissRequest = { pendingPasteConflict = null },
+            title = { Text("文件已存在") },
+            text = {
+                Column {
+                    Text(
+                        "以下 ${conflictNames.size} 项与目标目录同名，如何处理？",
+                        fontSize = 13.sp
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        conflictNames.joinToString("\n") { "· $it" },
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.outline,
+                        maxLines = 5,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    Row {
+                        TextButton(onClick = {
+                            pendingPasteConflict = null
+                            doPaste(clip, ConflictAction.OVERWRITE)
+                        }) { Text("覆盖", fontSize = 13.sp) }
+                        TextButton(onClick = {
+                            pendingPasteConflict = null
+                            doPaste(clip, ConflictAction.SKIP)
+                        }) { Text("跳过", fontSize = 13.sp) }
+                    }
+                    Row {
+                        TextButton(onClick = {
+                            pendingPasteConflict = null
+                            doPaste(clip, ConflictAction.RENAME)
+                        }) { Text("重命名", fontSize = 13.sp) }
+                        TextButton(onClick = {
+                            pendingPasteConflict = null
+                            doPaste(clip, ConflictAction.OVERWRITE_ALL)
+                        }) { Text("全部覆盖", fontSize = 13.sp) }
+                    }
+                    TextButton(onClick = {
+                        pendingPasteConflict = null
+                        doPaste(clip, ConflictAction.SKIP_ALL)
+                    }) { Text("全部跳过", fontSize = 13.sp) }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingPasteConflict = null }) { Text("取消") }
             }
         )
     }
@@ -835,6 +997,11 @@ fun FileManagerScreen(
             videoTitle = file.name,
             onBack = { videoPlay = null }
         )
+    }
+
+    // 回收站
+    if (showTrash) {
+        TrashScreen(onClose = { showTrash = false; refreshTick++ })
     }
 }
 
@@ -1309,6 +1476,25 @@ private fun scanForExts(dir: File, exts: Set<String>, out: MutableSet<File>, dep
     }
 }
 
+/**
+ * 递归全盘搜索（定版清单 #13 · F1 的底层实现）：从 [dir] 向下遍历，
+ * 文件名命中 [term]（忽略大小写）则加入 [out]，达到 [maxResults] 即截断返回。
+ * 跳过点开头目录（.trash 等）与无法读取的目录（listFiles 返回 null 静默跳过）。
+ */
+internal fun deepSearch(dir: File, term: String, out: MutableList<File>, maxResults: Int) {
+    if (out.size >= maxResults) return
+    if (!dir.isDirectory) return
+    val children = runCatching { dir.listFiles() }.getOrNull() ?: return
+    for (f in children) {
+        if (out.size >= maxResults) return
+        if (f.isDirectory) {
+            if (!f.name.startsWith(".")) deepSearch(f, term, out, maxResults)
+        } else if (f.name.contains(term, ignoreCase = true)) {
+            out.add(f)
+        }
+    }
+}
+
 /** 分类首页行 */
 @Composable
 private fun CategoryRow(icon: ImageVector, label: String, subtitle: String, onClick: () -> Unit) {
@@ -1374,9 +1560,35 @@ private fun uniqueChild(dir: File, name: String): File {
     return candidate
 }
 
-/** 复制/移动单个文件到目标目录（重名自动加序号） */
-private fun pasteFile(source: File, targetDir: File, mode: PasteMode): Boolean = runCatching {
-    val dest = uniqueChild(targetDir, source.name)
+/**
+ * 复制/移动单个文件到目标目录。
+ *
+ * 冲突策略（F6）：[conflict] 决定同名时的行为——
+ * - RENAME（默认，向后兼容）：自动加序号，不覆盖
+ * - OVERWRITE：覆盖目标
+ * - SKIP：跳过该文件（返回 false 表示「未执行」，由调用方计数）
+ * - OVERWRITE_ALL / SKIP_ALL：与 OVERWRITE / SKIP 同行为，语义由调用方在循环外统一应用
+ */
+private fun pasteFile(
+    source: File,
+    targetDir: File,
+    mode: PasteMode,
+    conflict: ConflictAction = ConflictAction.RENAME
+): Boolean = runCatching {
+    val destRaw = File(targetDir, source.name)
+    val exists = destRaw.exists()
+    // SKIP 是「主动不粘贴」，返回 true 表示处理完成（不算失败）
+    if ((conflict == ConflictAction.SKIP || conflict == ConflictAction.SKIP_ALL) && exists) {
+        return@runCatching true
+    }
+    val dest = when (conflict) {
+        ConflictAction.SKIP, ConflictAction.SKIP_ALL -> destRaw
+        ConflictAction.OVERWRITE, ConflictAction.OVERWRITE_ALL -> {
+            if (exists) destRaw.deleteRecursively()
+            destRaw
+        }
+        ConflictAction.RENAME -> uniqueChild(targetDir, source.name)
+    }
     if (mode == PasteMode.COPY) {
         if (source.isDirectory) source.copyRecursively(dest, overwrite = false)
         else source.copyTo(dest, overwrite = false)
@@ -1589,6 +1801,184 @@ internal fun FileActionSheet(
                     modifier = itemModifier.clickable { onExtract() }
                 )
             }
+        }
+    }
+}
+
+// ================= 回收站 =================
+
+/**
+ * 回收站界面（定版清单 #13 · F2）：列表 / 还原 / 彻底删除 / 清空 / 保留天数设置。
+ * 以整屏 Dialog 弹出，关闭时回触发上层 `onClose`（刷新文件列表）。
+ */
+@Composable
+private fun TrashScreen(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var items by remember { mutableStateOf<List<TrashStore.TrashItem>>(emptyList()) }
+    var totalSize by remember { mutableStateOf(0L) }
+    var loading by remember { mutableStateOf(true) }
+    var confirmPurge by remember { mutableStateOf(false) }
+    var confirmDeleteItem by remember { mutableStateOf<TrashStore.TrashItem?>(null) }
+
+    fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+
+    fun reload() {
+        loading = true
+        scope.launch {
+            items = TrashStore.list(context)
+            totalSize = TrashStore.totalSize(context)
+            loading = false
+        }
+    }
+
+    LaunchedEffect(Unit) { reload() }
+
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface)
+                .statusBarsPadding()
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp)
+            ) {
+                IconButton(onClick = onClose) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "关闭")
+                }
+                Text(
+                    text = "回收站 · ${items.size} 项 · ${Formatters.bytes(totalSize)}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                if (items.isNotEmpty()) {
+                    TextButton(onClick = { confirmPurge = true }) {
+                        Text("清空", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+            HorizontalDivider()
+
+            when {
+                loading -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+                items.isEmpty() -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("回收站为空", color = MaterialTheme.colorScheme.outline, fontSize = 13.sp)
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "删除的文件会移动到这里，保留 ${TrashStore.retentionDays(context)} 天后自动清理",
+                                color = MaterialTheme.colorScheme.outline,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        items(items, key = { it.id }) { item ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                            ) {
+                                Icon(
+                                    if (item.isDir) CalmIcons.Folder else CalmIcons.Description,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${Formatters.bytes(item.size)} · 删除于 ${formatDate(item.trashedAt)}",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.outline
+                                    )
+                                    Text(
+                                        text = item.originalPath,
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.outline,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    scope.launch {
+                                        val r = TrashStore.restore(context, item.id)
+                                        toast(
+                                            when (r) {
+                                                TrashStore.RestoreResult.OK -> "已还原"
+                                                TrashStore.RestoreResult.COLLISION_RENAMED -> "原路径已占用，已改名还原"
+                                                TrashStore.RestoreResult.SOURCE_MISSING -> "还原失败：文件已不存在"
+                                                TrashStore.RestoreResult.FAILED -> "还原失败"
+                                            }
+                                        )
+                                        reload()
+                                    }
+                                }) {
+                                    Icon(CalmIcons.Restore, contentDescription = "还原", tint = MaterialTheme.colorScheme.primary)
+                                }
+                                IconButton(onClick = { confirmDeleteItem = item }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "彻底删除", tint = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 清空确认
+        if (confirmPurge) {
+            AlertDialog(
+                onDismissRequest = { confirmPurge = false },
+                title = { Text("清空回收站") },
+                text = { Text("将彻底删除回收站中全部 ${items.size} 项，无法恢复。确定？") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmPurge = false
+                        scope.launch { TrashStore.clearAll(context); reload(); toast("已清空") }
+                    }) { Text("清空", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = { TextButton(onClick = { confirmPurge = false }) { Text("取消") } }
+            )
+        }
+
+        // 单项彻底删除确认
+        confirmDeleteItem?.let { item ->
+            AlertDialog(
+                onDismissRequest = { confirmDeleteItem = null },
+                title = { Text("彻底删除") },
+                text = { Text("将永久删除「${item.name}」，无法恢复。确定？") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmDeleteItem = null
+                        scope.launch {
+                            TrashStore.permanentDelete(context, item.id)
+                            reload()
+                            toast("已彻底删除")
+                        }
+                    }) { Text("彻底删除", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = { TextButton(onClick = { confirmDeleteItem = null }) { Text("取消") } }
+            )
         }
     }
 }
