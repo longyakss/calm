@@ -67,9 +67,28 @@
 
 ## 本机环境约定(2026-12-02)
 
-- **弱网下载一律用 aria2**:本机网络差,任何大文件下载(模型权重、SDK、依赖包、镜像)统一走
-  `C:\Users\LY\Tools\aria2\aria2c.exe`(v1.37.0),不要用浏览器/裸 curl 硬扛。
-  常用:`aria2c -x16 -s16 -k1M --continue=true -d <目录> -o <文件名> <URL>`
+- **弱网下载一律用 aria2,但必须走 GUI 的 HTTP 接口**(2026-12-06 修订,替代旧的直接调 exe):
+  本机已装 **aria2 GUI**(`C:\Users\LY\Tools\aria2-gui\`,aria2c v1.37.0 + pythonw 前端)。
+  **禁止**自己 `Start-Process aria2c.exe` 或直接打 6800/jsonrpc 另起下载——那会占端口、且 GUI 看不到任务。
+
+  **正确姿势(唯一入口)**:
+  ```powershell
+  curl -X POST http://127.0.0.1:6801/api/add -H "Content-Type: application/json" `
+    -d '{"urls":"<URL>","dir":"D:\\下载","conn":8,"split":8,"min_split":"20M"}'
+  # 返回 {"gids":["..."],"count":1}，GUI 最多 2 秒内显示进度条/速度/连接数/保存路径
+  ```
+  `dir`/`out`/`conn`/`split`/`min_split` 均可省略，省略则用 GUI 设置页默认值。
+
+  **查任务状态**(只能读、不能下发):
+  ```powershell
+  # RPC 6800, token=aria2gui(PowerShell 的 ConvertTo-Json 处理数组参数有坑,建议用 python)
+  python -c "import json,urllib.request as u; req=u.Request('http://127.0.0.1:6800/jsonrpc',data=json.dumps({'jsonrpc':'2.0','id':'q','method':'aria2.tellStopped','params':['token:aria2gui',0,20]}).encode(),headers={'Content-Type':'application/json'}); print(json.loads(u.urlopen(req,timeout=10).read()))"
+  ```
+
+  **架构事实**(2026-12-06 实测):`aria2c`(pid 变动)监听 **6800=JSON-RPC**(token `aria2gui`),
+  `pythonw` 监听 **6801=/api/add**(GUI 后端),两者是同一实例、同一份任务列表。
+  注意还有另一个无关进程 `C:\Game\mumu\...\aria2.exe`(MuMu 自带,端口 64852),**不要碰**。
+  详细验证记录见 `Calm-aria2-GUI对接约定.md`。
 - **本地模型目录分明**:每个模型独立 `OLLAMA_MODELS` 目录,互相隔离
   - `C:\AI\zibiancheng\qwen3-coder30b` —— **当前生效目录**,已合并 `qwen3-coder:30b` / `qwen3:14b` / `phi4:14b` 三个
   - `C:\AI\zibiancheng\qwen3-14b`、`phi4-14b` —— 原独立目录,blob 已复制进生效目录,留着作备份
