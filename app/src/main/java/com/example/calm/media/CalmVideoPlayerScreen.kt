@@ -180,6 +180,8 @@ fun CalmVideoPlayerScreen(
     var showQualitySheet by remember { mutableStateOf(false) }
     // 底栏「⋯」更多播放操作（快退/快进/倍速/投屏收进来，底栏只留高频）
     var showMoreMenu by remember { mutableStateOf(false) }
+    // 进度条拖动中：暂停 500ms 轮询回写，避免拖到一半被旧位置顶回去
+    var isSeeking by remember { mutableStateOf(false) }
 
     // 清晰度列表与当前选中项
     var qualityOptions by remember { mutableStateOf<List<VideoQualityOption>>(emptyList()) }
@@ -363,10 +365,13 @@ fun CalmVideoPlayerScreen(
     // 3. 定时刷新播放进度条与自动隐藏控制栏
     LaunchedEffect(mediaController, isPlaying) {
         while (true) {
-            mediaController?.let {
-                currentPosition = it.currentPosition.coerceAtLeast(0L)
-                bufferedPosition = it.bufferedPosition.coerceAtLeast(0L)
-                if (it.duration > 0) duration = it.duration
+            // 拖动进度条期间不要用轮询值覆盖 UI，否则松手前画面会来回弹（P2 拖动回弹）
+            if (!isSeeking) {
+                mediaController?.let {
+                    currentPosition = it.currentPosition.coerceAtLeast(0L)
+                    bufferedPosition = it.bufferedPosition.coerceAtLeast(0L)
+                    if (it.duration > 0) duration = it.duration
+                }
             }
             delay(500L)
         }
@@ -702,17 +707,20 @@ fun CalmVideoPlayerScreen(
                             .pointerInput(Unit) {
                                 detectHorizontalDragGestures(
                                     onDragEnd = {
+                                        isSeeking = false
                                         scope.launch {
                                             kotlinx.coroutines.delay(800)
                                             seekHintText = null
                                         }
                                     },
                                     onDragCancel = {
+                                        isSeeking = false
                                         seekHintText = null
                                     }
                                 ) { change, dragAmount ->
                                     change.consume()
                                     if (duration > 0) {
+                                        isSeeking = true
                                         val usable = (size.width - 60.dp.toPx()).coerceAtLeast(1f)
                                         val deltaMs = (dragAmount / usable * duration).toLong()
                                         val target = (currentPosition + deltaMs).coerceIn(0L, duration)
@@ -732,10 +740,12 @@ fun CalmVideoPlayerScreen(
                         Slider(
                             value = if (duration > 0) (currentPosition.toFloat() / duration).coerceIn(0f, 1f) else 0f,
                             onValueChange = { fraction ->
+                                isSeeking = true
                                 val targetMs = (fraction * duration).toLong()
                                 currentPosition = targetMs
                                 mediaController?.seekTo(targetMs)
                             },
+                            onValueChangeFinished = { isSeeking = false },
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(horizontal = 8.dp)

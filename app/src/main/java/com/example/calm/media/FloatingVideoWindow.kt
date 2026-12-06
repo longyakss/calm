@@ -209,12 +209,26 @@ fun FloatingVideoOverlay(
     // 是实打实的崩溃路径（2026-12-04 Code Review 问题 5d）。
     // 用 rememberUpdatedState 拿最新 player：effect 不必以 player 为 key（player 是 remember 的，非 State，
     // 不能直接作 key），但 dispose 时一定要释放当次真正活跃的那个实例。
+    // 窗口原始亮度（-1f 表示跟随系统；null=本次小窗还没调过亮度）
+    var originalBrightness by remember { mutableStateOf<Float?>(null) }
+
     val currentPlayer by rememberUpdatedState(player)
     DisposableEffect(url, FloatingVideo.embedUrl) {
         onDispose {
             runCatching {
                 currentPlayer?.stop()
                 currentPlayer?.release()
+            }
+            // 还原小窗调过的窗口亮度，避免退出后整机亮度停在用户在小窗里调的值
+            val saved = originalBrightness
+            if (saved != null) {
+                runCatching {
+                    activity?.window?.let { w ->
+                        val attrs = w.attributes
+                        attrs.screenBrightness = saved
+                        w.attributes = attrs
+                    }
+                }
             }
         }
     }
@@ -277,6 +291,10 @@ fun FloatingVideoOverlay(
 
     fun adjustBrightness(deltaRatio: Float) {
         val win = activity?.window ?: return
+        // 首次调亮度时记住原值，小窗关闭/切走时还原，避免把窗口亮度永久改掉
+        if (originalBrightness == null) {
+            originalBrightness = win.attributes.screenBrightness
+        }
         val attrs = win.attributes
         val current = if (attrs.screenBrightness in 0.01f..1f) attrs.screenBrightness else 0.5f
         val target = (current + deltaRatio).coerceIn(0.05f, 1f)

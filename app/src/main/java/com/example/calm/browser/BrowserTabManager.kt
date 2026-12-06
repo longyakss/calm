@@ -98,6 +98,9 @@ class BrowserTabManager {
         tabs.remove(tab)
         tab.webView?.let { doomedWebViews.add(it) }
         tab.webView = null
+        // 关掉最后一个标签页时补一个空白标签，否则 currentTab 为 null、内容区空白且底栏前进后退全灰，
+        // 用户只能靠主页键绕出去。这里保证任何时候至少有一个标签。
+        if (tabs.isEmpty()) newTab()
     }
 
     fun switchTo(id: Long) {

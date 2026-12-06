@@ -56,6 +56,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 import com.example.calm.browser.BookmarkHistoryStore
@@ -982,12 +983,6 @@ fun CalmBrowserShell() {
             }
 
             if (showBottomMoreSheet) {
-                // 工具箱与主题/护眼抽屉
-                val shieldOn = ThemeManager.eyeShieldEnabled
-                val shieldAlpha = ThemeManager.eyeShieldAlpha
-                val themeColor = ThemeManager.themeColor
-                val darkModeMode = ThemeManager.darkModeMode
-
                 ModalBottomSheet(onDismissRequest = { showBottomMoreSheet = false }) {
                     Column(
                         modifier = Modifier
@@ -1131,15 +1126,24 @@ fun CalmBrowserShell() {
                     onDismiss = { showAddBookmark = false },
                     onConfirm = { name, url, folder ->
                         readerScope.launch {
+                            val targetUrl = url.trim()
+                            // 同 URL 视为重复：加书签前先判断，提示用户会覆盖而不是静默替换
+                            val existed = com.example.calm.browser.BookmarkHistoryStore
+                                .bookmarksFlow(context).first()
+                                .any { it.url == targetUrl }
                             com.example.calm.browser.BookmarkHistoryStore.addBookmark(
                                 context,
                                 com.example.calm.browser.BookmarkItem(
-                                    url = url.trim(),
-                                    title = name.trim().ifBlank { url.trim() },
+                                    url = targetUrl,
+                                    title = name.trim().ifBlank { targetUrl },
                                     folder = folder.trim()
                                 )
                             )
-                            Toast.makeText(context, "已添加书签", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                context,
+                                if (existed) "该网址已在书签中，已更新" else "已添加书签",
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                         showAddBookmark = false
                     }

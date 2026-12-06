@@ -167,6 +167,14 @@ fun DownloadCenterScreen(
             IconButton(onClick = { showSpeedLimit = true }) {
                 Icon(CalmIcons.Speed, contentDescription = "下载限速", Modifier.size(20.dp))
             }
+            // 限速档位离开弹窗后也要可见（P2 状态不可见）
+            if (speedLimitKbps > 0) {
+                Text(
+                    text = "${speedLimitKbps}K/s",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
             IconButton(onClick = { showKeepAlive = true }) {
                 Icon(CalmIcons.Shield, contentDescription = "后台保活设置", Modifier.size(20.dp))
             }
@@ -197,6 +205,47 @@ fun DownloadCenterScreen(
                 embedded = true
             )
             else -> {
+        // 「下载 → 书架」闭环：已完成但还没入架的电子书，提示一键加入书架
+        // （shelfCandidates 原实现只算不渲染，提示从未出现过）
+        if (mainTab == 1 && !shelfIgnored) {
+            val pending = shelfCandidates.filter { it.localPath !in shelfSet }
+            if (pending.isNotEmpty()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "${pending.size} 本电子书可加入书架",
+                            fontSize = 12.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = {
+                            scope.launch {
+                                pending.forEach { task ->
+                                    com.example.calm.reader.BookshelfStore.addBook(
+                                        context,
+                                        com.example.calm.reader.ShelfBook(
+                                            path = task.localPath,
+                                            name = task.fileName,
+                                            type = com.example.calm.reader.BookshelfStore.TYPE_NOVEL
+                                        )
+                                    )
+                                }
+                                shelfIgnored = true
+                                Toast.makeText(context, "已加入书架", Toast.LENGTH_SHORT).show()
+                            }
+                        }) { Text("一键加入", fontSize = 12.sp) }
+                        IconButton(onClick = { shelfIgnored = true }) {
+                            Icon(Icons.Default.Close, contentDescription = "忽略", Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+        }
         // 批量多选操作栏：控件多，改为两行——首行「已选/全选/反选/关闭」，次行是具体动作
         if (selected.isNotEmpty()) {
             Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
