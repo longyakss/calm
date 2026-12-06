@@ -10,6 +10,7 @@
 .EXAMPLE
   ./bench-run.ps1 -Model qwen3-coder:30b
   ./bench-run.ps1 -Model qwen3-coder:30b -Only 3-A,3-B
+  ./bench-run.ps1 -Model qwen3:14b -NoThink
   ./bench-run.ps1 -Model qwen3-coder:30b -DryRun
 #>
 param(
@@ -17,6 +18,7 @@ param(
     [string]$OutDir = "model-bench-results",
     [string]$OllamaUrl = "http://127.0.0.1:11434",
     [switch]$DryRun,
+    [switch]$NoThink,
     [string[]]$Only
 )
 
@@ -54,11 +56,16 @@ function Invoke-Ollama([string]$Prompt, [int]$NumPredict) {
         prompt  = $Prompt
         stream  = $false
         options = @{ temperature = 0.05; num_ctx = 16384; num_predict = $NumPredict }
-    } | ConvertTo-Json -Depth 6 -Compress
+    }
+    # 思考型模型（qwen3 系列）必须显式关闭思考：
+    # 默认开启时 num_predict 会被思考过程吃光，实测 12 题里 4 题返回 0 字符。
+    # 注意 /no_think prompt 后缀在本机 Ollama 0.40.19 上无效，只能走 API 参数。
+    if ($NoThink) { $payload.think = $false }
+    $json = $payload | ConvertTo-Json -Depth 6 -Compress
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     try {
         $resp = Invoke-RestMethod -Uri "$OllamaUrl/api/generate" -Method Post `
-            -Body ([System.Text.Encoding]::UTF8.GetBytes($payload)) `
+            -Body ([System.Text.Encoding]::UTF8.GetBytes($json)) `
             -ContentType "application/json; charset=utf-8" -TimeoutSec 3600
         $sw.Stop()
         [pscustomobject]@{ Ok=$true; Text=$resp.response; Err=$null; Sec=[math]::Round($sw.Elapsed.TotalSeconds,1) }
