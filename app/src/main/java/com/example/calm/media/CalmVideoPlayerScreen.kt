@@ -74,8 +74,36 @@ data class VideoQualityOption(
     val groupIndex: Int,
     val trackIndex: Int,
     val height: Int = 0,        // 真实分辨率高度，用于排序与「较低一档」判断
+    val bitrate: Int = 0,       // 码率，用于省流优先
     val isAuto: Boolean = false
 )
+
+/**
+ * 按用户在设置里选的清晰度策略挑默认轨：
+ * - 自动：不强制（保持 ABR 自适应）
+ * - 清晰度优先：最高分辨率（同高度比码率）
+ * - 省流优先：最低分辨率 + 最低码率
+ * - 流畅度优先：优先 720P 以内的最高档（减少解码/带宽压力），没有则取最低档
+ */
+private fun pickQualityByPolicy(
+    options: List<VideoQualityOption>,
+    mode: VideoQualityPolicy.Mode
+): VideoQualityOption? {
+    val tracks = options.filter { !it.isAuto }
+    if (tracks.isEmpty()) return null
+    return when (mode) {
+        VideoQualityPolicy.Mode.AUTO -> null
+        VideoQualityPolicy.Mode.QUALITY ->
+            tracks.maxWithOrNull(compareBy({ it.height }, { it.bitrate }))
+        VideoQualityPolicy.Mode.SAVE_DATA ->
+            tracks.minWithOrNull(compareBy({ it.height }, { it.bitrate }))
+        VideoQualityPolicy.Mode.FLUENCY -> {
+            val smooth = tracks.filter { it.height in 1..720 }
+            smooth.maxWithOrNull(compareBy({ it.height }))
+                ?: tracks.minByOrNull { it.height }
+        }
+    }
+}
 
 /**
  * 从降序清晰度列表中取比当前更低的下一档：
@@ -154,6 +182,18 @@ fun CalmVideoPlayerScreen(
     // 清晰度列表与当前选中项
     var qualityOptions by remember { mutableStateOf<List<VideoQualityOption>>(emptyList()) }
     var selectedQualityLabel by remember { mutableStateOf("自动") }
+    // 用户手动选过清晰度后，不再被设置里的默认策略覆盖
+    var qualityUserOverridden by remember { mutableStateOf(false) }
+    // 本次播放是否已应用过默认策略（避免 onTracksChanged 反复触发）
+    var policyApplied by remember { mutableStateOf(false) }
+
+    // 换片源时重置清晰度状态，否则复用同一 Composable 时会沿用上一部的选轨/策略标记
+    LaunchedEffect(videoUrl) {
+        policyApplied = false
+        qualityUserOverridden = false
+        selectedQualityLabel = "自动"
+        qualityOptions = emptyList()
+    }
 
     // 播放故障诊断（方案 C）：错误可见 + 降画质重试 + 结构化日志
     var failure by remember { mutableStateOf<PlaybackDiagnostics.Diagnosis?>(null) }
@@ -209,6 +249,15 @@ fun CalmVideoPlayerScreen(
 
                 override fun onTracksChanged(tracks: Tracks) {
                     qualityOptions = parseVideoQualities(tracks)
+                    // 按设置里的清晰度策略选默认轨（用户手动选过后不再覆盖）
+                    if (!qualityUserOverridden && !policyApplied) {
+                        val preferred = pickQualityByPolicy(qualityOptions, VideoQualityPolicy.mode)
+                        if (preferred != null) {
+                            policyApplied = true
+                            selectedQualityLabel = preferred.label
+                            applyVideoQuality(controller, preferred)
+                        }
+                    }
                     // 打开前预警：拿到真实编码后检查设备能力（每首片源只提示一次）
                     if (!preflightShown) {
                         val fmt = runCatching {
@@ -882,6 +931,7 @@ fun CalmVideoPlayerScreen(
                         if (lower != null) {
                             OutlinedButton(onClick = {
                                 failure = null
+                                qualityUserOverridden = true
                                 selectedQualityLabel = lower.label
                                 applyVideoQuality(mediaController, lower)
                                 mediaController?.apply { prepare(); play() }
@@ -915,6 +965,12 @@ fun CalmVideoPlayerScreen(
                 Text(
                     text = "切换视频清晰度",
                     style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+                Text(
+                    text = "默认策略：${VideoQualityPolicy.mode.label}（设置 → 播放 可改）",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.outline,
                     modifier = Modifier.padding(bottom = 12.dp)
                 )
                 LazyColumn {
@@ -929,6 +985,7 @@ fun CalmVideoPlayerScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
+                                    qualityUserOverridden = true
                                     selectedQualityLabel = option.label
                                     applyVideoQuality(mediaController, option)
                                     showQualitySheet = false
@@ -964,7 +1021,7 @@ private fun parseVideoQualities(tracks: Tracks): List<VideoQualityOption> {
                         else -> "清晰度 ${trackIdx + 1}"
                     }
                     if (result.none { it.label == label }) {
-                        result.add(VideoQualityOption(label, groupIdx, trackIdx, height, isAuto = false))
+                        result.add(VideoQualityOption(label, groupIdx, trackIdx, height, bitrate = format.bitrate, isAuto = false))
                     }
                 }
             }

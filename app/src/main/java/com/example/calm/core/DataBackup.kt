@@ -157,6 +157,8 @@ object DataBackup {
         // 强制内置播放器
         val video = context.getSharedPreferences("calm_settings_prefs", Context.MODE_PRIVATE)
         o.put("forceInternalPlayer", video.getBoolean("forceInternalPlayer", true))
+        // 清晰度优先策略
+        o.put("videoQualityPolicy", video.getString("videoQualityPolicy", "auto") ?: "auto")
         // GitHub 加速
         val gh = context.getSharedPreferences("calm_github_prefs", Context.MODE_PRIVATE)
         o.put("github", JSONObject()
@@ -335,6 +337,11 @@ object DataBackup {
         }
         if (s.has("forceInternalPlayer")) {
             VideoPlayPolicy.applyForceInternalPlayer(s.getBoolean("forceInternalPlayer"))
+        }
+        if (s.has("videoQualityPolicy")) {
+            com.example.calm.media.VideoQualityPolicy.apply(
+                com.example.calm.media.VideoQualityPolicy.modeOf(s.getString("videoQualityPolicy"))
+            )
         }
         s.optJSONObject("github")?.let { gh ->
             if (gh.has("ghDirect")) {

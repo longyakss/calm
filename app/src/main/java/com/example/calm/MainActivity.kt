@@ -174,6 +174,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         com.example.calm.plugins.GithubProxyManager.init(this)
         com.example.calm.core.LogStore.init(this)
         com.example.calm.browser.VideoPlayPolicy.init(this)
+        com.example.calm.media.VideoQualityPolicy.init(this)
         com.example.calm.core.WebDebugBridge.install(this) // debug 期 WebView 可观测性（P5）
         com.example.calm.core.LogStore.log(this, "App", "应用启动")
         // 身份态加载（2026-12-04 Code Review 问题 2①）：原实现是 runBlocking(IO) { IdentityManager.load() }，

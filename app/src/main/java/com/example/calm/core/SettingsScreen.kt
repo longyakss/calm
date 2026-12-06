@@ -206,6 +206,36 @@ fun SettingsScreen(
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
+        // ================= 播放 =================
+        SectionTitle("播放")
+        Text(
+            "清晰度优先",
+            fontSize = 14.sp,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+        Text(
+            "默认选轨策略；播放器内仍可临时手动切换「自动/具体档位」",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.outline,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+        )
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            com.example.calm.media.VideoQualityPolicy.Mode.values().forEach { mode ->
+                FilterChip(
+                    selected = com.example.calm.media.VideoQualityPolicy.mode == mode,
+                    onClick = { com.example.calm.media.VideoQualityPolicy.apply(mode) },
+                    label = { Text(mode.label, fontSize = 12.sp) }
+                )
+            }
+        }
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
         // ================= 网络与加速 =================
         SectionTitle("网络与加速")
         NavRow(title = "GitHub 辅助访问", subtitle = "本地代理直连 / 镜像改写，两种加速方式") { onOpenGithub() }
