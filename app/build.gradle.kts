@@ -150,6 +150,15 @@ dependencies {
     // JVM 单元测试里 android.jar 的 org.json 是桩实现（调用即抛 "not mocked"），
     // 用官方 org.json 覆盖，才能测 JsonListStore 这类纯 JSON 编解码逻辑
     testImplementation("org.json:json:20240303")
+    // JVM 单测里 android.jar 的 org.xmlpull.v1.XmlPullParserFactory 是桩实现（调用即抛 "Stub!"），
+    // BookParser.parsePptx 依赖它解析幻灯片 XML。
+    // 需要两个包：
+    //   xmlpull —— 提供 org.xmlpull.v1 接口 + XmlPullParserFactory 的 JVM 实现
+    //   kxml2   —— 提供具体的 Parser 实现（org.kxml2.io.KXmlParser）
+    // 与 Android 内置的实现同源（Android 就是用 kxml2 改的），行为一致。
+    // 只在 test 配置引入，不进 APK。
+    testImplementation("xmlpull:xmlpull:1.1.3.1")
+    testImplementation("net.sf.kxml:kxml2:2.3.0")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
