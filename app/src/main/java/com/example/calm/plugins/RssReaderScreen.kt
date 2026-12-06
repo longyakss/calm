@@ -113,6 +113,17 @@ object RssHubConfig {
         "https://rsshub.pseudoyu.com",
         "https://rsshub.app"
     )
+
+    /**
+     * 生效公共实例列表：远程配置优先，内置兜底合并去重。
+     * 远程实例排前（优先使用），内置仍保留（远程拉取失败或远程实例全挂时兜底）。
+     */
+    fun effectiveInstances(context: Context): List<String> {
+        val remote = com.example.calm.core.RemoteConfig.current(context).rsshubInstances
+            .map { it.trim().trimEnd('/') }
+            .filter { it.isNotBlank() }
+        return (remote + PUBLIC_INSTANCES.map { it.trimEnd('/') }).distinct()
+    }
     const val DEFAULT_INSTANCE = "https://rsshub.rssforever.com"
     private val KEY = androidx.datastore.preferences.core.stringPreferencesKey("instance")
     private val Context.dataStore by androidx.datastore.preferences.preferencesDataStore(name = "calm_rsshub_instance")
@@ -185,7 +196,7 @@ fun RssReaderScreen(
         selectedFeed = url
         loading = true
         scope.launch {
-            val (result, via) = withContext(Dispatchers.IO) { fetchFeedWithFallback(url) }
+            val (result, via) = withContext(Dispatchers.IO) { fetchFeedWithFallback(url, context) }
             items = result
             loading = false
             when {
@@ -441,7 +452,7 @@ fun RssReaderScreen(
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.outline
                     )
-                    RssHubConfig.PUBLIC_INSTANCES.forEach { inst ->
+                    RssHubConfig.effectiveInstances(context).forEach { inst ->
                         Text(
                             text = inst,
                             fontSize = 12.sp,
@@ -601,10 +612,10 @@ private fun fetchFeed(url: String): List<RssItem> = runCatching {
  * 带实例容错的拉取：直接拉失败时，若 URL 属于任一已知 RSSHub 实例，
  * 依次用其余公共实例替换重试（公共实例单点常崩/限流）。
  */
-private fun fetchFeedWithFallback(url: String): Pair<List<RssItem>, String?> {
+private fun fetchFeedWithFallback(url: String, context: Context): Pair<List<RssItem>, String?> {
     val direct = fetchFeed(url)
     if (direct.isNotEmpty()) return direct to null
-    val instances = RssHubConfig.PUBLIC_INSTANCES
+    val instances = RssHubConfig.effectiveInstances(context)
     for (instance in instances) {
         val route = RssHubConfig.routeOf(url, instance) ?: continue
         for (alt in instances) {

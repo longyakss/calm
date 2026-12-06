@@ -70,6 +70,7 @@ object YouTubeResolver {
 
     /** 解析（网络线程）：cookie 传入浏览器 YouTube 登录态可过 bot 校验。失败抛异常，消息面向用户 */
     suspend fun resolve(videoId: String, cookie: String? = null): Resolved = withContext(Dispatchers.IO) {
+        checkFeatureEnabled()
         val body = JSONObject().apply {
             put("videoId", videoId)
             put("contentCheckOk", true)
@@ -209,4 +210,12 @@ object YouTubeResolver {
 
     private const val VISIONOS_UA =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
+
+    /** 远程功能开关：featureFlags["youtubeDownload"] 为 false 时禁止解析（默认允许）。 */
+    private fun checkFeatureEnabled() {
+        val flags = com.example.calm.core.RemoteConfig.currentOrDefault().featureFlags
+        if (flags["youtubeDownload"] == false) {
+            throw Exception("该功能暂不可用（服务调整中）")
+        }
+    }
 }

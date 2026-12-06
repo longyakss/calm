@@ -48,6 +48,7 @@ object BilibiliResolver {
     }
 
     suspend fun resolve(pageUrl: String): Resolved = withContext(Dispatchers.IO) {
+        checkFeatureEnabled()
         val bvid = bvidFrom(pageUrl) ?: throw Exception("未找到 BV 号")
         val view = getJson("https://api.bilibili.com/x/web-interface/view?bvid=$bvid")
         val data = view.optJSONObject("data") ?: throw Exception("视频信息缺失")
@@ -84,5 +85,12 @@ object BilibiliResolver {
             }
         }
         Resolved(bvid = bvid, title = title, url = url, size = size, qualityLabel = "$label (MP4)")
+    }
+
+    /** 远程功能开关：featureFlags["bilibiliDownload"] 为 false 时禁止解析（默认允许）。 */
+    private fun checkFeatureEnabled() {
+        if (com.example.calm.core.RemoteConfig.currentOrDefault().featureFlags["bilibiliDownload"] == false) {
+            throw Exception("该功能暂不可用（服务调整中）")
+        }
     }
 }

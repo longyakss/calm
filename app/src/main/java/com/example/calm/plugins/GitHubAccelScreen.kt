@@ -36,7 +36,7 @@ fun GitHubAccelScreen(onBack: () -> Unit) {
     var directOn by remember { mutableStateOf(GithubProxyManager.prefEnabled) }
     var directRunning by remember { mutableStateOf(GithubProxyManager.isRunning) }
     var mirrorEnabled by remember { mutableStateOf(GithubProxyManager.mirrorEnabled) }
-    var template by remember { mutableStateOf(GithubProxyManager.mirrorTemplate) }
+    var template by remember { mutableStateOf(GithubProxyManager.mirrorTemplate.ifBlank { GithubProxyManager.effectiveMirrorTemplate(context).trimEnd('/') }) }
 
     Column(
         modifier = Modifier

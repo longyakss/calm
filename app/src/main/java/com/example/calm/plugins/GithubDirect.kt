@@ -199,6 +199,7 @@ object GithubProxyManager {
 
     private const val SP = "calm_github_prefs"
     private var sp: android.content.SharedPreferences? = null
+    private var appContext: Context? = null
 
     private var server: GithubProxyServer? = null
 
@@ -211,21 +212,36 @@ object GithubProxyManager {
         get() = sp?.getBoolean("ghMirrorEnabled", false) ?: false
         set(v) {
             sp?.edit()?.putBoolean("ghMirrorEnabled", v)?.apply()
-            NetworkClientSync.push()
+            appContext?.let { NetworkClientSync.push(effectiveMirrorTemplate(it)) }
         }
 
+    /** 用户手填镜像模板（空 = 未设置，交给远程配置/内置默认）。 */
     var mirrorTemplate: String
-        get() = sp?.getString("ghMirrorTemplate", "https://ghfast.top/") ?: "https://ghfast.top/"
+        get() = sp?.getString("ghMirrorTemplate", "") ?: ""
         set(v) {
             sp?.edit()?.putString("ghMirrorTemplate", v.trim())?.apply()
-            NetworkClientSync.push()
+            appContext?.let { NetworkClientSync.push(effectiveMirrorTemplate(it)) }
         }
+
+    /**
+     * 生效镜像模板：用户手填 > 远程配置首镜像 > 内置。读取时需要一个 Context 才能查到
+     * 远程配置，这里由调用方显式传入（对象持 sp 不可靠地拿 Context）。
+     */
+    fun effectiveMirrorTemplate(context: android.content.Context): String {
+        val user = mirrorTemplate.trim().trimEnd('/')
+        if (user.isNotBlank()) return "$user/"
+        val remote = com.example.calm.core.RemoteConfig.current(context).githubMirrors
+            .firstOrNull { it.isNotBlank() }?.trim()?.trimEnd('/')
+        if (!remote.isNullOrBlank()) return "$remote/"
+        return "https://ghfast.top/"
+    }
 
     /** 在 Application/Activity 创建期调用（幂等），并恢复上次开启的直连代理 */
     fun init(context: Context) {
         if (sp != null) return
         sp = context.getSharedPreferences(SP, Context.MODE_PRIVATE)
-        NetworkClientSync.push()
+        appContext = context.applicationContext
+        NetworkClientSync.push(effectiveMirrorTemplate(context))
         restoreOnStartup()
     }
 
@@ -281,8 +297,8 @@ object GithubProxyManager {
 
 /** 把持久化的镜像设置同步进 NetworkClient（避免循环依赖用延迟桥接） */
 private object NetworkClientSync {
-    fun push() {
+    fun push(effectivePrefix: String) {
         com.example.calm.NetworkClient.enableGithubAccelerate = GithubProxyManager.mirrorEnabled
-        com.example.calm.NetworkClient.githubMirrorPrefix = GithubProxyManager.mirrorTemplate
+        com.example.calm.NetworkClient.githubMirrorPrefix = effectivePrefix
     }
 }

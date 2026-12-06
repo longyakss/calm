@@ -39,10 +39,21 @@ fun AdBlockRulesDialog(
     }
 
     // 预置订阅源（国内可达；anti-AD 为中文区主流广告域名库）
-    val presetSources = listOf(
-        "https://anti-ad.net/domains.txt" to "anti-AD 域名列表（推荐，国内可达）",
-        "https://cdn.jsdelivr.net/gh/privacy-protection-tools/anti-AD@master/anti-ad-domains.txt" to "anti-AD jsDelivr 镜像"
-    )
+    // 远程配置可追加候选源；远程在前、内置兜底，URL 去重、无 label 的远程源用 URL 自述。
+    val presetSources: List<Pair<String, String>> = remember {
+        val builtin = listOf(
+            "https://anti-ad.net/domains.txt" to "anti-AD 域名列表（推荐，国内可达）",
+            "https://cdn.jsdelivr.net/gh/privacy-protection-tools/anti-AD@master/anti-ad-domains.txt" to "anti-AD jsDelivr 镜像"
+        )
+        val remote = com.example.calm.core.RemoteConfig.current(context).adblockSources
+        val seen = builtin.map { it.first }.toMutableSet()
+        val extra = remote.mapNotNull { url ->
+            val u = url.trim()
+            if (u.isBlank() || !seen.add(u)) null
+            else u to "远程订阅源"
+        }
+        builtin + extra
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,

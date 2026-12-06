@@ -207,7 +207,7 @@ fun RssHubWizardSheet(
                         )
                         Spacer(Modifier.height(8.dp))
                         Text("公共实例（点选填入）", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
-                        RssHubConfig.PUBLIC_INSTANCES.forEach { inst ->
+                        RssHubConfig.effectiveInstances(context).forEach { inst ->
                             ListItem(
                                 headlineContent = { Text(inst, fontSize = 13.sp) },
                                 modifier = Modifier.clickable { instance = inst }

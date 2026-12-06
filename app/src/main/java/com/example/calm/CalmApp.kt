@@ -4,6 +4,7 @@ import android.app.Application
 import coil.ImageLoader
 import coil.Coil
 import kotlinx.coroutines.launch
+import com.example.calm.core.initRemoteConfig
 
 /**
  * 全局 Application：注册带防盗链 Referer 的 Coil ImageLoader。
@@ -30,6 +31,9 @@ class CalmApp : Application() {
             runCatching { com.example.calm.identity.IdentityManager.load(this@CalmApp) }
                 .onFailure { com.example.calm.core.LogStore.log(this@CalmApp, "App", "身份态加载失败：${it.message}") }
         }
+        // 远程配置：注入 appContext + 启动先载缓存（首帧可用），后台刷新拉最新（定版 #2）
+        com.example.calm.core.RemoteConfig.appContext = this
+        appScope.initRemoteConfig(this)
         Coil.setImageLoader(
             ImageLoader.Builder(this)
                 .okHttpClient {
