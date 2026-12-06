@@ -156,7 +156,7 @@ fun testNonHttpInput() {
 | `MainActivityKt` | 361 / 361 |
 | `CalmDownloadWorker` | 280 / 280 |
 
-> **4.1% 这个数字是真实的**：项目有 91 个 Kotlin 文件、24504 行，
+> **4.1% 这个数字是真实的**：当时（2026-12-06 接入时）项目有 91 个 Kotlin 文件、24504 行，
 > 但单测只覆盖了 `core`/`browser` 里几个纯函数。
 > Compose UI 和 Worker 类需要 instrumentation 测试才能覆盖，JVM 单测天然达不到。
 
