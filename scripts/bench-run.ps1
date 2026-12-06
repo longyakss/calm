@@ -32,7 +32,18 @@ if (-not $DryRun) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
 
 $suitePath = Join-Path $repoRoot "scripts/bench-suite.json"
 $suite = Get-Content $suitePath -Raw -Encoding UTF8 | ConvertFrom-Json
-if ($Only) { $suite = $suite | Where-Object { $Only -contains $_.id } }
+if ($Only) {
+    # -File 方式传参时，"-Only 3-A,3-B" 会被当成单个字符串 "3-A,3-B"（不是数组），
+    # 直接 -contains 匹配不上，会静默跑 0 题。这里统一拆开兼容两种写法。
+    $onlyIds = @()
+    foreach ($o in $Only) { $onlyIds += ($o -split ',' | ForEach-Object { $_.Trim() }) }
+    $onlyIds = $onlyIds | Where-Object { $_ }
+    $suite = $suite | Where-Object { $onlyIds -contains $_.id }
+    if (-not $suite) {
+        Write-Host "错误：-Only 未匹配到任何题目。可用 id：$((Get-Content $suitePath -Raw -Encoding UTF8 | ConvertFrom-Json).id -join ', ')" -ForegroundColor Red
+        exit 1
+    }
+}
 
 $snippetPath = Join-Path $repoRoot "scripts/bench-snippet.kt"
 $snippet = if (Test-Path $snippetPath) { Get-Content $snippetPath -Raw -Encoding UTF8 } else { "" }
