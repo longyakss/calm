@@ -129,17 +129,36 @@ object ScriptMarket {
                     ?: return@withContext false to "脚本头解析失败（缺少 @name）"
                 // 原实现是 `if (script.id.isNotBlank()) saved else saved`——两个分支同值，纯噪声。
                 // 真正的作用在下行 markInstalled：市场 id 优先，避免脚本改名后重复安装。
-                markInstalled(context, script.id.ifBlank { saved.id }, script.version)
+                markInstalled(context, script.id.ifBlank { saved.id }, script.version, saved.id)
                 return@withContext true to "已安装 ${saved.name} v${script.version}"
             }
             false to lastError
         }
 
-    private suspend fun markInstalled(context: Context, id: String, version: String) {
+    private suspend fun markInstalled(context: Context, id: String, version: String, userscriptId: String) {
         installedStore.edit(context) { list ->
-            list.filterNot { it["id"] == id } + mapOf("id" to id, "version" to version)
+            list.filterNot { it["id"] == id } +
+                mapOf("id" to id, "version" to version, "userscriptId" to userscriptId)
         }
     }
+
+    /** 从市场卸载：删除对应的用户脚本并清掉已安装标记 */
+    suspend fun uninstall(context: Context, script: RemoteScript): Pair<Boolean, String> =
+        withContext(Dispatchers.IO) {
+            val list = installedStore.flow(context).first()
+            val entry = list.firstOrNull { it["id"] == script.id }
+            val storedUserScriptId = entry?.get("userscriptId").orEmpty()
+            // 优先用安装时记录的脚本 id；老数据没有该字段时按名字兜底
+            val targetId = storedUserScriptId.ifBlank {
+                UserscriptManager.currentScripts(context)
+                    .firstOrNull { it.name == script.name }?.id.orEmpty()
+            }
+            if (targetId.isNotBlank()) UserscriptManager.removeScript(context, targetId)
+            installedStore.edit(context) { l ->
+                l.filterNot { it["id"] == script.id || it["userscriptId"] == targetId }
+            }
+            true to "已卸载 ${script.name}"
+        }
 
     /** 已安装版本（同步读取，用于 UI 首次渲染） */
     suspend fun installed(context: Context): Map<String, String> = installedFlow(context).first()

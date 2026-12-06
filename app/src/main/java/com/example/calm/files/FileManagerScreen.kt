@@ -737,6 +737,19 @@ fun FileManagerScreen(
                     else toast("压缩失败")
                 }
             },
+            onExtract = {
+                actionTarget = null
+                busy = true
+                scope.launch {
+                    val dest = withContext(Dispatchers.IO) {
+                        uniqueChild(currentDir, target.nameWithoutExtension.ifBlank { target.name })
+                    }
+                    val ok = withContext(Dispatchers.IO) { ArchiveHelper.extractAll(target, dest) }
+                    busy = false
+                    if (ok) { toast("已解压到 ${dest.name}"); refreshTick++ }
+                    else toast("解压失败")
+                }
+            },
             onProperties = {
                 actionTarget = null
                 propertyFile = target
@@ -1469,6 +1482,7 @@ internal fun FileActionSheet(
     onMultiSelect: () -> Unit,
     onDelete: () -> Unit,
     onCompress: () -> Unit,
+    onExtract: () -> Unit,
     onProperties: () -> Unit,
     onShare: () -> Unit
 ) {
@@ -1558,6 +1572,15 @@ internal fun FileActionSheet(
                         leadingIconColor = MaterialTheme.colorScheme.error
                     ) else ListItemDefaults.colors(),
                     modifier = itemModifier.clickable { action() }
+                )
+            }
+
+            // 压缩包：长按菜单直接给解压入口，不用先进「免解压预览」再点解压（少一跳）
+            if (!file.isDirectory && ArchiveHelper.isArchive(file)) {
+                ListItem(
+                    headlineContent = { Text("解压到当前目录") },
+                    leadingContent = { Icon(CalmIcons.Archive, contentDescription = null) },
+                    modifier = itemModifier.clickable { onExtract() }
                 )
             }
         }

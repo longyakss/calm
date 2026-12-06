@@ -70,6 +70,16 @@ object UserscriptManager {
         return script
     }
 
+    /** 编辑已有脚本：用 oldId 定位旧条目，用新代码重新解析后替换（id/名变了也不会留旧条目） */
+    suspend fun updateScript(context: Context, oldId: String, code: String): Userscript? {
+        if (code.isBlank()) return null
+        val script = parseScript(code) ?: return null
+        store.edit(context) { list ->
+            list.filterNot { it.id == oldId || it.id == script.id } + script
+        }
+        return script
+    }
+
     suspend fun setEnabled(context: Context, id: String, enabled: Boolean) {
         store.edit(context) { list ->
             list.map { if (it.id == id) it.copy(enabled = enabled) else it }

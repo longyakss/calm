@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.calm.reader.novel.BookParser
 import com.example.calm.ui.blockTouchPassthrough
@@ -105,6 +106,10 @@ fun EpubReaderScreen(
                     color = MaterialTheme.colorScheme.outline
                 )
                 Spacer(Modifier.width(4.dp))
+            }
+            // 与原版模式对称的「纯文本」切换：把当前章节回传给纯文本阅读器
+            TextButton(onClick = { onExit(chapter) }) {
+                Text("纯文本", fontSize = 12.sp)
             }
             IconButton(onClick = { if (chapter > 0) chapter-- }, enabled = chapter > 0) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "上一章")

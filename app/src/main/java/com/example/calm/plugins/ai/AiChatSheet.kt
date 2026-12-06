@@ -88,8 +88,9 @@ fun AiChatSheet(onDismiss: () -> Unit) {
                 Spacer(Modifier.width(6.dp))
                 Text("AI 助手", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 TextButton(enabled = !streaming, onClick = { showClearConfirm = true }) { Text("清空", fontSize = 12.sp) }
-                IconButton(onClick = { showSettings = true }) {
-                    Icon(Icons.Default.Settings, contentDescription = "AI 配置", Modifier.size(18.dp))
+                TextButton(onClick = { showSettings = true }) {
+                    Icon(Icons.Default.Settings, contentDescription = "AI 配置", Modifier.size(16.dp))
+                    Text("配置", fontSize = 12.sp)
                 }
             }
 

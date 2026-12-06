@@ -41,6 +41,8 @@ fun UserscriptSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
     var showMarket by remember { mutableStateOf(false) }
     // 删除脚本二次确认（脚本可能是用户手写/导入的，误删无法恢复）
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
+    // 正在编辑的脚本（null = 新建/粘贴导入）
+    var editingScript by remember { mutableStateOf<Userscript?>(null) }
 
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
@@ -73,7 +75,7 @@ fun UserscriptSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(onClick = { showEditor = true }) {
+                TextButton(onClick = { editingScript = null; showEditor = true }) {
                     Icon(Icons.Default.Add, contentDescription = null, Modifier.size(16.dp))
                     Text("粘贴导入", fontSize = 12.sp)
                 }
@@ -110,7 +112,7 @@ fun UserscriptSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { showEditor = true }
+                                    .clickable { editingScript = script; showEditor = true }
                                     .padding(start = 12.dp)
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
@@ -158,10 +160,11 @@ fun UserscriptSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
 
     // 脚本代码编辑/导入弹窗
     if (showEditor) {
-        var code by remember { mutableStateOf("") }
+        val editing = editingScript
+        var code by remember(editing) { mutableStateOf(editing?.code ?: "") }
         AlertDialog(
             onDismissRequest = { showEditor = false },
-            title = { Text("粘贴脚本代码") },
+            title = { Text(if (editing == null) "粘贴脚本代码" else "编辑脚本") },
             text = {
                 Column {
                     Text(
@@ -185,9 +188,20 @@ fun UserscriptSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
                     enabled = code.isNotBlank(),
                     onClick = {
                         scope.launch {
-                            val script = UserscriptManager.addScript(context, code)
-                            toast(if (script != null) "已导入：${script.name}" else "解析失败")
+                            val script = if (editing == null) {
+                                UserscriptManager.addScript(context, code)
+                            } else {
+                                UserscriptManager.updateScript(context, editing.id, code)
+                            }
+                            toast(
+                                when {
+                                    script == null -> "解析失败"
+                                    editing == null -> "已导入：${script.name}"
+                                    else -> "已保存：${script.name}"
+                                }
+                            )
                             showEditor = false
+                            editingScript = null
                         }
                     }
                 ) { Text("保存") }

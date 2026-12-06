@@ -168,6 +168,22 @@ fun ScriptMarketDialog(onDismiss: () -> Unit, onInstalled: (String) -> Unit) {
                                             ) {
                                                 Text(if (isNew) "安装" else if (canUpdate) "更新" else "重装", fontSize = 12.sp)
                                             }
+                                            // 已安装的脚本可直接在市场里卸载，不用退回油猴脚本面板
+                                            if (!isNew) {
+                                                Spacer(Modifier.width(6.dp))
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        busy[s.id] = true
+                                                        scope.launch {
+                                                            val (_, msg) = ScriptMarket.uninstall(context, s)
+                                                            busy[s.id] = false
+                                                            installed.remove(s.id)
+                                                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                            onInstalled(msg)
+                                                        }
+                                                    }
+                                                ) { Text("卸载", fontSize = 12.sp) }
+                                            }
                                         }
                                     }
                                     if (s.description.isNotBlank()) {

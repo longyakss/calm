@@ -1324,6 +1324,7 @@ fun HomePageContent(
                     onOpenModule(SubModule.DOWNLOADS)
                 },
                 Triple("书签", Icons.Default.Star) { onOpenModule(SubModule.BOOKMARKS) },
+                Triple("历史", CalmIcons.History) { onOpenModule(SubModule.HISTORY) },
                 Triple("RSS", CalmIcons.RssFeed) { onOpenModule(SubModule.RSS) },
                 Triple("设置", Icons.Default.Settings) { onOpenModule(SubModule.SETTINGS) }
             ).forEach { (label, icon, action) ->

@@ -512,12 +512,35 @@ fun NovelReaderScreen(
         if (showMarks) {
             ModalBottomSheet(onDismissRequest = { showMarks = false }) {
                 Column(modifier = Modifier.heightIn(max = 520.dp)) {
-                    Text(
-                        text = "书签与划线（${marks.size}）",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "书签与划线（${marks.size}）",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        // 划线创建入口：此前只能删不能建
+                        TextButton(onClick = {
+                            scope.launch {
+                                val para = readerListState.firstVisibleItemIndex
+                                val text = chapterParagraphs.getOrNull(para)?.take(40)
+                                    ?: chapterTitle(currentChapter)
+                                ReaderMarks.addMark(
+                                    context, book.absolutePath,
+                                    ReaderMark(
+                                        "note", currentChapter, para, text,
+                                        System.currentTimeMillis()
+                                    )
+                                )
+                                Toast.makeText(context, "已添加划线", Toast.LENGTH_SHORT).show()
+                            }
+                        }) { Text("添加划线", fontSize = 12.sp) }
+                    }
                     if (marks.isEmpty()) {
                         Text(
                             "暂无书签。长按正文段落可加书签，底部栏书签按钮标记当前段落。",
