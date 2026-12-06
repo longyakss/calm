@@ -238,6 +238,7 @@ private fun VaultListScreen(onClose: () -> Unit) {
     var entries by remember { mutableStateOf(PasswordVaultRepository.loadEntries(context)) }
     var query by remember { mutableStateOf("") }
     var editEntry by remember { mutableStateOf<VaultEntry?>(null) }
+    var entryToDelete by remember { mutableStateOf<VaultEntry?>(null) }
     var showNewDialog by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
     var showImport by remember { mutableStateOf<File?>(null) }
@@ -366,11 +367,7 @@ private fun VaultListScreen(onClose: () -> Unit) {
                         IconButton(onClick = { editEntry = entry }) {
                             Icon(Icons.Default.Edit, contentDescription = "编辑", Modifier.size(18.dp))
                         }
-                        IconButton(onClick = {
-                            PasswordVaultRepository.removeEntry(context, entry.id)
-                            refresh()
-                            toast("已删除")
-                        }) {
+                        IconButton(onClick = { entryToDelete = entry }) {
                             Icon(Icons.Default.Delete, contentDescription = "删除", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
                         }
                     }
@@ -460,34 +457,78 @@ private fun VaultListScreen(onClose: () -> Unit) {
         )
     }
 
+    // 删除条目二次确认（凭据不可恢复，必须确认）
+    entryToDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { entryToDelete = null },
+            title = { Text("删除密码条目") },
+            text = {
+                Text(
+                    "确定删除「${target.domain} / ${target.username}」？此操作不可恢复。",
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    PasswordVaultRepository.removeEntry(context, target.id)
+                    refresh()
+                    entryToDelete = null
+                    toast("已删除")
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { entryToDelete = null }) { Text("取消") } }
+        )
+    }
+
     // 导入（密码 + 合并/覆盖）
     showImport?.let { file ->
         var pwd by remember { mutableStateOf("") }
         var overwrite by remember { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = { showImport = null },
-            title = { Text("导入备份") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(value = pwd, onValueChange = { pwd = it }, label = { Text("导出密码") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = overwrite, onCheckedChange = { overwrite = it })
-                        Text("覆盖当前密码库（否则合并）", fontSize = 12.sp)
+        var askOverwrite by remember { mutableStateOf(false) }
+
+        fun doImport() {
+            val result = PasswordVaultRepository.importVault(context, file, overwrite, pwd)
+            if (result != null) {
+                toast("导入成功，当前 ${result.size} 条")
+                refresh()
+            } else toast("导入失败：密码错误或文件损坏")
+            showImport = null
+        }
+
+        if (askOverwrite) {
+            // 覆盖导入会清空现有密码库，加最终确认
+            AlertDialog(
+                onDismissRequest = { askOverwrite = false },
+                title = { Text("确认覆盖密码库") },
+                text = { Text("导入将清空当前密码库并替换为备份内容，此操作不可恢复。确定继续？", fontSize = 13.sp) },
+                confirmButton = {
+                    TextButton(onClick = { doImport() }) {
+                        Text("覆盖导入", color = MaterialTheme.colorScheme.error)
                     }
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = pwd.isNotEmpty(), onClick = {
-                    val result = PasswordVaultRepository.importVault(context, file, overwrite, pwd)
-                    if (result != null) {
-                        toast("导入成功，当前 ${result.size} 条")
-                        refresh()
-                    } else toast("导入失败：密码错误或文件损坏")
-                    showImport = null
-                }) { Text("导入") }
-            },
-            dismissButton = { TextButton(onClick = { showImport = null }) { Text("取消") } }
-        )
+                },
+                dismissButton = { TextButton(onClick = { askOverwrite = false }) { Text("取消") } }
+            )
+        } else {
+            AlertDialog(
+                onDismissRequest = { showImport = null },
+                title = { Text("导入备份") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(value = pwd, onValueChange = { pwd = it }, label = { Text("导出密码") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = overwrite, onCheckedChange = { overwrite = it })
+                            Text("覆盖当前密码库（否则合并）", fontSize = 12.sp)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = pwd.isNotEmpty(), onClick = {
+                        if (overwrite) askOverwrite = true else doImport()
+                    }) { Text("导入") }
+                },
+                dismissButton = { TextButton(onClick = { showImport = null }) { Text("取消") } }
+            )
+        }
     }
 
     // 修改主密码

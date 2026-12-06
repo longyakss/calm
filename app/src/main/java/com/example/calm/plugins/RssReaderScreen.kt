@@ -164,6 +164,8 @@ fun RssReaderScreen(
 
     var items by remember { mutableStateOf<List<RssItem>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
+    // 当前选中的订阅源：刷新按钮刷它，而不是恒刷第一个源
+    var selectedFeed by remember { mutableStateOf<String?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     var showInstanceDialog by remember { mutableStateOf(false) }
     var showWizard by remember { mutableStateOf(false) }
@@ -178,6 +180,7 @@ fun RssReaderScreen(
     LaunchedEffect(Unit) { style = ReaderSettings.load(context, ReaderScene.RSS) }
 
     fun refresh(url: String) {
+        selectedFeed = url
         loading = true
         scope.launch {
             val (result, via) = withContext(Dispatchers.IO) { fetchFeedWithFallback(url) }
@@ -222,11 +225,15 @@ fun RssReaderScreen(
         ) {
             items(feeds.size) { index ->
                 val feed = feeds[index]
+                val isCurrent = feed == selectedFeed
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .clip(MaterialTheme.shapes.extraLarge)
-                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                        .background(
+                            if (isCurrent) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.secondaryContainer
+                        )
                         .clickable { refresh(feed) }
                 ) {
                     Text(
@@ -242,7 +249,10 @@ fun RssReaderScreen(
                 }
             }
             item {
-                TextButton(onClick = { if (feeds.isNotEmpty()) refresh(feeds.first()) }) {
+                TextButton(onClick = {
+                    val target = selectedFeed ?: feeds.firstOrNull()
+                    if (target != null) refresh(target)
+                }) {
                     Icon(Icons.Default.Refresh, contentDescription = null, Modifier.size(16.dp))
                     Text("刷新", fontSize = 12.sp)
                 }

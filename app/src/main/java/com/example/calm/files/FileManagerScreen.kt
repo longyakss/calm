@@ -320,8 +320,11 @@ fun FileManagerScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp, vertical = 4.dp)
                 ) {
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    // 嵌入态（下载中心内）没有独立关闭语义，隐藏返回键，避免点了没反应
+                    if (!embedded) {
+                        IconButton(onClick = onClose) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        }
                     }
                     Text(
                         text = "文件管理",

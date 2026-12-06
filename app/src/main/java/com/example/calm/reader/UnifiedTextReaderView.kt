@@ -407,7 +407,8 @@ fun ReaderStyleSheet(
     scene: ReaderScene,
     style: ReaderStyle,
     onStyleChange: (ReaderStyle) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    extraContent: (@Composable () -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     var importing by remember { mutableStateOf(false) }
@@ -552,6 +553,11 @@ fun ReaderStyleSheet(
                         Text("默认", fontSize = 12.sp)
                     }
                 }
+            }
+
+            if (extraContent != null) {
+                Spacer(Modifier.height(8.dp))
+                extraContent()
             }
         }
     }

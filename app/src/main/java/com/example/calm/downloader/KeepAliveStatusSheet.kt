@@ -48,6 +48,16 @@ fun KeepAliveStatusSheet(onDismiss: () -> Unit) {
     }
     LaunchedEffect(Unit) { refresh() }
 
+    // 从系统设置页开启无障碍/电池白名单后返回，ON_RESUME 重新检测，状态才会变绿
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) refresh()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier

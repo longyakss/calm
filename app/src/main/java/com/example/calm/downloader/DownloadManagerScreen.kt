@@ -73,6 +73,7 @@ fun DownloadCenterScreen(
     var playingVideo by remember { mutableStateOf<DownloadEntity?>(null) }
     var showImagePreview by remember { mutableStateOf<java.io.File?>(null) }
     var showArchivePreview by remember { mutableStateOf<java.io.File?>(null) }
+    var showPdfPreview by remember { mutableStateOf<java.io.File?>(null) }
     var showKeepAlive by remember { mutableStateOf(false) }
     var showSpeedLimit by remember { mutableStateOf(false) }
     val speedLimitKbps by DownloadSettings.speedLimitFlow(context)
@@ -132,9 +133,10 @@ fun DownloadCenterScreen(
     // 批量多选
     var selected by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var showBatchDelete by remember { mutableStateOf(false) }
-    var batchDeleteFiles by remember { mutableStateOf(true) }
+    // 默认不勾选「同时删除本地文件」：删除记录不应默认波及不可恢复的本地文件
+    var batchDeleteFiles by remember { mutableStateOf(false) }
     var deleteConfirm by remember { mutableStateOf<DownloadEntity?>(null) }
-    var deleteConfirmFiles by remember { mutableStateOf(true) }
+    var deleteConfirmFiles by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -292,7 +294,7 @@ fun DownloadCenterScreen(
                                     isPlayable(task) -> playingVideo = task
                                     ext in com.example.calm.files.ArchiveHelper.imageExtensions ->
                                         showImagePreview = java.io.File(task.localPath)
-                                    ext == "pdf" -> onOpenComic(java.io.File(task.localPath), 0)
+                                    ext == "pdf" -> showPdfPreview = java.io.File(task.localPath)
                                     ext in setOf("txt", "epub", "umd", "jar", "mobi", "azw3", "md", "docx", "pptx") ->
                                         onOpenNovel(java.io.File(task.localPath), 0)
                                     ext in setOf("zip", "cbz", "rar", "7z") -> showArchivePreview = java.io.File(task.localPath)
@@ -469,6 +471,14 @@ fun DownloadCenterScreen(
             archive = archive,
             onDismiss = { showArchivePreview = null },
             onExtracted = {}
+        )
+    }
+
+    // PDF 预览（Calm 内部，与文件管理保持同一查看器；不再误走漫画阅读器）
+    showPdfPreview?.let { file ->
+        com.example.calm.files.PdfViewerOverlay(
+            file = file,
+            onDismiss = { showPdfPreview = null }
         )
     }
 }

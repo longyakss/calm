@@ -360,7 +360,7 @@ private fun ComicPageImage(
                         translationY = offsetY
                     }
                     .pointerInput(page.key) {
-                        // 双指捏合缩放（精确消费：未放大时单指拖动透传给翻页/滚动）
+                        // 双指捏合缩放 + 放大后单指/双指平移；未放大时单指拖动透传给翻页/滚动
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
                             do {
@@ -368,15 +368,20 @@ private fun ComicPageImage(
                                 val zoomChange = event.calculateZoom()
                                 if (zoomChange != 1f) {
                                     scale = (scale * zoomChange).coerceIn(1f, 5f)
-                                    if (scale > 1f) {
-                                        val pan = event.calculatePan()
+                                    event.changes.forEach { it.consume() }
+                                }
+                                // 平移独立于缩放：旧实现只在 zoomChange!=1f 内累加，纯拖动（zoomChange==1f）
+                                // 且已放大时整段跳过且不消费，手势穿透成翻页，表现为放大后无法平移。
+                                if (scale > 1f) {
+                                    val pan = event.calculatePan()
+                                    if (pan.x != 0f || pan.y != 0f) {
                                         offsetX += pan.x
                                         offsetY += pan.y
-                                    } else {
-                                        offsetX = 0f
-                                        offsetY = 0f
+                                        event.changes.forEach { it.consume() }
                                     }
-                                    event.changes.forEach { it.consume() }
+                                } else {
+                                    offsetX = 0f
+                                    offsetY = 0f
                                 }
                             } while (event.changes.any { it.pressed })
                         }

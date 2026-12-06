@@ -142,6 +142,13 @@ fun NovelReaderScreen(
     var parseError by remember { mutableStateOf<String?>(null) }
     var parsed by remember { mutableStateOf(false) }
 
+    // 音量键翻章接管标记：漫画侧有同名标记，小说侧此前漏挂，ReaderShortcuts.active 恒 false，
+    // 导致 ReaderShortcuts.pageDelta 的 collect 是死代码、音量键完全无效。
+    com.example.calm.reader.ReaderShortcutsActiveMarker()
+    // 阅读模式（非 TTS）滚动到底自动续章，默认开启，可在排版设置里关闭
+    var autoNextChapter by remember { mutableStateOf(true) }
+    var lastAutoAdvancedRead by remember { mutableIntStateOf(-1) }
+
     // 阅读状态
     var currentChapter by remember { mutableIntStateOf(initialChapter) }
     var chapterParagraphs by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -180,7 +187,11 @@ fun NovelReaderScreen(
     var showEpubOriginal by remember { mutableStateOf(false) }
     var didRestore by remember { mutableStateOf(false) }
     if (showEpubOriginal && book.extension.lowercase() == "epub") {
-        EpubReaderScreen(book = book, initialChapter = currentChapter) { showEpubOriginal = false }
+        EpubReaderScreen(book = book, initialChapter = currentChapter) { chapter ->
+            // 原版 WebView 里翻到的章节回传给纯文本模式，避免切回纯文本落回旧章节
+            currentChapter = chapter
+            showEpubOriginal = false
+        }
         return
     }
 
@@ -288,6 +299,26 @@ fun NovelReaderScreen(
                 listening = false
                 currentHighlight = -1
             }
+        }
+    }
+
+    // 阅读模式：滚到章末自动续下一章（仅非 TTS；给开关，默认开）。
+    // canScrollBackward 守卫避免短章节一加载就判定到底而连环跳章。
+    val atChapterBottom by remember(readerListState) {
+        androidx.compose.runtime.derivedStateOf {
+            val info = readerListState.layoutInfo
+            info.totalItemsCount > 0 &&
+                info.visibleItemsInfo.lastOrNull()?.index == info.totalItemsCount - 1 &&
+                !readerListState.canScrollForward
+        }
+    }
+    LaunchedEffect(atChapterBottom, currentChapter, chapterCount) {
+        if (atChapterBottom && !listening && parsed && !loadingChapter && autoNextChapter &&
+            readerListState.canScrollBackward && currentChapter < chapterCount - 1 &&
+            lastAutoAdvancedRead != currentChapter
+        ) {
+            lastAutoAdvancedRead = currentChapter
+            currentChapter++
         }
     }
 
@@ -589,7 +620,26 @@ fun NovelReaderScreen(
                 scene = ReaderScene.NOVEL,
                 style = style,
                 onStyleChange = { style = it },
-                onDismiss = { showSettings = false }
+                onDismiss = { showSettings = false },
+                extraContent = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("滚动到底自动续章", fontSize = 12.sp)
+                            Text(
+                                "关闭后读完一章需手动点「下一章」",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                        }
+                        Switch(
+                            checked = autoNextChapter,
+                            onCheckedChange = { autoNextChapter = it }
+                        )
+                    }
+                }
             )
         }
 

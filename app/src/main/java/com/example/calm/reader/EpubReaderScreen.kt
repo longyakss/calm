@@ -35,7 +35,7 @@ import java.io.File
 fun EpubReaderScreen(
     book: File,
     initialChapter: Int = 0,
-    onExit: () -> Unit
+    onExit: (chapter: Int) -> Unit
 ) {
     val context = LocalContext.current
 
@@ -72,7 +72,7 @@ fun EpubReaderScreen(
         loading = false
     }
 
-    BackHandler { onExit() }
+    BackHandler { onExit(chapter) }
 
     // 根节点挡住触摸：解包中/出错时内容区没有 pointer-input，点击会穿透到后面更靠后的兄弟节点。见 ui/TouchIsolation.kt
     Column(
@@ -86,7 +86,7 @@ fun EpubReaderScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)
         ) {
-            IconButton(onClick = onExit) {
+            IconButton(onClick = { onExit(chapter) }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
             }
             val chapterTitle = chaptersRef.get().getOrNull(chapter)?.title

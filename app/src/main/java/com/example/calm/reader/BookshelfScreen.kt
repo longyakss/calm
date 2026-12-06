@@ -326,7 +326,8 @@ fun BookshelfScreen(
 
         // 删除二次确认弹窗
         deleteTarget?.let { book ->
-            var deleteFilesChecked by remember(book.path) { mutableStateOf(true) }
+            // 默认不勾选：避免「删书架条目」顺带把本地文件也删掉（不可恢复，误删风险高）
+            var deleteFilesChecked by remember(book.path) { mutableStateOf(false) }
             AlertDialog(
                 onDismissRequest = { deleteTarget = null },
                 title = { Text("删除「${book.name}」") },
