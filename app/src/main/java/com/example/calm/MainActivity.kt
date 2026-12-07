@@ -107,6 +107,25 @@ object ExternalBook {
 }
 
 /**
+ * 系统画中画（PiP）状态桥接（定版 #9 · 方案 A）。
+ *
+ * MainActivity 在 onPictureInPictureModeChanged 里写回 [inPip]，
+ * CalmBrowserShell / FloatingVideoOverlay 读它决定「是否隐藏浏览器 UI、只留视频」。
+ * 用 Compose mutableStateOf 做进程级可观察状态，避免手动广播/Listener 样板。
+ */
+object PiPState {
+    var inPip by mutableStateOf(false)
+
+    /** 进入/退出 PiP 的播放控制回调（由小窗在进入 PiP 前注册，退 PiP 后清空） */
+    var onTogglePlay: (() -> Unit)? = null
+
+    fun reset() {
+        inPip = false
+        onTogglePlay = null
+    }
+}
+
+/**
  * 外部 Intent 的统一路由（2026-12-04 Code Review 问题 6）。
  *
  * 原实现是三个 `object` 各自 `resolve(intent)`，靠 **调用顺序 + 互相读对方的状态** 决定优先级：
@@ -192,6 +211,19 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         ExternalIntentRouter.route(intent)
+    }
+
+    /**
+     * 系统画中画模式切换回调（定版 #9 · 方案 A）：
+     * 写回 [PiPState.inPip]，让 Compose 层据此隐藏/恢复浏览器 UI。
+     * 退出 PiP 时清空播放控制回调（画面已回 app 内，控制条由小窗接管）。
+     */
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode)
+        PiPState.inPip = isInPictureInPictureMode
+        if (!isInPictureInPictureMode) {
+            PiPState.onTogglePlay = null
+        }
     }
 
     /** 阅读场景（漫画/小说）音量键翻页/翻章；dispatchKeyEvent 在 ComponentActivity 被 @RestrictTo，此处是有意覆盖 */
@@ -460,6 +492,8 @@ fun CalmBrowserShell() {
 
     Scaffold(
         topBar = {
+            // PiP 态隐藏浏览器顶栏（定版 #9 · 方案 A）：让系统小窗只显示视频画面
+            if (!PiPState.inPip) {
             Column {
                 // 全盘存储权限提示条（未授权时显示）
                 if (!hasAllFilesPermission) {
@@ -804,9 +838,11 @@ fun CalmBrowserShell() {
                     }
                 }
             }
+            } // !PiPState.inPip
         },
         bottomBar = {
             // 主页与网页浏览状态底部五键常驻；后退/前进按当前标签页历史栈动态可用
+            if (!PiPState.inPip) {
             Surface(tonalElevation = 3.dp) {
                 Row(
                     modifier = Modifier
@@ -870,6 +906,7 @@ fun CalmBrowserShell() {
                     }
                 }
             }
+            } // !PiPState.inPip
         }
     ) { paddingValues ->
         Box(

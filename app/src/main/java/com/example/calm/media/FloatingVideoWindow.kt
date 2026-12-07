@@ -5,6 +5,7 @@ import com.example.calm.core.Formatters
 
 import android.content.Context
 import android.media.AudioManager
+import android.os.Build
 import android.view.WindowManager
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
@@ -760,6 +761,21 @@ fun FloatingVideoOverlay(
                             modifier = Modifier.size(18.dp)
                         )
                     }
+                    // 进入系统画中画（方案 A · 定版 #9）：仅 ExoPlayer 直链可 PiP，embed 网页播放器不支持
+                    if (FloatingVideo.embedUrl == null) {
+                        IconButton(
+                            onClick = { enterPictureInPicture(activity) },
+                            modifier = Modifier.size(32.dp),
+                            enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                        ) {
+                            Icon(
+                                CalmIcons.PictureInPicture,
+                                contentDescription = "画中画",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                     IconButton(onClick = { FloatingVideo.reset() }, modifier = Modifier.size(32.dp)) {
                         Icon(
                             Icons.Default.Close,
@@ -772,6 +788,25 @@ fun FloatingVideoOverlay(
             }
         } // 播放器 Box
         } // else（视频模式）
+    }
+}
+
+/**
+ * 进入系统画中画（定版 #9 · 方案 A）。
+ *
+ * Android 8.0(minSdk 26) 起可用；低版本/不支持设备由调用方 `enabled` 门控，这里再兜一层 runCatching。
+ * PiP 态下本 ExoPlayer 实例继续播放（独立实例，不与 CalmPlaybackService 抢媒体会话）；
+ * 退出 PiP 回到 app，小窗控制条接管，PlaybackControls 的 RemoteAction 留待后续（需 BroadcastReceiver + MediaSession）。
+ *
+ * @param activity 宿 Activity（须已在 manifest 声明 supportsPictureInPicture）
+ */
+private fun enterPictureInPicture(activity: android.app.Activity?) {
+    if (activity == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+    runCatching {
+        val pipParams = android.app.PictureInPictureParams.Builder().build()
+        activity.enterPictureInPictureMode(pipParams)
+    }.onFailure {
+        android.widget.Toast.makeText(activity, "画中画不可用", android.widget.Toast.LENGTH_SHORT).show()
     }
 }
 
