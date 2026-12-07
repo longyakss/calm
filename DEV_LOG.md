@@ -9,6 +9,33 @@
 > **写什么**：为什么这样改（决策依据）、踩到的坑与解法、影响到的其他模块。
 > **不写**：逐行 diff（git 里有）、纯状态同步。
 
+## 2026-12-07（晚）｜定版 #9 小窗系统画中画（方案 A）
+
+用户指示「#9」。按规划已选方案 A（`1ce4b01`）。
+
+- **Manifest**：MainActivity 加 `supportsPictureInPicture` + configChanges 增补
+  `smallestScreenSize`（PiP 态不重建 Activity、不丢状态）。
+- **PiP 状态桥接**：新增 `PiPState`（进程级 Compose state `inPip`），MainActivity 在
+  `onPictureInPictureModeChanged` 写回、退 PiP 清回调；CalmBrowserShell 直接读它触发重组。
+- **小窗入口**：`FloatingVideoWindow` 底部加「画中画」按钮（仅 ExoPlayer 直链、Android 8+，
+  embed 网页播放器不支持），`enterPictureInPicture` 用 PictureInPictureParams + runCatching 兜底。
+  新增 `CalmIcons.PictureInPicture` 图标。
+- **隐藏浏览器 chrome**：CalmBrowserShell 的 topBar/bottomBar 在 PiP 态不组合，只留内容区视频画面。
+
+### 踩的坑（记录）
+
+1. **`remember { mutableStateOf(PiPState.inPip) }` 是错的快照**：第一次这么写会让 PiP 状态
+   只在首次组合时取一次、之后变化不触发重组。PiPState.inPip 本身已是 `mutableStateOf`，
+   **直接读它**（不要用 remember 包）Compose 才会订阅并重组。删掉 remember 后正确。
+2. **RemoteAction 播放暂停需要 BroadcastReceiver + MediaSession**：最初想挂 PiP 小窗的播放/暂停按钮，
+   但 FloatingVideo 是「独立 ExoPlayer、刻意不走 CalmPlaybackService」，RemoteAction 只能靠
+   BroadcastReceiver 转发，且要系统 drawable 资源——复杂度超出本批范围。**先交付核心
+   「进入 PiP + 画面继续播 + 回来恢复」，RemoteAction 留待后续**（已在 commit + 代码注释写明）。
+
+> **未做/待办**：#9 未真机回归（PiP 是系统级行为，必须真机验证「进入 PiP 画面继续播、
+> 退 PiP 恢复浏览器、低版本不崩」三点）；PlaybackControls 的 RemoteAction 播放/暂停未接；
+> 方案 B（WebView 回落）未做（规划里列为兜底备选，可后续补）。
+
 ## 2026-12-06（深夜）｜定版 #11 网页翻译第一档工程改进
 
 用户指示「7」。按调研结论「不换引擎、只修工程」，落地第一档（`0f8625c`）。
