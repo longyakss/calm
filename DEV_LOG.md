@@ -9,6 +9,36 @@
 > **写什么**：为什么这样改（决策依据）、踩到的坑与解法、影响到的其他模块。
 > **不写**：逐行 diff（git 里有）、纯状态同步。
 
+## 2026-12-07（深夜）｜MuMu 脚本自动拉起装 Calm 的实例 + PiP 真机验证
+
+用户要求：`mumu-adb.ps1` 先探测，测不到就把「装了 Calm 的实例」拉起。
+
+- **`scripts/mumu-adb.ps1` v3**：
+  - 先探测（只认「装了 Calm 的实例」）：已连接设备 → 校验 `pm list packages` 含
+    `com.example.calm`；进程端口 → 同样校验，不匹配则断开继续找。
+  - 探测不到 → `mumu-cli control --vmindex <idx> launch`，逐个实例拉起并校验包，
+    没装 Calm 的 **shutdown 掉再试下一个**，避免拉起游戏实例白占资源。
+  - 记住上次成功的实例索引（`scripts/.mumu-calm-instance`，已 gitignore），下次优先；
+    实测关闭实例后自动拉起实例 1（装 Calm）并连上 `127.0.0.1:5557`。
+  - 修坑：`$ErrorActionPreference='Stop'` 会把 adb 的 `device not found`（stderr）
+    当致命错误抛出，改为 `Continue` + `2>$null`。
+- **PiP 真机验证（MuMu）**：网页播放 Big Buck Bunny → 浮出播放图标（bounds
+  确认）→ 点图标拉起统一播放器（含下载键）→ 点画中画 → 退桌面 PiP 小窗继续播。
+  补：PiP 态隐藏播放器自身控制栏，小窗只留视频画面（实测纯画面无 UI）。
+
+### 踩的坑（记录）
+
+1. **MuMu 多实例，Calm 只装在其中一个**：实例 0「雷索纳斯」是游戏实例，
+   实例 1「MuMu安卓设备-1」才装了 Calm。脚本按默认索引 0 拉起会白等，
+   必须**按包名校验**目标实例。
+2. **`edit` 工具会丢 UTF-8 BOM**：改 `.ps1` 后 BOM 变成无 BOM，PowerShell 按 ANSI
+   读中文乱码、语法爆掉。**改完必须用 .NET 重新写 UTF8 BOM**。
+3. **MuMu 是模拟器，PiP 行为与真机有差异**：点 PiP 小窗不展开回 App；
+   RemoteAction（播放/暂停/快退/快进）在模拟器没渲染出来，**需真机验证**。
+
+> **未做/待办**：RemoteAction 控件真机验证；B 站移动版强制跳 App（站点反爬，
+> 需桌面 UA 或嗅探直链绕过）；悬浮图标切标签后不自动清理。
+
 ## 2026-12-07（晚）｜定版 #9 小窗系统画中画（方案 A）
 
 用户指示「#9」。按规划已选方案 A（`1ce4b01`）。
