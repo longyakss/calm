@@ -233,10 +233,13 @@ fun tryBlobPopup(tab: BrowserTab, manager: BrowserTabManager, directUrl: String?
         android.util.Log.i("CalmVid", "blob popup pageUrl=${pageUrl.take(60)} videoId=$videoId direct=${directUrl?.take(40)}")
         if (videoId != null) {
             com.example.calm.media.FloatingVideo.awaitingBlob = false
-            com.example.calm.media.FloatingVideo.popupForPage(pageUrl, directUrl ?: "", title)
+            // YouTube 无直链：浮出播放图标，点击后走 embed 小窗（Alook 式，不自动弹窗）
+            com.example.calm.media.WebVideoBadge.showEmbed(
+                "https://m.youtube.com/watch?v=$videoId", pageUrl, title
+            )
         } else if (directUrl != null) {
             com.example.calm.media.FloatingVideo.awaitingBlob = false
-            com.example.calm.media.FloatingVideo.popupForPage(pageUrl, directUrl, title)
+            com.example.calm.media.WebVideoBadge.showDirect(directUrl, title)
         } else {
             com.example.calm.media.FloatingVideo.awaitingBlob = true
         }

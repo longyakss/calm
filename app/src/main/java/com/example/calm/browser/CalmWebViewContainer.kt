@@ -1234,10 +1234,8 @@ fun handleWebVideoPlaying(tab: BrowserTab, manager: BrowserTabManager, url: Stri
             }
         }, 3000)
     } else {
-        com.example.calm.media.FloatingVideo.url = url.trim()
-        com.example.calm.media.FloatingVideo.title = tab.title
-        // 网页视频：允许小窗内「下载」按钮
-        com.example.calm.media.FloatingVideo.fromWebPage = true
+        // 直链：不再自动弹小窗，改为浮出「播放图标」，用户点它才拉起播放器（Alook 式，避免打断浏览）
+        com.example.calm.media.WebVideoBadge.showDirect(url.trim(), tab.title)
     }
 }
 

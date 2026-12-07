@@ -1231,6 +1231,35 @@ fun CalmBrowserShell() {
                 )
             }
 
+            // 网页视频悬浮播放图标（定版 #9 · 参考 Alook）：检测到网页视频播放时浮出，
+            // 不自动弹窗打断浏览；点按图标才拉起播放器（直链→统一播放器带下载键，YouTube→embed 小窗）
+            if (com.example.calm.media.WebVideoBadge.has && playingMedia == null) {
+                com.example.calm.media.WebVideoBadgeFab(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = 96.dp),
+                    onOpen = {
+                        val direct = com.example.calm.media.WebVideoBadge.url
+                        val embed = com.example.calm.media.WebVideoBadge.embedUrl
+                        val badgeTitle = com.example.calm.media.WebVideoBadge.title
+                        val page = com.example.calm.media.WebVideoBadge.pageUrl
+                        com.example.calm.media.WebVideoBadge.clear()
+                        if (direct != null) {
+                            // 直链：统一全屏播放器（下载键 + 跨 App 画中画）
+                            playingMedia = com.example.calm.browser.SniffedResource(
+                                direct, "video", badgeTitle.ifBlank { "视频" }
+                            )
+                        } else if (embed != null) {
+                            // 无直链（YouTube 等）：embed 小窗兜底
+                            com.example.calm.media.FloatingVideo.embedUrl = embed
+                            com.example.calm.media.FloatingVideo.url = page.ifBlank { embed }
+                            com.example.calm.media.FloatingVideo.title = badgeTitle.ifBlank { "视频" }
+                            com.example.calm.media.FloatingVideo.fromWebPage = true
+                        }
+                    }
+                )
+            }
+
             // 网页视频小窗（全局挂载：主页/浏览页均可弹出；展开转全屏）
             com.example.calm.media.FloatingVideoOverlay(
                 onExpandFullscreen = { url, title ->
