@@ -54,12 +54,12 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.HorizontalDivider
 
 private enum class SortMode(val label: String) { NAME("按名称"), TIME("按时间"), SIZE("按大小") }
-private enum class PasteMode { COPY, MOVE }
+internal enum class PasteMode { COPY, MOVE }
 private data class ClipboardState(val mode: PasteMode, val files: List<File>)
 private data class InputAction(val title: String, val initial: String, val onConfirm: (String) -> Unit)
 
 /** 文件冲突策略（定版清单 #13 · F6）：覆盖 / 跳过 / 重命名 / 全部覆盖 / 全部跳过 */
-private enum class ConflictAction {
+internal enum class ConflictAction {
     OVERWRITE, SKIP, RENAME, OVERWRITE_ALL, SKIP_ALL
 }
 
@@ -663,14 +663,24 @@ fun FileManagerScreen(
             entries.isEmpty() -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "无法读取该目录（可能未授予全盘存储权限）",
-                            color = MaterialTheme.colorScheme.outline,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        TextButton(onClick = { requestAllFilesPermission(context) }) {
-                            Text("去授权")
+                        // 有搜索词时空列表是「没搜到」，不是权限问题——原先两种情况共用授权提示，
+                        // 搜不到文件也会引导用户去授权（2026-12-08 回归发现）
+                        if (query.isNotBlank()) {
+                            Text(
+                                text = if (deepSearch) "子目录中没有匹配的文件" else "当前目录没有匹配的文件",
+                                color = MaterialTheme.colorScheme.outline,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        } else {
+                            Text(
+                                text = "无法读取该目录（可能未授予全盘存储权限）",
+                                color = MaterialTheme.colorScheme.outline,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            TextButton(onClick = { requestAllFilesPermission(context) }) {
+                                Text("去授权")
+                            }
                         }
                     }
                 }
@@ -1569,7 +1579,7 @@ private fun uniqueChild(dir: File, name: String): File {
  * - SKIP：跳过该文件（返回 false 表示「未执行」，由调用方计数）
  * - OVERWRITE_ALL / SKIP_ALL：与 OVERWRITE / SKIP 同行为，语义由调用方在循环外统一应用
  */
-private fun pasteFile(
+internal fun pasteFile(
     source: File,
     targetDir: File,
     mode: PasteMode,
@@ -1581,28 +1591,39 @@ private fun pasteFile(
     if ((conflict == ConflictAction.SKIP || conflict == ConflictAction.SKIP_ALL) && exists) {
         return@runCatching true
     }
+    val overwrite = conflict == ConflictAction.OVERWRITE || conflict == ConflictAction.OVERWRITE_ALL
+    // 同目录复制且源就是目标：「覆盖」等于把自己删掉，无事可做，按处理完成返回。
+    if (overwrite && mode == PasteMode.COPY && exists &&
+        source.canonicalPath == destRaw.canonicalPath
+    ) {
+        return@runCatching true
+    }
     val dest = when (conflict) {
         ConflictAction.SKIP, ConflictAction.SKIP_ALL -> destRaw
-        ConflictAction.OVERWRITE, ConflictAction.OVERWRITE_ALL -> {
-            if (exists) destRaw.deleteRecursively()
-            destRaw
-        }
+        ConflictAction.OVERWRITE, ConflictAction.OVERWRITE_ALL -> destRaw
         ConflictAction.RENAME -> uniqueChild(targetDir, source.name)
     }
-    if (mode == PasteMode.COPY) {
-        if (source.isDirectory) source.copyRecursively(dest, overwrite = false)
-        else source.copyTo(dest, overwrite = false)
-    } else {
-        if (!source.renameTo(dest)) {
-            if (source.isDirectory) {
-                source.copyRecursively(dest, overwrite = false)
-                source.deleteRecursively()
-            } else {
-                source.copyTo(dest, overwrite = false)
-                source.delete()
-            }
+    // 移动优先 renameTo：文件系统层原子替换，同卷不经过「删了再拷」。
+    if (mode == PasteMode.MOVE && source.renameTo(dest)) return@runCatching true
+    // 覆盖时不能先删目标：复制中途失败（空间不足 / IO 错误）会把原有文件一并丢掉
+    // （2026-12-08 回归发现）。先落到临时名，复制成功后再替换，失败只留下临时文件。
+    val replace = overwrite && exists
+    val staged = if (replace) uniqueChild(targetDir, dest.name + ".calm-tmp") else dest
+    try {
+        if (source.isDirectory) source.copyRecursively(staged, overwrite = false)
+        else source.copyTo(staged, overwrite = false)
+    } catch (e: Exception) {
+        if (replace) staged.deleteRecursively()
+        throw e
+    }
+    if (replace) {
+        dest.deleteRecursively()
+        if (!staged.renameTo(dest)) {
+            staged.deleteRecursively()
+            return@runCatching false
         }
     }
+    if (mode == PasteMode.MOVE) source.deleteRecursively()
     true
 }.getOrDefault(false)
 
