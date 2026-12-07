@@ -147,6 +147,11 @@ fun FloatingVideoOverlay(
     val url = FloatingVideo.url ?: return
     val context = LocalContext.current
     val activity = context as? android.app.Activity
+    // 系统画中画控件接收器（定版 #9）：与小窗生命周期配对，播放/暂停/快进退由 PiP 小窗按钮触发
+    DisposableEffect(context) {
+        val receiver = PiPControls.registerReceiver(context)
+        onDispose { PiPControls.unregisterReceiver(context, receiver) }
+    }
     // 播放失败信息（小窗内可见，title to detail）
     var lastError by remember(url) { mutableStateOf<Pair<String, String>?>(null) }
     var positionMs by remember { mutableLongStateOf(0L) }
@@ -189,6 +194,8 @@ fun FloatingVideoOverlay(
 
                 override fun onIsPlayingChanged(playing: Boolean) {
                     isPlayingNow = playing
+                    // PiP 态下同步播放/暂停 RemoteAction 图标
+                    PiPControls.refreshActions(activity, this@apply)
                 }
 
                 override fun onPositionDiscontinuity(
@@ -761,10 +768,20 @@ fun FloatingVideoOverlay(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                    // 进入系统画中画（方案 A · 定版 #9）：仅 ExoPlayer 直链可 PiP，embed 网页播放器不支持
+                    // 进入系统画中画（方案 A · 定版 #9）：与全屏播放器共用 PiPControls（同套 RemoteAction + 长宽比）
                     if (FloatingVideo.embedUrl == null) {
                         IconButton(
-                            onClick = { enterPictureInPicture(activity) },
+                            onClick = {
+                                val p = player
+                                val vs = p?.videoSize
+                                if (activity != null && p != null) {
+                                    PiPControls.enter(
+                                        activity, p,
+                                        vs?.width?.takeIf { it > 0 } ?: 16,
+                                        vs?.height?.takeIf { it > 0 } ?: 9
+                                    )
+                                }
+                            },
                             modifier = Modifier.size(32.dp),
                             enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                         ) {
@@ -788,25 +805,6 @@ fun FloatingVideoOverlay(
             }
         } // 播放器 Box
         } // else（视频模式）
-    }
-}
-
-/**
- * 进入系统画中画（定版 #9 · 方案 A）。
- *
- * Android 8.0(minSdk 26) 起可用；低版本/不支持设备由调用方 `enabled` 门控，这里再兜一层 runCatching。
- * PiP 态下本 ExoPlayer 实例继续播放（独立实例，不与 CalmPlaybackService 抢媒体会话）；
- * 退出 PiP 回到 app，小窗控制条接管，PlaybackControls 的 RemoteAction 留待后续（需 BroadcastReceiver + MediaSession）。
- *
- * @param activity 宿 Activity（须已在 manifest 声明 supportsPictureInPicture）
- */
-private fun enterPictureInPicture(activity: android.app.Activity?) {
-    if (activity == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-    runCatching {
-        val pipParams = android.app.PictureInPictureParams.Builder().build()
-        activity.enterPictureInPictureMode(pipParams)
-    }.onFailure {
-        android.widget.Toast.makeText(activity, "画中画不可用", android.widget.Toast.LENGTH_SHORT).show()
     }
 }
 

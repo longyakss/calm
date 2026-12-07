@@ -7,6 +7,8 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.media.AudioManager
+import android.os.Build
+import android.widget.Toast
 import android.content.pm.ActivityInfo
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -130,7 +132,12 @@ private fun List<VideoQualityOption>.lowerQualityThan(label: String): VideoQuali
 fun CalmVideoPlayerScreen(
     videoUrl: String,
     videoTitle: String = "在线视频播放",
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    /**
+     * 网页来源时传入原始直链：多显示一个「下载」键（定版 #9 · 画中画与文件模式 UI
+     * 除下载键外完全一致）。本地文件/外部 Intent 播放传 null。
+     */
+    downloadUrl: String? = null
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
@@ -147,6 +154,9 @@ fun CalmVideoPlayerScreen(
     // 交互控制栏与菜单状态
     var showControls by remember { mutableStateOf(true) }
     var isLandscape by remember { mutableStateOf(false) }
+    // 视频真实宽高（用于 PiP 保持长宽比；拿不到时按 16:9 兜底）
+    var videoAspectW by remember { mutableIntStateOf(16) }
+    var videoAspectH by remember { mutableIntStateOf(9) }
     var currentSpeed by remember { mutableFloatStateOf(1.0f) }
     var isLongPressSpeeding by remember { mutableStateOf(false) }
 
@@ -242,6 +252,8 @@ fun CalmVideoPlayerScreen(
             controller.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(playing: Boolean) {
                     isPlaying = playing
+                    // PiP 态下同步播放/暂停 RemoteAction 图标
+                    PiPControls.refreshActions(activity, controller)
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
@@ -253,6 +265,16 @@ fun CalmVideoPlayerScreen(
 
                 override fun onTracksChanged(tracks: Tracks) {
                     qualityOptions = parseVideoQualities(tracks)
+                    // 记录视频真实宽高（PiP 保持长宽比用）
+                    runCatching {
+                        tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO }?.let { g ->
+                            (0 until g.length).firstOrNull { g.isTrackSupported(it) }
+                                ?.let { g.getTrackFormat(it) }
+                        }
+                    }.getOrNull()?.let { vf ->
+                        if (vf.width > 0) videoAspectW = vf.width
+                        if (vf.height > 0) videoAspectH = vf.height
+                    }
                     // 按设置里的清晰度策略选默认轨（用户手动选过后不再覆盖）
                     if (!qualityUserOverridden && !policyApplied) {
                         val preferred = pickQualityByPolicy(qualityOptions, VideoQualityPolicy.mode)
@@ -419,6 +441,13 @@ fun CalmVideoPlayerScreen(
     }
 
     BackHandler { handleExit() }
+
+    // 系统画中画控件接收器（定版 #9）：播放/暂停、快退/快进由 PiP 小窗 RemoteAction 触发，
+    // 与 Composable 生命周期配对注册/注销，退出播放器即解绑。
+    DisposableEffect(activity, context) {
+        val receiver = PiPControls.registerReceiver(context)
+        onDispose { PiPControls.unregisterReceiver(context, receiver) }
+    }
 
     // ================= 主界面布局 =================
     Box(
@@ -684,6 +713,38 @@ fun CalmVideoPlayerScreen(
                             selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
                         )
                     )
+                    // 下载键：仅网页来源显示（定版 #9 · 画中画与文件模式 UI 除下载键外完全一致）
+                    if (downloadUrl != null) {
+                        IconButton(onClick = {
+                            com.example.calm.downloader.DownloadManager.enqueueDownload(
+                                url = downloadUrl,
+                                fileName = null
+                            )
+                            Toast.makeText(context, "已加入下载队列", Toast.LENGTH_SHORT).show()
+                        }) {
+                            Icon(
+                                CalmIcons.Download,
+                                contentDescription = "下载",
+                                tint = Color.White
+                            )
+                        }
+                    }
+                    // 画中画：进入系统 PiP，跨 App 继续播放，保持视频长宽比（Android 8+）
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        IconButton(onClick = {
+                            val act = activity
+                            val mc = mediaController
+                            if (act != null && mc != null) {
+                                PiPControls.enter(act, mc, videoAspectW, videoAspectH)
+                            }
+                        }) {
+                            Icon(
+                                CalmIcons.PictureInPicture,
+                                contentDescription = "画中画",
+                                tint = Color.White
+                            )
+                        }
+                    }
                 }
 
                 // 底部控制栏：进度条 + 播放/暂停 + 快退快进 + 倍速 + 清晰度 + 全屏

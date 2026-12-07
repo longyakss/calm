@@ -1221,12 +1221,13 @@ fun CalmBrowserShell() {
                 }
             }
 
-            // 在线播放嗅探到的视频/音频
+            // 在线播放嗅探到的视频/音频（网页直链 → 统一播放器，带下载键，与被文件模式 UI 一致）
             playingMedia?.let { media ->
                 CalmVideoPlayerScreen(
                     videoUrl = media.url,
                     videoTitle = media.title.ifBlank { "在线播放" },
-                    onBack = { playingMedia = null }
+                    onBack = { playingMedia = null },
+                    downloadUrl = media.url
                 )
             }
 
