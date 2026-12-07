@@ -1,20 +1,18 @@
-﻿# MuMu 模拟器自动发现与连接
+﻿# MuMu 模拟器自动发现与连接（v3：探测不到 → 自动拉起「装了 Calm 的实例」）
 #
-# 背景（2026-12-06 实测）：
-#   - 文档写 MuMu 在 127.0.0.1:16384，instance-1 在 16416
-#   - 但实际启动哪个端口是不确定的：本次实例监听 16416，而 .nemu 配置文件里写的仍是 16384
-#   - 结论：不要读配置文件，也不要相信固定端口，从「实际监听端口」反查
-#
-# 发现策略（按可靠性排序，命中即返回）：
-#   1) MuMu 虚拟机进程（MuMuVMMHeadless 等）实际 LISTEN 的本地端口 → 逐个试 adb connect
-#   2) 扫描 16384-16500 端口段（MuMu 多开实例惯例区间）
-#   3) 已连接的 adb 设备里找机型匹配 MuMu 特征
+# 背景（2026-12-07 实测）：
+#   - MuMu 有多个实例（如 0「雷索纳斯」、1「MuMu安卓设备-1」），**Calm 只装在其中一个**
+#   - 旧脚本默认拉起实例 0，可能拉到没装 Calm 的实例，白等
+#   - 本脚本：先探测；探测不到就拉起实例，并**校验目标实例是否装了 Calm**，
+#     没装则关掉继续试下一个，直到找到装了 Calm 的
 #
 # 用法：
-#   .\mumu-adb.ps1                    # 自动发现并连接，打印设备序列号
-#   .\mumu-adb.ps1 -Quiet             # 只返回序列号（供其他脚本调用）
+#   .\mumu-adb.ps1                    # 自动找装 Calm 的实例并连接（探测+拉起）
+#   .\mumu-adb.ps1 -Quiet             # 只返回序列号
 #   .\mumu-adb.ps1 -Disconnect        # 断开所有模拟器连接
-#   .\mumu-adb.ps1 -List              # 只列出候选端口，不连接
+#   .\mumu-adb.ps1 -List              # 只列出候选端口
+#   .\mumu-adb.ps1 -VmIndex 1         # 只操作指定实例（不自动遍历）
+#   .\mumu-adb.ps1 -NoAutoLaunch      # 只探测，不拉起
 
 [CmdletBinding()]
 param(
@@ -23,10 +21,16 @@ param(
     [switch]$List,
     [int[]]$PortCandidates = @(),
     [int]$PortRangeStart = 16384,
-    [int]$PortRangeEnd = 16500
+    [int]$PortRangeEnd = 16500,
+    [bool]$AutoLaunch = $true,
+    [int]$VmIndex = -1,          # -1 = 自动遍历找装了 Calm 的实例
+    [string]$Package = "com.example.calm",
+    [string]$MuMuCli = "C:\Game\mumu\MuMuPlayer\nx_main\mumu-cli.exe",
+    [int]$LaunchTimeoutSec = 60
 )
 
-$ErrorActionPreference = 'Stop'
+# native 命令（adb/mumu-cli）往 stderr 写内容是正常探测结果，不能被 Stop 当致命错误
+$ErrorActionPreference = 'Continue'
 
 $Adb = Join-Path $env:LOCALAPPDATA 'Android\Sdk\platform-tools\adb.exe'
 if (-not (Test-Path $Adb)) {
@@ -35,6 +39,9 @@ if (-not (Test-Path $Adb)) {
 }
 
 function Write-Info([string]$msg) { if (-not $Quiet) { Write-Host $msg } }
+
+# 上次成功连上的「装了 Calm 的实例」索引（跨次记忆，避免每次遍历拉起所有实例）
+$StateFile = Join-Path $PSScriptRoot ".mumu-calm-instance"
 
 # ---------- 断开模式 ----------
 if ($Disconnect) {
@@ -48,81 +55,171 @@ if ($Disconnect) {
     exit 0
 }
 
-# ---------- 候选端口收集 ----------
-$candidates = [System.Collections.Generic.List[int]]::new()
-
-# 1) MuMu 虚拟机进程监听端口（最可靠）
-$mumuProcNames = @('MuMuVMMHeadless', 'MuMuNxDevice', 'MuMuNxMain', 'NemuHeadless', 'MuMuPlayer')
-$mumuPids = @(Get-Process -ErrorAction SilentlyContinue |
-    Where-Object { $mumuProcNames -contains $_.ProcessName } |
-    Select-Object -ExpandProperty Id)
-
-if ($mumuPids.Count -gt 0) {
-    # MuMu 的 adb 转发端口只绑在 127.0.0.1 上，这是重要特征
-    $listeners = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
-        Where-Object { $mumuPids -contains $_.OwningProcess -and $_.LocalAddress -in @('127.0.0.1', '0.0.0.0', '::') })
-
-    foreach ($l in $listeners) {
-        # 只保留高位端口（排除 12530 这类内部服务），并按 adb 常见区间过滤
-        if ($l.LocalPort -ge 5555 -and $l.LocalPort -le 17000) {
-            if (-not $candidates.Contains([int]$l.LocalPort)) { $candidates.Add([int]$l.LocalPort) }
-        }
-    }
-    Write-Info "MuMu 进程监听的高位端口: $($candidates -join ', ')"
-} else {
-    Write-Info "未发现 MuMu 相关进程（模拟器可能没启动）"
+# ---------- 端口收集 ----------
+function Get-MumuProcessPorts {
+    $mumuProcNames = @('MuMuVMMHeadless', 'MuMuNxDevice', 'MuMuNxMain', 'NemuHeadless', 'MuMuPlayer')
+    $mumuPids = @(Get-Process -ErrorAction SilentlyContinue |
+        Where-Object { $mumuProcNames -contains $_.ProcessName } |
+        Select-Object -ExpandProperty Id)
+    if ($mumuPids.Count -eq 0) { return @() }
+    return @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
+        Where-Object {
+            $mumuPids -contains $_.OwningProcess -and
+            $_.LocalPort -ge 5555 -and $_.LocalPort -le 17000
+        } |
+        Select-Object -ExpandProperty LocalPort |
+        Sort-Object -Unique)
 }
 
-# 2) 端口段扫描（MuMu 多开惯例区间）
-for ($p = $PortRangeStart; $p -le $PortRangeEnd; $p++) {
-    if (-not $candidates.Contains($p)) { $candidates.Add($p) }
+function Get-CandidatePorts {
+    $ports = [System.Collections.Generic.List[int]]::new()
+    foreach ($p in $PortCandidates) { if (-not $ports.Contains([int]$p)) { $ports.Add([int]$p) } }
+    foreach ($p in (Get-MumuProcessPorts)) { if (-not $ports.Contains([int]$p)) { $ports.Add([int]$p) } }
+    return $ports
 }
 
-# 3) 显式指定的端口优先
-if ($PortCandidates.Count -gt 0) {
-    $preferred = [System.Collections.Generic.List[int]]::new()
-    foreach ($p in $PortCandidates) { if (-not $preferred.Contains($p)) { $preferred.Add($p) } }
-    foreach ($p in $candidates) { if (-not $preferred.Contains($p)) { $preferred.Add($p) } }
-    $candidates = $preferred
-}
-
-if ($List) {
-    Write-Info "候选端口: $($candidates -join ', ')"
-    exit 0
-}
-
-# ---------- 逐个尝试连接 ----------
-# 先清理失效连接，避免 adb 里堆积 offline 设备
+# ---------- 连接与服务校验 ----------
 & $Adb devices 2>$null | Select-Object -Skip 1 | Where-Object { $_ -match 'offline' } | ForEach-Object {
     $serial = ($_ -split '\s+')[0]
     & $Adb disconnect $serial 2>$null | Out-Null
 }
 
-$connected = $null
-foreach ($port in $candidates) {
-    $target = "127.0.0.1:$port"
-    $out = & $Adb connect $target 2>&1 | Out-String
-    if ($out -notmatch 'connected to') { continue }
-
-    # connect 成功不代表设备可用（可能是别的东西占着端口），确认 state=device
-    Start-Sleep -Milliseconds 250
-    $state = (& $Adb -s $target get-state 2>&1 | Out-String).Trim()
-    if ($state -eq 'device') {
-        $connected = $target
-        Write-Info "已连接: $target"
-        break
-    } else {
+function Connect-FirstPort([System.Collections.Generic.List[int]]$ports) {
+    foreach ($port in $ports) {
+        $target = "127.0.0.1:$port"
+        $state = (& $Adb -s $target get-state 2>$null | Out-String).Trim()
+        if ($state -eq 'device') { return $target }
+        $out = (& $Adb connect $target 2>$null | Out-String)
+        if ($out -notmatch 'connected to') { continue }
+        Start-Sleep -Milliseconds 250
+        $state = (& $Adb -s $target get-state 2>$null | Out-String).Trim()
+        if ($state -eq 'device') { return $target }
         & $Adb disconnect $target 2>$null | Out-Null
+    }
+    return $null
+}
+
+# 校验目标设备是否装了 Calm（大包安装/未安装时 pm 会慢一点，容忍）
+function Test-CalmPackage([string]$serial) {
+    $pkgs = (& $Adb -s $serial shell "pm list packages" 2>$null | Out-String)
+    return $pkgs -match [regex]::Escape($Package)
+}
+
+# 探测已连接设备里装了 Calm 的那个
+function Find-ConnectedCalmDevice {
+    $devices = & $Adb devices 2>$null | Select-Object -Skip 1 | Where-Object { $_ -match '^(\S+)\s+device' } |
+        ForEach-Object { ($_ -split '\s+')[0] } | Where-Object { $_ -match '^(127\.0\.0\.1|localhost):' }
+    foreach ($d in $devices) {
+        if (Test-CalmPackage $d) { return $d }
+    }
+    return $null
+}
+
+# 列出 MuMu 实例索引
+function Get-MumuInstanceIndexes {
+    if (-not (Test-Path $MuMuCli)) { return @() }
+    $json = (& $MuMuCli info --vmindex all 2>$null | Out-String)
+    if (-not $json.Trim().StartsWith("{")) { return @() }
+    $obj = $json | ConvertFrom-Json
+    return @($obj.PSObject.Properties.Name | Sort-Object)
+}
+
+# 启动指定实例并等它有 adb 连接（返回 serial 或 $null）
+function Launch-And-Wait([int]$idx) {
+    Write-Info "拉起实例 $idx …"
+    (& $MuMuCli control --vmindex $idx launch 2>$null | Out-String) | Out-Null
+    $deadline = (Get-Date).AddSeconds($LaunchTimeoutSec)
+    while ((Get-Date) -lt $deadline) {
+        Start-Sleep -Seconds 4
+        $cand = Get-CandidatePorts
+        if ($cand.Count -gt 0) {
+            $dev = Connect-FirstPort $cand
+            if ($dev) { return $dev }
+        }
+    }
+    return $null
+}
+
+function Stop-Instance([int]$idx) {
+    (& $MuMuCli control --vmindex $idx shutdown 2>$null | Out-String) | Out-Null
+}
+
+if ($List) {
+    Write-Info "MuMu 进程监听端口: $((Get-MumuProcessPorts) -join ', ')"
+    Write-Info "候选端口: $((Get-CandidatePorts) -join ', ')"
+    Write-Info "实例索引: $((Get-MumuInstanceIndexes) -join ', ')"
+    exit 0
+}
+
+# ---------- 第一轮：探测 ----------
+Write-Info "探测中…"
+$connected = Find-ConnectedCalmDevice
+if ($connected) {
+    Write-Info "已连接（且装了 $Package）: $connected"
+} else {
+    # 端口没连上时，先试进程端口
+    $cand = Get-CandidatePorts
+    if ($cand.Count -gt 0) {
+        $dev = Connect-FirstPort $cand
+        if ($dev -and (Test-CalmPackage $dev)) {
+            $connected = $dev
+            Write-Info "已连接: $dev"
+        } elseif ($dev) {
+            Write-Info "已连接 $dev 但未装 $Package，继续找…"
+            & $Adb disconnect $dev 2>$null | Out-Null
+        }
     }
 }
 
+# ---------- 第二轮：拉起装了 Calm 的实例 ----------
+if (-not $connected -and $AutoLaunch) {
+    if (-not (Test-Path $MuMuCli)) {
+        Write-Error "未探测到可用模拟器，且找不到 mumu-cli: $MuMuCli"
+        exit 1
+    }
+    $indexes = if ($VmIndex -ge 0) { @($VmIndex) } else { Get-MumuInstanceIndexes }
+    if ($indexes.Count -eq 0) {
+        Write-Error "未能读取 MuMu 实例列表（mumu-cli info 无输出）"
+        exit 1
+    }
+    # 优先上次成功的实例（记住哪个装了 Calm），再遍历兜底
+    $lastIdx = $null
+    if (Test-Path $StateFile) {
+        $raw = (Get-Content $StateFile -Raw -ErrorAction SilentlyContinue)
+        if ($raw -and $raw.Trim() -match '^\d+$') { $lastIdx = [int]$raw.Trim() }
+    }
+    if ($lastIdx -ne $null -and ($indexes -contains $lastIdx)) {
+        $indexes = @($lastIdx) + @($indexes | Where-Object { $_ -ne $lastIdx })
+        Write-Info "优先尝试上次装 $Package 的实例: $lastIdx"
+    }
+    Write-Info "按顺序尝试实例: $($indexes -join ', ')"
+
+    foreach ($idx in $indexes) {
+        $dev = Launch-And-Wait $idx
+        if (-not $dev) {
+            Write-Info "实例 $idx 启动超时，跳过"
+            Stop-Instance $idx
+            continue
+        }
+        if (Test-CalmPackage $dev) {
+            $connected = $dev
+            Write-Info "实例 $idx 已装 $Package，连接: $dev"
+            try { Set-Content -Path $StateFile -Value "$idx" -Encoding ASCII -NoNewline } catch { }
+            break
+        }
+        Write-Info "实例 $idx 未装 $Package，关闭后继续"
+        & $Adb disconnect $dev 2>$null | Out-Null
+        Stop-Instance $idx
+    }
+}
+
+# ---------- 结果 ----------
 if (-not $connected) {
-    Write-Error "未找到可用的 MuMu 模拟器。请确认模拟器已启动；" +
-        "若监听端口不在 $PortRangeStart-$PortRangeEnd，用 -PortCandidates <端口> 指定。"
+    Write-Error ("未找到装了 $Package 的 MuMu 实例（已探测+尝试拉起，" +
+        "超时 ${LaunchTimeoutSec}s/实例）。可手动启动目标实例后重试。")
     exit 1
 }
 
-# 输出序列号（-Quiet 时只有这一行，方便 other 脚本 $dev = & .\mumu-adb.ps1 -Quiet）
 if ($Quiet) {
     Write-Output $connected
 } else {

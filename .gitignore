@@ -35,3 +35,6 @@ keystore.properties
 # QA 回归用的大文件（运行时生成，不入库）
 scripts/qa-fixtures/big.bin
 scripts/qa-fixtures/*.log
+
+# MuMu 实例记忆（mumu-adb.ps1 运行时生成，各机不同，不入库）
+scripts/.mumu-calm-instance

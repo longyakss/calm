@@ -2,6 +2,7 @@ package com.example.calm.media
 
 import com.example.calm.ui.icons.CalmIcons
 import com.example.calm.core.Formatters
+import com.example.calm.PiPState
 
 import android.app.Activity
 import android.content.ComponentName
@@ -648,7 +649,8 @@ fun CalmVideoPlayerScreen(
 
         // 4. 顶部与底部交互控制浮层
         AnimatedVisibility(
-            visible = showControls,
+            // PiP 态隐藏播放器自身控制栏：系统小窗只显示视频画面（定版 #9）
+            visible = showControls && !PiPState.inPip,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
