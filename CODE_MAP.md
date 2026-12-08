@@ -84,7 +84,8 @@
 | 文件管理器主界面 | `files/FileManagerScreen.kt` | `FileManagerScreen()`(:65)、`FileRow()`、`CategoryRow()`、`fileCategories()`、`scanCategory()` |
 | 打开分发（类型判断） | `files/FileManagerScreen.kt` | **`dispatch()`(:106)** — PDF→`pdfView`；小说格式（含 epub/jar）→`onOpenNovel`；压缩包→免解压预览；音视频/图片 |
 | 长按操作菜单 | `files/FileManagerScreen.kt` | **`FileActionSheet()`(:1439)**、`actionTarget`(:99)、`propRow()`、`mimeOf()`、`dirSize()`、`shareFile()` |
-| 复制/移动 | `files/FileManagerScreen.kt` | `pasteFile()`(:1327)、`ClipboardState` |
+| 复制/移动 | `files/FileManagerScreen.kt` | `pasteFile()`（internal，可单测）、`ClipboardState`、`ConflictAction`(覆盖/跳过/重命名/全部覆盖/全部跳过)；**覆盖 = 先落临时名 `.calm-tmp`、复制成功后再替换**，同目录复制+覆盖直接视为完成；单测 `PasteConflictTest` |
+| 目录列表滚动位置 | `files/FileManagerScreen.kt` | `dirListState` + `scrollToTopPending`：目录/搜索词变化后等新列表加载完再回顶（刷新不回顶） |
 | 压缩包引擎 | `files/ArchiveHelper.kt` | `listEntries()`、`countImageEntries()`、`extractEntry()`、`readTextEntry()`、`extractAll()`、`zipFiles()`、`archiveExtensions`(:18) |
 | 压缩包预览界面 | `files/FileManagerScreen.kt` | `ArchiveBrowserOverlay()`(:819)、`ArchiveImagePager()`(:982) |
 | PDF 查看器 | `files/PdfViewerScreen.kt` | `PdfViewerOverlay()`(:54)、`ZoomablePdfPage()`(:145，`ContentScale.Fit`) |
@@ -104,7 +105,7 @@
 | 小说阅读界面 | `reader/NovelReaderScreen.kt` | `NovelReaderScreen()`(docx/pptx 分流 Office 阅读器;epub 顶栏「原版/纯文本」切换 EpubReaderScreen)、`loadChapter()`、`startTtsForChapter()`、`TtsSourcePanel()`。**入口按钮**:顶栏 目录/书签列表/原版;底栏 上一章·听书·书签·页码·下一章·听书设置;底栏上方段内进度 Slider。**布局**:顶/底浮动栏实测高度(`onSizeChanged`)→正文 `contentPadding`，保证章首章末可滚出栏外；切章 `scrollToItem(0)` 回顶；**点正文收起/弹出顶底栏**(`barsVisible` + `AnimatedVisibility`) |
 | 正文渲染 / 排版面板 | `reader/UnifiedTextReaderView.kt` | `UnifiedTextReaderView()`(参数含 listState/markedParagraphs/onMark 书签回调/contentPadding 上下安全区)、长按段落浮条(翻译/AI解释/复制/书签;`ParagraphActionBar` 锚定在被按段落上方(上方放不下贴下方,受 contentPadding 约束);`onTap` 点正文回调;`LocalTextToolbar` 置空屏蔽系统复制气泡)、`ReaderStyleSheet()`、`rememberReaderTypeface()`、`ReaderTextActionDialog`；`resetScrollKey` 变化时回到顶部 |
 | 排版模型 / 持久化 | `reader/ReaderStyle.kt` | `ReaderStyle`、`ReaderSkin`、`ReaderScene`(NOVEL/WEB/RSS)、`ReaderSettings.styleFlow/load/save` |
-| 书架 / 进度 | `reader/BookshelfScreen.kt` | `BookshelfStore.addBook/removeBook/updateProgress`、`BookshelfScreen()` 三 Tab(小说/漫画/文档,PDF 归文档);进度 存 lastChapter(章)/lastPosition(页) |
+| 书架 / 进度 | `reader/BookshelfScreen.kt` | `BookshelfStore.addBook/removeBook/updateProgress`、**`touchBook(path, name)`**（打开书时按 path 或内容指纹对齐条目，改名/移动则原地更新路径；`MainActivity.openBookOnShelf` 统一调用，漫画/小说共用）、`BookshelfScreen()` 三 Tab(小说/漫画/文档,PDF 归文档);进度 存 lastChapter(章)/lastPosition(页)。**入架入口**：书架右上⋮ → 添加本地电子书/文档/漫画；从文件管理打开是临时阅读，不入架但书已在架上时进度照常续 |
 | 漫画阅读 | `reader/comic/ComicReaderScreen.kt` | `ComicReaderScreen()`(:76)、`ComicPage`、`ComicMode`、`WebtoonPager()`、`PagedPager()`、`ComicPageImage()`、`renderPdfPageToCache()` |
 | 进度云同步 | `reader/CloudSync.kt` | `CloudSync.push/pullAndMerge/configFlow`(WebDAV);入口:书架右上⋮→进度云同步 |
 | EPUB 原版排版 | `reader/EpubReaderScreen.kt` | `EpubReaderScreen()`：WebView 按目录条目渲染章节（一章可含多个 spine 文件，续章在 `onPageFinished` 用 base64→UTF-8 插入）；章列表用 AtomicReference 避免重组；标题/页码与纯文本模式一致；插图失败占位；入口：小说阅读器顶栏「原版」 |
@@ -155,6 +156,9 @@
 | **崩溃上报** | `core/CrashReporter.kt` | `install()`（全局 handler）、`latestReport()`、`allReports()`、`clearAll()` |
 | **外部输入防御** | 规则见 `ARCHITECTURE.md` #8.5（三条硬规则强制）；原 `core/SafeIO.kt` 已于 2026-12-01 删除，落地在各模块（下载 Worker 镜像轮换 / ScriptMarket 三级镜像 / RSS 实例容错） |
 | **免责声明文案** | `core/Disclaimer.kt` | `DISCLAIMER_TEXT`（设置页 + 脚本市场共用） |
+| **应用级远程配置** | `core/RemoteConfig.kt` | `initRemoteConfig()`（CalmApp 启动：先 `loadCached` 再后台 `refresh`）、`current()/currentOrDefault()`、`parse()`（单字段容错）；数据源 `calm-scripts/config.json`（字段说明见该仓库 README）；消费方：`GithubDirect`（镜像）、`RssReaderScreen`（RSSHub 实例）、`AdBlockRulesDialog`（订阅源）、`YouTubeResolver`/`BilibiliResolver`（`featureFlags`） |
+| **Flow 订阅约定** | `core/RememberFlow.kt` | `rememberFlow(context, keys...) { Store.xxxFlow(it) }`：订阅「按 Context 创建的 Flow」一律走它，不要直接 `.collectAsState`（每次重组会重订阅并可能漏掉写入通知） |
+| **网页翻译（双语离线）** | `plugins/WebPageTranslator.kt` + `assets/js/translate_collect.js` / `translate_restore.js` | 入口：网页右上⋮ → 页面工具 → 双语离线翻译；`WebTranslateSheet()`、`runTranslate()`（返回失败段数）、`BatchText.batch/aligned/split`、`buildInjectJs()`。**采集端给每个段落打 `data-calm-tid`，注入端按标记找节点**，两边必须用同一批节点；`translatedTabs` 记已翻译的标签页，供重开面板后「恢复原文」 |
 | **主页快捷条** | `MainActivity.kt` | `HomePageContent(onOpenModule=...)` |
 | **下载中心进入意图** | `downloader/DownloadManagerScreen.kt` | `DownloadCenterEntry.requestTab()/consumeInitialTab()` |
 | 全屏播放器 | `media/CalmVideoPlayerScreen.kt` | `CalmVideoPlayerScreen()`(:80)、`parseVideoQualities()`、`applyVideoQuality()`、`onPlayerError`（诊断+降画质重试）、`preflightWarning` 预警条 |
@@ -180,5 +184,7 @@
 | JVM 单元测试 | `app/src/test/java/com/example/calm/reader/novel/BookParserTest.kt` | TXT 编码/NUL/章节、EPUB spine、扩展名；`./gradlew :app:testDebugUnitTest` |
 | JVM 单元测试（文件类型） | `app/src/test/java/com/example/calm/core/FileTypesTest.kt` | 扩展名判定、`mpd` 可分类不可播放、下载目录归类、`sanitizeName`、`naturalCompare` 与旧实现逐位等价 |
 | 设备测试 | `app/src/androidTest/java/com/example/calm/reader/novel/OfficeParserTest.kt` | DOCX/PPTX 解析（需 Android XmlPullParser）；`./gradlew :app:connectedDebugAndroidTest`（**跑完会卸载 app**） |
+| JVM 单元测试（粘贴冲突） | `app/src/test/java/com/example/calm/files/PasteConflictTest.kt` | 覆盖不丢文件：同目录覆盖保留原件 / 跨目录覆盖无临时残留 / 目录整树替换 / 重命名加序号 / 跳过 / 移动 / 源缺失时旧文件保留 |
+| JVM 单元测试（翻译批次） | `app/src/test/java/com/example/calm/plugins/BatchTextTest.kt` | 分批合并、段数对齐判定 `aligned()`、注入脚本必须按 `data-calm-tid` 找节点 |
 | UI 操作原语 | `calm/scripts/adb-ui.sh` | `tap/long(motionevent)/swipe/text/key/dump/find/has/wait/shot/start/stop` |
 | UI 回归 | `calm/scripts/ui-regress.sh` | 16 项断言；`--unit` 先跑单元测试，`--build` 先构建安装，`--all` 全量 |

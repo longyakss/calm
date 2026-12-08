@@ -351,13 +351,20 @@ OpenAI 兼容接口（Ollama 同此路径）：配置 baseUrl/apiKey/model/系�
 4. 用户脚本注入用 `evaluateJavascript`，**不要用** `loadUrl("javascript:")`（`%`/`#` 会被截断）。
 5. 编译坑先查 `docs/rules/Calm-开发方案.md` 与 `docs/rules/Calm-踩坑经验.md`。
 6. **叠在内容区上面的整页覆盖层，根节点必须带 pointer-input**：统一用 `Modifier.blockTouchPassthrough()`（`ui/TouchIsolation.kt`）。Compose 命中测试会跳过没有 pointer-input 的布局，覆盖层里只有进度圈 / 文字的区域会被点击穿透到同一 Box 后面的兄弟节点（2026-12-03「加载中点屏幕触发浏览器打开网页」即此因）。
+7. **订阅「按 Context 创建的 Flow」必须用 `rememberFlow`**（`core/RememberFlow.kt`）：`rememberFlow(context, 其他入参) { Store.xxxFlow(it) }.collectAsStateWithLifecycle(初值)`。`Store.xxxFlow(context)` 每次调用返回新对象，直接 `.collectAsState` 等于每次重组都取消并重订阅，重订阅窗口里落地的写入会丢通知、界面停在旧值（2026-12-08 实测：书架删除条目约 1/3 概率不消失）。给流加调试运算符也要放在 `rememberFlow { }` 里面。
+8. **网页翻译的采集端与注入端是同一批节点**：`translate_collect.js` 给每个段落打 `data-calm-tid=<序号>`，`buildInjectJs()` 按标记找节点。改其中一端必须同步看另一端——凡是「A 处收集、B 处按顺序消费」，顺序就是隐式契约，靠标记对齐而不是两边各数一遍。另外合并分批的分隔符 `%%` 会被离线模型改写（吃掉换行等），每批必须先 `BatchText.aligned()` 校验段数，不一致逐段兜底。
+9. **打开书一律走 `openNovel` / `openComic`**（内部 `openBookOnShelf` → `BookshelfStore.touchBook`）：已在书架上的书续它的进度，文件改名/移动时条目路径原地更新。不要在别处直接 `addBook`——它是「删旧加新」，会清掉进度。从文件管理打开是临时阅读：不新增条目，但书已在架上时进度照常续并回写。
 
 **已知问题 / 待清理**
 5. 压缩包支持仅 zip 系（zip/cbz/jar/epub）与 PDF 页，**不支持 rar/7z 免解压**（即功能清单 #2）。
 6. **PDF 清晰度低于 WPS**（2026-12-01 用户实测）：Calm 用 `PdfRenderer` 以 **2x 固定倍率**渲染 + JPEG 90 存盘，低倍率下文字发糊；WPS 按屏幕 DPI 与缩放级别动态渲染（分辨率随缩放提升、用 LCD 子像素渲染）。候选改进：按 `displayMetrics.density` 计算倍率（通常需 2.5~3.5x）、改 `RENDER_MODE_FOR_PRINT`/`LCD`、提高 JPEG 质量或改 PNG、缩放时按当前倍率重渲。涉及 `files/PdfViewerScreen.kt:renderPdfPageToCacheFile` 与 `reader/comic/ComicReaderScreen.kt:renderPdfPageToCache`（**两处需同步改**）。
 7. **EPUB 单章仍无法完整查看** ✅ 已修复（2026-12-02）：`EpubReaderScreen` 原先按 spine 单文件加载，一章拆多个 xhtml 时只见片段。现改为按 NCX/nav 目录条目聚合：一个目录条目 = 一章，其 href 到下一个目录条目之间的全部文件合并渲染（`BookParser.extractEpubForWebView` 返回 `EpubViewChapter(title, files)`），章节数/标题/序号与纯文本模式一致；顺带修了嵌套 navPoint 解析（父节点吞第一个子节点，曾丢 8 条目录）。
-8. **UA 净化漏删末尾 `wv` 标记**（2026-12-02 发现，**待修**）：`identity/IdentityManager.kt:sanitizedDefaultUa` 只做 `.replace("; wv", "")`，但 Android 10+ 主流 WebView UA 形态是 `... Safari/537.36 wv`（**空格**分隔，非分号），导致 `wv` 标记在相当一部分设备上**未被剥离**——而该功能的用途正是避免站点识别 WebView 后降级（踩坑经验 #2 记录轻小说文库正文只显示 104 字符即此因）。修复：改为同时处理 `" wv"` 与 `"; wv"` 两种形态，并补 JVM 单测（注意 `WebSettings.getDefaultUserAgent` 依赖 Android，需先做可测性重构：把默认 UA 作为参数传入）。
+8. **UA 净化漏删末尾 `wv` 标记**（2026-12-02 发现）：`identity/IdentityManager.kt:sanitizedDefaultUa` 只做 `.replace("; wv", "")`，但 Android 10+ 主流 WebView UA 形态是 `... Safari/537.36 wv`（**空格**分隔，非分号），导致 `wv` 标记在相当一部分设备上**未被剥离**——而该功能的用途正是避免站点识别 WebView 后降级（踩坑经验 #2 记录轻小说文库正文只显示 104 字符即此因）。✅ 已修复（2026-12-02，`IdentityManager.sanitizeUa` 同时处理 `" wv"` 与 `"; wv"`；本条状态 2026-12-08 补正）。
 9. **阅读器加载中点击穿透到浏览器** ✅ 已修复（2026-12-03）：阅读器是叠在浏览器内容区上面的覆盖层，`openNovel` 把子模块置回 `NONE` 后底下重新组合出网页 WebView；加载态的阅读器内容区只有一圈进度指示器、没有 pointer-input，Compose 命中测试直接跳过它，点击落到网页上（表现为「加载中点屏幕，浏览器打开网页」）。修法：`Modifier.blockTouchPassthrough()` 挂到四个阅读器根节点 + 覆盖层打开期间内容区留空（见 #2.4、#7 约束 6）。正文渲染完成后原本没漏，只是因为 `SelectionContainer` 自带的 pointerInput 碰巧盖住了。
+10. **视频下载落盘目录不统一**（2026-12-08 实测）：B 站解析下载进 `Download/视频/`，YouTube 解析下载进 `Download/Videos/`。
+11. **YouTube 下载文件名截断不对劲**（2026-12-08 实测）：标题 `…(Official Video) (4K Remaster)` 被截成 `…(O_144p.mp4`，括号内容被吃掉且没加省略。
+12. **`WebDebugBridge` receiver 泄漏**（2026-12-08 实测）：Activity 重建时系统报 `IntentReceiverLeaked`，`core/WebDebugBridge.kt:44` 注册后未注销。仅 debug 构建启用，release 不受影响。
+13. **网页翻译会翻到页面自身的 UI 文字**（如维基的「Article / Talk」页签，它们不在 `nav/header` 里）。可接受，暂不处理。
 
 > 已清理（2026-11-29）：#2 `rewriteUrl` 改按 host 匹配 `github.com` + 全部 `*.githubusercontent.com` 子域；#3 移除 `fallbackToDestructiveMigration`（缺迁移宁可崩溃也不清数据，后续加列必须配 Migration）；#4 RSS 注释改准；#7 删除 `parseDocx`/`extractDocxBlocks`/`assembleDocxChapters` 死代码及 `UnifiedTextReaderView` 的 `{{tbl:}}` 渲染分支与 `ReaderTable`（Office 文档全走 OfficeDocumentReader）。#6/#8 已被 pptx-renderer 与 ScriptMarket 覆盖，不再列为问题。
 
