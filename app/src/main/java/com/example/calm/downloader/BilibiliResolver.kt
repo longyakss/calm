@@ -26,11 +26,9 @@ object BilibiliResolver {
     private const val UA =
         "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36"
 
-    fun isBilibiliPage(url: String): Boolean =
-        url.contains("bilibili.com/video") || url.contains("b23.tv")
+    fun isBilibiliPage(url: String): Boolean = VideoUrl.isBilibili(url)
 
-    fun bvidFrom(url: String): String? =
-        Regex("(BV[A-Za-z0-9]{10})").find(url)?.groupValues?.get(1)
+    fun bvidFrom(url: String): String? = VideoUrl.bvid(url)
 
     private fun getJson(url: String): JSONObject {
         val request = Request.Builder()

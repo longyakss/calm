@@ -60,13 +60,9 @@ object YouTubeResolver {
     }
 
     /** 从任意 YouTube 页面 URL 提取 videoId */
-    fun videoIdFrom(url: String): String? =
-        Regex("[?&]v=([A-Za-z0-9_-]{11})").find(url)?.groupValues?.get(1)
-            ?: Regex("/shorts/([A-Za-z0-9_-]{11})").find(url)?.groupValues?.get(1)
-            ?: Regex("youtu\\.be/([A-Za-z0-9_-]{11})").find(url)?.groupValues?.get(1)
+    fun videoIdFrom(url: String): String? = VideoUrl.youtubeVideoId(url)
 
-    fun isYouTubePage(url: String): Boolean =
-        url.contains("youtube.com") || url.contains("youtu.be")
+    fun isYouTubePage(url: String): Boolean = VideoUrl.isYouTube(url)
 
     /** 解析（网络线程）：cookie 传入浏览器 YouTube 登录态可过 bot 校验。失败抛异常，消息面向用户 */
     suspend fun resolve(videoId: String, cookie: String? = null): Resolved = withContext(Dispatchers.IO) {

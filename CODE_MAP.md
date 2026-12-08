@@ -69,8 +69,9 @@
 | 分段规划 | `downloader/Segments.kt` | `Segment`、`SegmentCodec.planLayout/encode/decode` |
 | m3u8 | `downloader/M3u8Downloader.kt` | `downloadTo()`(:49)、`downloadSegment()`、`parseSegments`、`parseKeyTag` |
 | Metalink | `downloader/Metalink.kt` | `MetalinkParser.parse()`、`expandIfMetalink()` |
-| YouTube 解析 | `downloader/YouTubeResolver.kt` | `isYouTubePage()`、`videoIdFrom()`、`resolve()`、`init()` |
-| B 站解析 | `downloader/BilibiliResolver.kt` | `isBilibiliPage()`、`bvidFrom()`、`resolve()` |
+| YouTube 解析 | `downloader/YouTubeResolver.kt` | `isYouTubePage()`、`videoIdFrom()`（两者委托 `VideoUrl`）、`resolve()`、`init()` |
+| B 站解析 | `downloader/BilibiliResolver.kt` | `isBilibiliPage()`、`bvidFrom()`（两者委托 `VideoUrl`）、`resolve()` |
+| **URL 识别（共用）** | `downloader/VideoUrl.kt` | `host()`、`isHostOf()`（按主机名判定，避免伪装域名与大小写问题）、`isBilibili()`、`isYouTube()`、`bvid()`、`youtubeVideoId()` |
 | 数据层 | `downloader/DownloadEntity.kt` / `DownloadDao.kt` / `DownloadDatabase.kt` | `DownloadEntity`、`DownloadDao`、`@Database(version=6)` + MIGRATION_3_4/4_5/5_6 |
 | 下载中心界面 | `downloader/DownloadManagerScreen.kt` | `DownloadCenterScreen()`(:47)、`DownloadItemRow()`、`BatchDeleteDialog()`、`isPlayable()`、`openFileWithSystem()` |
 | 保活检查 | `downloader/KeepAliveStatusSheet.kt` | `KeepAliveStatusSheet()`、`checkBattery()`、`checkAccessibility()` |
@@ -186,5 +187,6 @@
 | 设备测试 | `app/src/androidTest/java/com/example/calm/reader/novel/OfficeParserTest.kt` | DOCX/PPTX 解析（需 Android XmlPullParser）；`./gradlew :app:connectedDebugAndroidTest`（**跑完会卸载 app**） |
 | JVM 单元测试（粘贴冲突） | `app/src/test/java/com/example/calm/files/PasteConflictTest.kt` | 覆盖不丢文件：同目录覆盖保留原件 / 跨目录覆盖无临时残留 / 目录整树替换 / 重命名加序号 / 跳过 / 移动 / 源缺失时旧文件保留 |
 | JVM 单元测试（翻译批次） | `app/src/test/java/com/example/calm/plugins/BatchTextTest.kt` | 分批合并、段数对齐判定 `aligned()`、注入脚本必须按 `data-calm-tid` 找节点 |
+| JVM 单元测试（下载分段 / Metalink / URL / 限速） | `app/src/test/java/com/example/calm/downloader/` | `SegmentsTest`（布局与编解码）、`MetalinkParserTest`（优先级排序与容错）、`VideoUrlTest`（按主机名识别）、`DownloadSpeedLimitTest`（令牌桶纯计算 `plan()`） |
 | UI 操作原语 | `calm/scripts/adb-ui.sh` | `tap/long(motionevent)/swipe/text/key/dump/find/has/wait/shot/start/stop` |
 | UI 回归 | `calm/scripts/ui-regress.sh` | 16 项断言；`--unit` 先跑单元测试，`--build` 先构建安装，`--all` 全量 |
