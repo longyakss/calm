@@ -77,4 +77,30 @@ class BatchTextTest {
         val batch = BatchText.batch(texts).single()
         assertEquals(listOf("甲", "乙", "丙"), batch.sources)
     }
+
+    @Test
+    fun aligned_matchesSourceCount() {
+        assertTrue(BatchText.aligned("翻甲" + BatchText.SEP + "翻乙" + BatchText.SEP + "翻丙", listOf("甲", "乙", "丙")))
+        // 单段批次没有分隔符，也算对齐
+        assertTrue(BatchText.aligned("翻甲", listOf("甲")))
+    }
+
+    @Test
+    fun aligned_separatorMergedByModel_isRejected() {
+        // 模型把两段并成一段 / 吃掉一段 → 段数不等 → 不能按下标对位
+        assertTrue(!BatchText.aligned("翻甲翻乙", listOf("甲", "乙")))
+        assertTrue(!BatchText.aligned("翻甲" + BatchText.SEP + "翻乙", listOf("甲", "乙", "丙")))
+        assertTrue(!BatchText.aligned("翻甲" + BatchText.SEP + BatchText.SEP + "翻丙", listOf("甲", "乙", "丙")))
+    }
+
+    @Test
+    fun injectJs_targetsCollectedMarkers_notLeafNodeOrder() {
+        // 回归：注入端必须按采集时打的 data-calm-tid 找节点，不得另数一套叶子节点下标
+        val js = buildInjectJs(listOf("译文一", "译文<b>二</b>"))
+        assertTrue(js.contains("[data-calm-tid]"))
+        assertTrue(!js.contains("childElementCount===0"))
+        // 译文经 Base64 传入，含 HTML 也不会被当成标签执行
+        assertTrue(!js.contains("<b>"))
+        assertTrue(js.contains("atob("))
+    }
 }

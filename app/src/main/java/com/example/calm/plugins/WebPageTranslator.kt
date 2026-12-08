@@ -78,13 +78,31 @@ internal object BatchText {
         return batches
     }
 
-    /** 把一批翻译结果按 [SEP] 拆回段落列表；数量不足时用原文兜底补足（失败可见的降级）。 */
+    /**
+     * 拆分用的分隔符识别：比 [SEP] 宽松——离线模型可能把换行吃掉、把半角 `%` 写成全角、
+     * 或多吐一个 `%`，只认 `\n%%\n` 字面量的话一批都拆不回来。
+     */
+    private val SEP_RE = Regex("""\s*[％%]{2,}\s*""")
+
+    private fun parts(batchResult: String): List<String> = batchResult.split(SEP_RE).map { it.trim() }
+
+    /** 一批结果里识别出的段数（供诊断）。 */
+    fun partCount(batchResult: String): Int = parts(batchResult).count { it.isNotEmpty() }
+
+    /** 把一批翻译结果按分隔符拆回段落列表；数量不足时用原文兜底补足（失败可见的降级）。 */
     fun split(batchResult: String, original: List<String>): List<String> {
-        val parts = batchResult.split(SEP).map { it.trim() }
+        val parts = parts(batchResult)
         return original.mapIndexed { i, orig ->
             parts.getOrNull(i)?.takeIf { it.isNotEmpty() } ?: orig
         }
     }
+
+    /**
+     * 模型返回的段数是否与原文一致。
+     * 不一致时 [split] 按下标对位就是整批错位——调用方应先用它判断，
+     * 不一致则不要用这批结果（逐段兜底或保留原文）。
+     */
+    fun aligned(batchResult: String, original: List<String>): Boolean = partCount(batchResult) == original.size
 }
 
 private fun langCodeToOption(code: String): String? = when (code) {
@@ -138,31 +156,42 @@ suspend fun translateTextToChinese(text: String): String? = kotlinx.coroutines.w
     }
 }
 
-/** 双语对照注入：原文节点下方插入淡色译文（按索引对齐） */
-private fun buildInjectJs(translations: List<String>): String {
+/**
+ * 双语对照注入：译文插到原文段落旁边。
+ *
+ * 按 translate_collect.js 打的 `data-calm-tid` 标记找节点，**不按选择器顺序数下标**。
+ * 2026-12-08 回归：这里原先用 `p,h1-6,li,span` +「无子元素的叶子节点」另数一套下标，
+ * 与采集端（块级段落、含内联链接）根本不是同一批节点，译文整体错位到页面工具栏上。
+ * 现在节点在采集时就定死：标记在、序号对得上才插入；页面在翻译期间被改写导致标记丢失的段落直接跳过。
+ *
+ * - p / h1-6 / blockquote：译文作为独立块插在原文后面
+ * - td / th / li / dd / dt / figcaption：译文追加到该元素内部（在表格单元格后面插兄弟节点会被浏览器挪到表格外）
+ * - 译文与原文相同（该批翻译失败、回落了原文）则不插，避免出现一行重复的原文
+ */
+internal fun buildInjectJs(translations: List<String>): String {
     val arr = JSONArray()
     translations.forEach { arr.put(it) }
-    val encoded = android.util.Base64.encodeToString(
-        arr.toString().toByteArray(Charsets.UTF_8),
-        android.util.Base64.NO_WRAP
-    )
+    // java.util.Base64 (API 26+, minSdk 26): android.util.Base64 is not stubbed in JVM unit tests
+    val encoded = java.util.Base64.getEncoder().encodeToString(arr.toString().toByteArray(Charsets.UTF_8))
     return "javascript:(function(){" +
         "var texts=JSON.parse(decodeURIComponent(escape(atob('$encoded'))));" +
-        "var idx=0;" +
-        "document.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,span').forEach(function(el){" +
+        "var INSIDE=/^(TD|TH|LI|DD|DT|FIGCAPTION)$/;" +
+        "var norm=function(s){return (s||'').replace(/\\s+/g,' ').trim();};" +
+        "document.querySelectorAll('[data-calm-tid]').forEach(function(el){" +
         "if(el.closest('.calm-trans'))return;" +
-        "var t=(el.childElementCount===0?el.textContent:'').trim();" +
-        "if(t&&t.length>0&&t.length<500){" +
-        "var i=idx++;" +
-        "if(i<texts.length&&texts[i]&&texts[i]!==t){" +
+        "var i=parseInt(el.getAttribute('data-calm-tid'),10);" +
+        "if(!(i>=0&&i<texts.length))return;" +
+        "var t=norm(texts[i]);if(!t||t===norm(el.innerText||el.textContent||''))return;" +
         "var d=document.createElement('div');" +
         "d.className='calm-trans';" +
+        "d.setAttribute('data-calm-for',String(i));" +
         "d.style.color='#7aa7c7';" +
         "d.style.fontSize='0.9em';" +
         "d.style.margin='2px 0';" +
-        "d.textContent=texts[i];" +
-        "el.insertAdjacentElement('afterend',d);" +
-        "}}});})();"
+        "d.textContent=t;" +
+        "if(INSIDE.test(el.tagName))el.appendChild(d);" +
+        "else el.insertAdjacentElement('afterend',d);" +
+        "});})();"
 }
 
 /**
@@ -181,7 +210,9 @@ fun WebTranslateSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
     var selectedSource by remember { mutableStateOf("auto") } // auto 或语言码，默认自动检测
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var translated by remember { mutableStateOf(false) }
+    // 已翻译的标签页记在面板之外：翻译成功后面板会关闭，若用面板内 remember，
+    // 重开时恒为 false，「恢复原文」按钮永远是禁用的（2026-12-08 回归发现）
+    val translated = tab != null && tab.id in translatedTabs
 
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
@@ -206,16 +237,20 @@ fun WebTranslateSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
             }
             scope.launch {
                 status = if (selectedSource == "auto") "正在检测语言…" else "正在下载离线语言包…"
-                val ok = withContextWrapper {
+                val failedParagraphs = withContextWrapper {
                     runTranslate(tab.webView!!, texts, selectedSource) { s -> status = s }
                 }
                 busy = false
-                if (ok) {
-                    translated = true
-                    toast("翻译完成（${texts.size} 段）")
-                    onDismiss()
-                } else {
+                if (failedParagraphs < 0) {
                     toast("翻译失败：请检查网络后重试")
+                } else {
+                    tab?.let { if (it.id !in translatedTabs) translatedTabs.add(it.id) }
+                    // 面板随即关闭，段落失败只能靠 Toast 让用户看见（原先只写进面板状态，没人看得到）
+                    toast(
+                        if (failedParagraphs > 0) "翻译完成，$failedParagraphs 段失败已保留原文（共 ${texts.size} 段）"
+                        else "翻译完成（${texts.size} 段）"
+                    )
+                    onDismiss()
                 }
             }
         }
@@ -225,7 +260,7 @@ fun WebTranslateSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
         tab?.webView?.let {
             it.evaluateJavascript(Assets.loadJsCached(it.context, "translate_restore.js"), null)
         }
-        translated = false
+        tab?.let { translatedTabs.remove(it.id) }
         toast("已恢复原文")
     }
 
@@ -291,13 +326,16 @@ fun WebTranslateSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
     }
 }
 
-/** 执行翻译流程：模型下载 → 批量翻译 → 双语注入 */
+/**
+ * 执行翻译流程：模型下载 → 批量翻译 → 双语注入。
+ * 返回翻译失败的批数（0 = 全部成功）；模型下载失败等整体失败返回 -1。
+ */
 private suspend fun runTranslate(
     webView: android.webkit.WebView,
     texts: List<String>,
     sourceCode: String,
     onStatus: (String) -> Unit
-): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+): Int = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
     runCatching {
         // 1. 确定源语言
         val sourceLang = if (sourceCode == "auto") {
@@ -331,39 +369,49 @@ private suspend fun runTranslate(
         }
         if (!modelReady) {
             translator.close()
-            return@withContext false
+            return@withContext -1
         }
 
-        // 4. 批量翻译：多段合并成批（%% 分隔）一次 translate，再拆回（P1 消除逐条无上下文）
+        // 4. 翻译：多段合并成批（%% 分隔）一次 translate，再拆回（段间互为上下文）。
+        //    离线模型不保证原样保留分隔符——段数对得上才用整批结果；对不上就逐段兜底，
+        //    宁可慢也绝不下标错位（2026-12-08 回归：此前硬按下标拆，译文整批串位）
+        suspend fun translateOne(text: String): String? = suspendCancellableCoroutine { cont ->
+            translator.translate(text)
+                .addOnSuccessListener { cont.resume(it) }
+                .addOnFailureListener { cont.resume(null) }
+        }
         val batches = BatchText.batch(texts)
         val results = mutableListOf<String>()
-        var failedBatches = 0
+        var failedParagraphs = 0
+        var alignedBatches = 0
         batches.forEach { batch ->
             onStatus("翻译中 ${results.size + 1}/${texts.size}")
-            val translated = suspendCancellableCoroutine { cont ->
-                translator.translate(batch.text)
-                    .addOnSuccessListener { cont.resume(it) }
-                    .addOnFailureListener { cont.resume(null) }  // null = 本批失败
-            }
-            if (translated == null) {
-                failedBatches++
-                results.addAll(batch.sources) // 失败回落原文（后续 onStatus 提示）
-            } else {
+            val translated = translateOne(batch.text)
+            if (translated != null && BatchText.aligned(translated, batch.sources)) {
+                alignedBatches++
                 results.addAll(BatchText.split(translated, batch.sources))
+            } else {
+                android.util.Log.d("CalmTranslate", "batch not aligned: src=${batch.sources.size} parts=${translated?.let { BatchText.partCount(it) }} -> per-paragraph fallback")
+                batch.sources.forEach { src ->
+                    onStatus("翻译中 ${results.size + 1}/${texts.size}")
+                    val one = translateOne(src)?.takeIf { it.isNotBlank() }
+                    if (one == null) failedParagraphs++
+                    results.add(one ?: src)   // 失败段落保留原文
+                }
             }
         }
         translator.close()
-
-        if (failedBatches > 0) {
-            onStatus("部分段落翻译失败（$failedBatches 批），已保留原文")
-        }
+        android.util.Log.d("CalmTranslate", "done: batches=${batches.size} aligned=$alignedBatches failedParagraphs=$failedParagraphs paragraphs=${texts.size}")
 
         // 5. 注入双语对照
         onStatus("正在注入译文…")
         webView.evaluateJavascript(buildInjectJs(results), null)
-        true
-    }.getOrDefault(false)
+        failedParagraphs
+    }.getOrDefault(-1)
 }
+
+/** 已注入译文的标签页 id（跨面板开关保留，「恢复原文」据此启用） */
+private val translatedTabs = androidx.compose.runtime.mutableStateListOf<Long>()
 
 private suspend fun <T> withContextWrapper(block: suspend () -> T): T =
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { block() }
