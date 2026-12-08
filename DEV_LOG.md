@@ -4,10 +4,29 @@
 > 每条包含：日期 / 做了什么 / 改了哪些文件 / 遇到什么问题与怎么解决。
 >
 > **归档规则**：超过 **30 条**时，把当季之外的条目移到 `docs/dev-log-archive/<年>-Q<季>.md`，
-> 本文件只保留最近一个季度。当前 48 条（均为 2026-11/12，本季度内），暂不归档。
+> 本文件只保留最近一个季度。当前 49 条（均为 2026-11/12，本季度内），暂不归档。
 >
 > **写什么**：为什么这样改（决策依据）、踩到的坑与解法、影响到的其他模块。
 > **不写**：逐行 diff（git 里有）、纯状态同步。
+
+## 2026-12-08｜media 第一批补测：播放失败诊断可测化 + 清晰度策略（+19 例）
+
+架构复审发现 `media`（2970 行）单测为 0。播放失败时给用户的说明全部来自
+`PlaybackDiagnostics.diagnose()`——错了会把人引向错误的处理方式（不支持 HEVC 却叫去查网络）。
+
+- **拆分 `diagnose()`**：原实现内部调 `deviceSupport()` 查解码器列表，JVM 上跑不了。拆成两层：
+  - `diagnose(error, codec)`：公开入口，行为不变，取设备能力后委托下层；
+  - `diagnose(errorCode, errorCodeName, support, currentCodec)`：纯计算，不碰 Android API；
+  - 错误码 → 类别的映射抽成 `FailureKind.fromErrorCode()`（编码是否受支持会影响归类）。
+- 测试 `PlaybackDiagnosticsTest` 15 例：五类错误的归类、建议动作（降画质 / 换播放器）、
+  HEVC 无 Main10 的专门提示、非 HEVC 不提软解码、网络错误不再与编码混淆、未知码兜底。
+- 测试 `VideoQualityPolicyTest` 4 例：每个 key 能读回、未知值 / null / 大小写不匹配都回 AUTO、key 唯一、文案非空。
+- red-green 自证：去掉「不支持编码 → CODEC_UNSUPPORTED」分支、去掉「未知编码不建议降画质」条件，
+  分别有 3 例 / 1 例变红。
+- 单测 213 → **232**。
+
+> 踩的坑：写这段 DEV_LOG 时用 `python -c "..."` 包在双引号里，反引号被 shell 当命令替换执行，
+> 写进去的是空串。**含反引号的长文本一律用 Write/Edit 工具写，别走 shell 字符串。**
 
 ## 2026-12-08｜downloader 第三批：URL 识别按主机名 + 限速令牌桶抽出纯计算（+21 例）
 

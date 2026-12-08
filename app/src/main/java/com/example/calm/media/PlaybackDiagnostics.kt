@@ -158,7 +158,38 @@ object PlaybackDiagnostics {
         CONTAINER_ERROR,
 
         /** 未知 */
-        UNKNOWN
+        UNKNOWN;
+
+        companion object {
+            /** ExoPlayer 错误码 → 类别。依赖设备是否支持当前编码：解码类错误在不支持时才算「编码不支持」 */
+            internal fun fromErrorCode(errorCode: Int, codecSupported: Boolean): FailureKind =
+                when (errorCode) {
+                    PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+                    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+                    PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+                    PlaybackException.ERROR_CODE_DECODING_FAILED ->
+                        if (codecSupported) DECODER_INIT_FAILED else CODEC_UNSUPPORTED
+
+                    PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+                    PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED ->
+                        DECODER_INIT_FAILED
+
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+                    PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
+                    PlaybackException.ERROR_CODE_IO_UNSPECIFIED ->
+                        SOURCE_ERROR
+
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+                    PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                    PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED ->
+                        CONTAINER_ERROR
+
+                    else -> UNKNOWN
+                }
+        }
     }
 
     data class Diagnosis(
@@ -182,8 +213,18 @@ object PlaybackDiagnostics {
     fun diagnose(
         error: PlaybackException,
         currentCodec: VideoCodec? = null
+    ): Diagnosis = diagnose(error.errorCode, error.errorCodeName, deviceSupport(), currentCodec)
+
+    /**
+     * 纯计算版：只依赖错误码 + 设备能力 + 当前编码，不碰 Android 解码器查询，可直接单测。
+     * [diagnose] 用它把 ExoPlayer 的 PlaybackException 翻译成用户能懂的话。
+     */
+    internal fun diagnose(
+        errorCode: Int,
+        errorCodeName: String,
+        support: CodecSupport,
+        currentCodec: VideoCodec?
     ): Diagnosis {
-        val support = deviceSupport()
         val codecSupported = when (currentCodec) {
             VideoCodec.HEVC -> support.hevc
             VideoCodec.AV1 -> support.av1
@@ -193,32 +234,7 @@ object PlaybackDiagnostics {
         }
         val codecName = currentCodec?.displayName ?: "视频"
 
-        val kind = when (error.errorCode) {
-            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
-            PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
-            PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
-            PlaybackException.ERROR_CODE_DECODING_FAILED ->
-                if (codecSupported) FailureKind.DECODER_INIT_FAILED else FailureKind.CODEC_UNSUPPORTED
-
-            PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
-            PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED ->
-                FailureKind.DECODER_INIT_FAILED
-
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
-            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
-            PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
-            PlaybackException.ERROR_CODE_IO_UNSPECIFIED ->
-                FailureKind.SOURCE_ERROR
-
-            PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
-            PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
-            PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
-            PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED ->
-                FailureKind.CONTAINER_ERROR
-
-            else -> FailureKind.UNKNOWN
-        }
+        val kind = FailureKind.fromErrorCode(errorCode, codecSupported)
 
         val (title, detail) = when {
             kind == FailureKind.CODEC_UNSUPPORTED -> {
@@ -237,7 +253,7 @@ object PlaybackDiagnostics {
                 "视频加载失败" to "可能是网络问题或链接已失效。请检查网络后重试。"
             kind == FailureKind.CONTAINER_ERROR ->
                 "视频格式不受支持" to "文件可能已损坏，或使用了不常见的封装格式。建议用其他应用打开。"
-            else -> "播放出错" to "发生了未预期的错误（${error.errorCodeName}）。可以重试，或用其他播放器打开。"
+            else -> "播放出错" to "发生了未预期的错误（$errorCodeName）。可以重试，或用其他播放器打开。"
         }
 
         return Diagnosis(

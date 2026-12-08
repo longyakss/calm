@@ -163,7 +163,7 @@
 | **主页快捷条** | `MainActivity.kt` | `HomePageContent(onOpenModule=...)` |
 | **下载中心进入意图** | `downloader/DownloadManagerScreen.kt` | `DownloadCenterEntry.requestTab()/consumeInitialTab()` |
 | 全屏播放器 | `media/CalmVideoPlayerScreen.kt` | `CalmVideoPlayerScreen()`(:80)、`parseVideoQualities()`、`applyVideoQuality()`、`onPlayerError`（诊断+降画质重试）、`preflightWarning` 预警条 |
-| **播放故障诊断** | `media/PlaybackDiagnostics.kt` | `deviceSupport()`（编码能力探测）、`codecOf()`/`codecOfFile()`（片源编码）、`diagnose()`（错误分类→用户文案）、`preflightWarning()`（打开前预警）、`logFailure()`（结构化日志） |
+| **播放故障诊断** | `media/PlaybackDiagnostics.kt` | `deviceSupport()`（编码能力探测）、`codecOf()`/`codecOfFile()`（片源编码）、`diagnose()`（错误分类→用户文案；内部分两层：公开版取设备能力，纯计算版 `diagnose(errorCode, name, support, codec)` 可单测）、`FailureKind.fromErrorCode()`、`preflightWarning()`（打开前预警）、`logFailure()`（结构化日志）。单测 `PlaybackDiagnosticsTest` |
 | 后台播放服务 | `media/CalmPlaybackService.kt` | `CalmPlaybackService`、`setAudioOnlyMode` |
 | 无障碍保活 | `service/CalmKeepAliveService.kt` | 空实现 |
 
@@ -188,5 +188,6 @@
 | JVM 单元测试（粘贴冲突） | `app/src/test/java/com/example/calm/files/PasteConflictTest.kt` | 覆盖不丢文件：同目录覆盖保留原件 / 跨目录覆盖无临时残留 / 目录整树替换 / 重命名加序号 / 跳过 / 移动 / 源缺失时旧文件保留 |
 | JVM 单元测试（翻译批次） | `app/src/test/java/com/example/calm/plugins/BatchTextTest.kt` | 分批合并、段数对齐判定 `aligned()`、注入脚本必须按 `data-calm-tid` 找节点 |
 | JVM 单元测试（下载分段 / Metalink / URL / 限速） | `app/src/test/java/com/example/calm/downloader/` | `SegmentsTest`（布局与编解码）、`MetalinkParserTest`（优先级排序与容错）、`VideoUrlTest`（按主机名识别）、`DownloadSpeedLimitTest`（令牌桶纯计算 `plan()`） |
+| JVM 单元测试（播放诊断 / 清晰度策略） | `app/src/test/java/com/example/calm/media/` | `PlaybackDiagnosticsTest`（五类错误归类与建议动作）、`VideoQualityPolicyTest`（设置键容错） |
 | UI 操作原语 | `calm/scripts/adb-ui.sh` | `tap/long(motionevent)/swipe/text/key/dump/find/has/wait/shot/start/stop` |
 | UI 回归 | `calm/scripts/ui-regress.sh` | 16 项断言；`--unit` 先跑单元测试，`--build` 先构建安装，`--all` 全量 |
