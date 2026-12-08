@@ -4,10 +4,59 @@
 > 每条包含：日期 / 做了什么 / 改了哪些文件 / 遇到什么问题与怎么解决。
 >
 > **归档规则**：超过 **30 条**时，把当季之外的条目移到 `docs/dev-log-archive/<年>-Q<季>.md`，
-> 本文件只保留最近一个季度。当前 44 条（均为 2026-11/12，本季度内），暂不归档。
+> 本文件只保留最近一个季度。当前 45 条（均为 2026-11/12，本季度内），暂不归档。
 >
 > **写什么**：为什么这样改（决策依据）、踩到的坑与解法、影响到的其他模块。
 > **不写**：逐行 diff（git 里有）、纯状态同步。
+
+## 2026-12-08｜架构现状度量（为复审《统一架构方案 v2》）+ 修文件列表清除搜索后停在中段
+
+用户要求对搁置两周的 `docs/planning/Calm-统一架构方案-v2.md`「重新检查现状再评审」。
+先量了现状，全部是脚本/设备实测数据，评审结论待用户确认（见本条末尾的「数据」）。
+
+- **修：文件管理清除搜索词后列表停在中段**（`FileManagerScreen.kt`）。
+  LazyColumn 条目带 key，搜索词清空后条目从 1 个变回全部，它会「保持原可见条目还在原位」，
+  于是列表跳到那个文件所在的位置而不是回到顶部（实测：搜 `linovelib` 再清除，首行是该文件）。
+  - 加 `dirListState` + 「待回顶」标记：目录/搜索词变化时置位，**等新列表加载完**再滚到顶部。
+  - 第一版直接在 `LaunchedEffect(currentDir, query)` 里滚，无效——那一刻 `entries` 还是旧的
+    过滤结果，只有 1 项，滚到 0 等于没滚。必须挂在 `entries` 变化上。
+  - 删除/粘贴引起的刷新（`refreshTick`）不回顶，避免删一项列表就跳走。
+
+### 现状数据（2026-12-08 实测）
+
+**规模**：主代码 103 个文件 / 30,422 行。最大文件：`FileManagerScreen.kt` 2006、
+`MainActivity.kt` 1817、`BookParser.kt` 1528、`CalmWebViewContainer.kt` 1357。
+
+**构建**：增量 1~2 秒，带缓存的全量 26 秒。构建时间不是痛点。
+
+**包依赖**（按 import 统计）：顶层包之间有 5 对双向依赖——
+`browser↔core`、`browser↔identity`、`browser↔plugins`、`core↔plugins`、`core↔reader`。
+来源很集中：
+- `core/DataBackup.kt` 反向依赖 browser / reader / plugins（备份要读各处的数据）
+- `core/BackupSync.kt` → `reader.CloudSync`，而 `reader/CloudSync.kt` → `core.DataBackup`
+- 5 个 plugins 面板依赖 `browser.BrowserTabManager`；`CalmWebViewContainer` 依赖 plugins 的
+  广告拦截 / 用户脚本
+- `BrowserTabManager` ↔ `IdentityManager` 互引
+- 15 个文件直接 import 顶层的 `NetworkClient`；`downloader/CalmDownloadWorker`、
+  `media/CalmPlaybackService` 反向 import `MainActivity`
+
+**状态管理**：0 个 ViewModel、0 处 StateFlow。420 处 `mutableStateOf`（45 个文件），
+`MainActivity` 一个文件里 35 处状态 + 19 个导航/弹层开关变量。
+63 个 `object` 单例，5 处静态 `appContext` 持有。3 处 `runBlocking`。
+
+**存储**：DataStore 14 个文件（已基本收口到 `JsonListStore`），SharedPreferences 仍有 16 处（9 个文件）。
+
+**测试**：单测 18 个类。按包看——`core` 652 行、`reader/novel` 751 行，而
+`downloader`（3322 行）、`media`（2970 行）**单测为 0**，`plugins` 4645 行只有 107 行测试。
+设备测试 3 个文件。CI = 单测 + Lint（硬门禁）+ 发布构建；没有 ktlint / detekt。
+
+**方案回归清单里两条可量化的验收线，现在的代码已达标**（MuMu 实例 1）：
+
+| 验收项（方案原文） | 实测 |
+|---|---|
+| 20MB txt 秒开 | 20 MB / 641 章 / 12.8 万段，冷启动后点开 ≤2 秒显示正文；进程常驻 180~200 MB |
+| 1000+ 文件目录 ≤2s | 1500 个文件的目录，点击后首次抓屏（约 2 秒，含抓屏耗时）列表已显示 |
+| （附带）20MB 全书搜索 | 约 3 秒出结果，命中上限 200 处 |
 
 ## 2026-12-08｜下载器解析通道回归（MuMu 实测，无代码改动）
 

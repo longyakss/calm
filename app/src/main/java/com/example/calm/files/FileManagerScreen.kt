@@ -96,6 +96,21 @@ fun FileManagerScreen(
     var browseMode by remember { mutableStateOf("home") }
     var categoryFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var categoryLoading by remember { mutableStateOf(false) }
+    // 目录列表的滚动位置。换目录 / 搜索词变化时回到顶部：LazyColumn 的条目带 key，
+    // 清空搜索词后条目从 1 个变回全部，它会「保持原可见条目还在原位」，列表就停在中段
+    // （2026-12-08 实测：搜 linovelib 再清除，首行停在该文件而不是目录第一项）。
+    // 刷新（refreshTick，删除/粘贴后）不回顶，避免删一项列表就跳走。
+    // 注意时机：目录/搜索词变化那一刻 entries 还是旧数据，此时滚到顶部等于没滚；
+    // 必须挂起一个「待回顶」标记，等新列表加载完（entries 变化）再滚。
+    val dirListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var scrollToTopPending by remember { mutableStateOf(false) }
+    LaunchedEffect(browseMode, currentDir, query) { scrollToTopPending = true }
+    LaunchedEffect(entries) {
+        if (scrollToTopPending) {
+            scrollToTopPending = false
+            dirListState.scrollToItem(0)
+        }
+    }
 
     var showSortMenu by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
@@ -686,7 +701,7 @@ fun FileManagerScreen(
                 }
             }
             else -> {
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(state = dirListState, modifier = Modifier.fillMaxSize()) {
                     items(entries, key = { it.absolutePath }) { file ->
                         FileRow(
                             file = file,
