@@ -18,13 +18,14 @@ data class Segment(
 
 object SegmentCodec {
 
-    /** 均匀切分 [0, total) 为 count 段 */
+    /** 均匀切分 [0, total) 为 count 段。段数超过总字节数时按字节数切（避免出现长度 ≤0 的分段） */
     fun planLayout(total: Long, count: Int): List<Segment> {
-        val base = total / count
-        val extra = (total % count).toInt()
+        val n = count.toLong().coerceIn(1L, total.coerceAtLeast(1L)).toInt()
+        val base = total / n
+        val extra = (total % n).toInt()
         val list = mutableListOf<Segment>()
         var pos = 0L
-        for (i in 0 until count) {
+        for (i in 0 until n) {
             val len = base + (if (i < extra) 1L else 0L)
             list.add(Segment(i, pos, pos + len - 1, 0))
             pos += len
