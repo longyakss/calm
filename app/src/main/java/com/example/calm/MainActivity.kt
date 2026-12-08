@@ -88,6 +88,7 @@ import com.example.calm.reader.BookshelfStore
 import com.example.calm.reader.NovelReaderScreen
 import com.example.calm.reader.ShelfBook
 import com.example.calm.reader.comic.ComicReaderScreen
+import com.example.calm.core.rememberFlow
 
 /** 外部「用 Calm 打开」视频/音频的转交状态（ACTION_VIEW → CalmVideoPlayerScreen） */
 object ExternalPlay {
@@ -329,49 +330,74 @@ fun CalmBrowserShell() {
     var showAiChat by remember { mutableStateOf(false) }
     var showIdentitySheet by remember { mutableStateOf(false) }
     var showAdBlockRules by remember { mutableStateOf(false) }
-    val adBlockEnabled by com.example.calm.plugins.AdBlockManager.enabledFlow(context)
+    val adBlockEnabled by rememberFlow(context) { com.example.calm.plugins.AdBlockManager.enabledFlow(it) }
         .collectAsStateWithLifecycle(initialValue = false)
-    val adBlockRules by com.example.calm.plugins.AdBlockManager.customRulesFlow(context)
+    val adBlockRules by rememberFlow(context) { com.example.calm.plugins.AdBlockManager.customRulesFlow(it) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
-    /** 打开漫画（自动加入书架，进度记忆） */
-    fun openComic(file: File, initialPage: Int = 0, addToShelf: Boolean = true) {
-        // addToShelf=false:从文件管理临时打开,只读不收藏(书架不留条目)
-        if (addToShelf) {
-            readerScope.launch {
+    /**
+     * 漫画 / 小说共用的打开流程：先对齐书架再开阅读器。
+     * [resumeFrom] 给出阅读器起始位置：命中书架条目用条目里的进度，否则看是否新建了条目。
+     */
+    fun openBookOnShelf(
+        file: File,
+        addToShelf: Boolean,
+        type: String,
+        initialProgress: Int,
+        resumeFrom: (shelf: ShelfBook?, freshEntry: Boolean) -> Int
+    ) {
+        activeSubModule = SubModule.NONE
+        readerScope.launch {
+            val abs = file.absolutePath
+            val shelf = BookshelfStore.touchBook(context, abs, file.name)
+            var fresh = false
+            if (shelf == null && addToShelf) {
                 BookshelfStore.addBook(
                     context,
                     ShelfBook(
-                        path = file.absolutePath,
+                        path = abs,
                         name = file.name,
-                        type = BookshelfStore.TYPE_COMIC,
-                        lastPosition = initialPage
+                        type = type,
+                        lastChapter = if (type == BookshelfStore.TYPE_NOVEL) initialProgress else 0,
+                        lastPosition = if (type == BookshelfStore.TYPE_COMIC) initialProgress else 0
                     )
                 )
+                fresh = true
             }
+            val progress = resumeFrom(shelf, fresh)
+            if (type == BookshelfStore.TYPE_COMIC) openedComic = file to progress
+            else openedNovel = file to progress
         }
-        openedComic = file to initialPage
-        activeSubModule = SubModule.NONE
     }
 
-    /** 打开小说（默认加入书架；addToShelf=false 时仅临时阅读） */
-    fun openNovel(file: File, initialChapter: Int = 0, addToShelf: Boolean = true) {
-        if (addToShelf) {
-            readerScope.launch {
-                BookshelfStore.addBook(
-                    context,
-                    ShelfBook(
-                        path = file.absolutePath,
-                        name = file.name,
-                        type = BookshelfStore.TYPE_NOVEL,
-                        lastChapter = initialChapter
-                    )
-                )
-            }
+    /**
+     * 打开漫画（自动加入书架，进度记忆）。
+     *
+     * addToShelf=false：从文件管理临时打开，不新增书架条目；但这本漫画若本来就在书架上，
+     * 仍续上它的进度（见 [openNovel] 的说明）。
+     */
+    fun openComic(file: File, initialPage: Int = 0, addToShelf: Boolean = true) {
+        openBookOnShelf(file, addToShelf, BookshelfStore.TYPE_COMIC, initialPage) { shelf, fresh ->
+            if (shelf != null) shelf.lastPosition else if (fresh) initialPage else 0
         }
-        openedNovel = file to initialChapter
-        activeSubModule = SubModule.NONE
     }
+
+    /**
+     * 打开小说（默认加入书架；addToShelf=false 时仅临时阅读）。
+     *
+     * 2026-12-08 回归修复：原先「入书架」分支每次打开都用 `lastChapter = 入参` 的新条目
+     * 替换同书旧条目，章内位置被清零；「临时阅读」分支则完全不看书架。结果是文件改名后
+     * （书架条目旧路径失效，只能从文件管理打开）进度必丢，内容指纹在这条路上形同虚设。
+     * 现在统一先按 path / 指纹对齐书架条目（[BookshelfStore.touchBook]）：
+     * - 已在书架上 → 续它的进度，不替换条目（改名/移动则原地更新路径）
+     * - 不在书架上 → 入书架分支新增条目并记下入参进度；临时阅读从 0 开始
+     */
+    fun openNovel(file: File, initialChapter: Int = 0, addToShelf: Boolean = true) {
+        openBookOnShelf(file, addToShelf, BookshelfStore.TYPE_NOVEL, initialChapter) { shelf, fresh ->
+            if (shelf != null) shelf.lastChapter else if (fresh) initialChapter else 0
+        }
+    }
+
 
     // 所有标签关闭时回到主页
     LaunchedEffect(manager.tabs.size) {
@@ -415,7 +441,7 @@ fun CalmBrowserShell() {
     }
 
     // 常用网站：书签同步到主页的站点（优先显示）+ 内置默认
-    val savedQuickSites by BookmarkHistoryStore.quickSitesFlow(context)
+    val savedQuickSites by rememberFlow(context) { BookmarkHistoryStore.quickSitesFlow(it) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val quickSites = remember(savedQuickSites) {
         val builtin = listOf(
@@ -1537,7 +1563,7 @@ fun AddBookmarkDialog(
     onConfirm: (name: String, url: String, folder: String) -> Unit
 ) {
     val context = LocalContext.current
-    val folders by com.example.calm.browser.BookmarkHistoryStore.bookmarksFlow(context)
+    val folders by rememberFlow(context) { com.example.calm.browser.BookmarkHistoryStore.bookmarksFlow(it) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val existingFolders = remember(folders) { folders.map { it.folder }.filter { it.isNotBlank() }.distinct() }
 

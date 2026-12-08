@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.calm.browser.BrowserTabManager
 import kotlinx.coroutines.launch
+import com.example.calm.core.rememberFlow
 
 /**
  * 油猴脚本管理面板：粘贴导入 / 文件导入 .user.js、启停、删除
@@ -35,7 +36,7 @@ import kotlinx.coroutines.launch
 fun UserscriptSheet(manager: BrowserTabManager, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val scripts by UserscriptManager.scriptsFlow(context)
+    val scripts by rememberFlow(context) { UserscriptManager.scriptsFlow(it) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     var showEditor by remember { mutableStateOf(false) }
     var showMarket by remember { mutableStateOf(false) }

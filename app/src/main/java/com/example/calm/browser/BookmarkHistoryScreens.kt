@@ -45,6 +45,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.example.calm.core.rememberFlow
 
 
 /**
@@ -61,7 +62,7 @@ fun BookmarkScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val bookmarks by BookmarkHistoryStore.bookmarksFlow(context)
+    val bookmarks by rememberFlow(context) { BookmarkHistoryStore.bookmarksFlow(it) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     var menuTarget by remember { mutableStateOf<BookmarkItem?>(null) }
     var editorTarget by remember { mutableStateOf<BookmarkItem?>(null) }
@@ -168,7 +169,7 @@ fun BookmarkScreen(
                 }
             )
             // 同步到主页 / 取消同步：原来只能加不能撤
-            val quickSites by BookmarkHistoryStore.quickSitesFlow(context)
+            val quickSites by rememberFlow(context) { BookmarkHistoryStore.quickSitesFlow(it) }
                 .collectAsStateWithLifecycle(initialValue = emptyList())
             val syncedHome = quickSites.any { it.url == item.url }
             DropdownMenuItem(
@@ -268,7 +269,7 @@ private fun BookmarkEditorScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val allFolders = BookmarkHistoryStore.bookmarksFlow(context)
+    val allFolders = rememberFlow(context) { BookmarkHistoryStore.bookmarksFlow(it) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
         .value
         .map { it.folder }
@@ -477,7 +478,7 @@ private fun BookmarkRow(item: BookmarkItem, onClick: () -> Unit, onMenu: () -> U
 fun HistoryScreen(onClose: () -> Unit, onOpenUrl: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val history by BookmarkHistoryStore.historyFlow(context)
+    val history by rememberFlow(context) { BookmarkHistoryStore.historyFlow(it) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     var showClearConfirm by remember { mutableStateOf(false) }
 

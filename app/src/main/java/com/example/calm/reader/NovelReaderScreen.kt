@@ -53,6 +53,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import com.example.calm.core.rememberFlow
 
 /** 自定义网络 TTS API 配置（DataStore 持久化） */
 data class TtsNetworkConfig(
@@ -195,7 +196,7 @@ fun NovelReaderScreen(
             readerListState.scrollToItem(0)
         }
     }
-    val marks by ReaderMarks.marksFlow(context, book.absolutePath)
+    val marks by rememberFlow(context, book.absolutePath) { ReaderMarks.marksFlow(it, book.absolutePath) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     var showMarks by remember { mutableStateOf(false) }
     // 功能清单 #11：EPUB 原版排版(WebView 渲染,保留自带 CSS/字体/图片)

@@ -39,6 +39,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import java.io.File
+import com.example.calm.core.rememberFlow
 
 /**
  * 下载管理界面
@@ -76,14 +77,14 @@ fun DownloadCenterScreen(
     var showPdfPreview by remember { mutableStateOf<java.io.File?>(null) }
     var showKeepAlive by remember { mutableStateOf(false) }
     var showSpeedLimit by remember { mutableStateOf(false) }
-    val speedLimitKbps by DownloadSettings.speedLimitFlow(context)
+    val speedLimitKbps by rememberFlow(context) { DownloadSettings.speedLimitFlow(it) }
         .collectAsStateWithLifecycle(initialValue = 0)
     val scope = rememberCoroutineScope()
 
     val tasks by DownloadManager.observeAll()
         .collectAsStateWithLifecycle(initialValue = emptyList())
     // 闭环「下载 → 书架」：已完成电子书未入架时提示一键加入
-    val shelfPaths by com.example.calm.reader.BookshelfStore.booksFlow(context)
+    val shelfPaths by rememberFlow(context) { com.example.calm.reader.BookshelfStore.booksFlow(it) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     // 书架路径集合只在书架变化时重建（原先每次重组都 map+toSet）
     val shelfSet = remember(shelfPaths) { shelfPaths.mapTo(HashSet()) { it.path } }

@@ -56,6 +56,7 @@ import org.xmlpull.v1.XmlPullParserFactory
 import java.io.File
 import java.io.StringReader
 import java.nio.charset.Charset
+import com.example.calm.core.rememberFlow
 
 /** RSS 文章 */
 data class RssItem(
@@ -170,7 +171,7 @@ fun RssReaderScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val feeds by RssSourceStore.feedsFlow(context)
+    val feeds by rememberFlow(context) { RssSourceStore.feedsFlow(it) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
     var items by remember { mutableStateOf<List<RssItem>>(emptyList()) }

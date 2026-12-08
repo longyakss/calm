@@ -45,6 +45,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import com.example.calm.core.rememberFlow
 
 /** 书架条目 */
 data class ShelfBook(
@@ -122,6 +123,29 @@ object BookshelfStore {
         }
     }
 
+    /**
+     * 打开一本书时把书架条目和磁盘现状对齐，**不新增条目**；返回命中的条目，不在书架上返回 null。
+     *
+     * 命中方式与进度一致：path 或内容指纹（老数据指纹现场回填）。文件被改名 / 移动后
+     * 靠指纹认出，并把条目的 path / name 原地改成新值（保持书架排序，进度、书签身份不动）。
+     * 临时阅读（文件管理打开、不入书架）也走这里：书本来就在书架上时进度才续得上。
+     */
+    suspend fun touchBook(context: Context, path: String, name: String): ShelfBook? =
+        withContext(Dispatchers.IO) {
+            val fid = BookFingerprint.ofPath(path)
+            val hit = currentBooks(context).map { withFingerprint(it) }
+                .firstOrNull { it.path == path || (fid.isNotBlank() && it.bookId == fid) }
+                ?: return@withContext null
+            if (hit.path == path && hit.name == name) return@withContext hit
+            val moved = hit.copy(
+                path = path,
+                name = name,
+                bookId = hit.bookId.ifBlank { fid }
+            )
+            store.edit(context) { list -> list.map { if (sameBook(it, hit)) moved else it } }
+            moved
+        }
+
     suspend fun removeBook(context: Context, path: String) {
         store.edit(context) { list ->
             // path 直接命中；或算指纹后与条目 bookId 命中（改名后仍能删对）
@@ -190,7 +214,7 @@ fun BookshelfScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val books by BookshelfStore.booksFlow(context)
+    val books by rememberFlow(context) { BookshelfStore.booksFlow(it) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     var tab by rememberSaveable { mutableIntStateOf(0) } // 0 小说 / 1 漫画
     var showMoreMenu by remember { mutableStateOf(false) }
@@ -293,7 +317,7 @@ fun BookshelfScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "书架空空如也\n从「文件管理」打开小说或漫画后会自动加入书架",
+                    text = "书架空空如也\n点右上角「⋮」添加本地电子书、文档或漫画",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.outline
                 )
@@ -440,7 +464,7 @@ fun BookshelfScreen(
 @Composable
 private fun CloudSyncSheet(context: android.content.Context, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val saved by CloudSync.configFlow(context).collectAsState(initial = WebDavConfig())
+    val saved by rememberFlow(context) { CloudSync.configFlow(it) }.collectAsState(initial = WebDavConfig())
     var url by remember { mutableStateOf("") }
     var user by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
@@ -448,7 +472,7 @@ private fun CloudSyncSheet(context: android.content.Context, onDismiss: () -> Un
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     var lastSync by remember { mutableStateOf("") }
-    val autoDays by BackupSync.intervalFlow(context).collectAsState(initial = 0)
+    val autoDays by rememberFlow(context) { BackupSync.intervalFlow(it) }.collectAsState(initial = 0)
 
     LaunchedEffect(saved) {
         if (saved.url.isNotBlank() && url.isBlank()) {

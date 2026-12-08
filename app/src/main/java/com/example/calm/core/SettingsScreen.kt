@@ -77,7 +77,7 @@ fun SettingsScreen(
     val shieldAlpha = ThemeManager.eyeShieldAlpha
 
     // 广告屏蔽开关（实时流）
-    val adBlockEnabled by com.example.calm.plugins.AdBlockManager.enabledFlow(context)
+    val adBlockEnabled by rememberFlow(context) { com.example.calm.plugins.AdBlockManager.enabledFlow(it) }
         .collectAsStateWithLifecycle(initialValue = false)
 
     Column(
