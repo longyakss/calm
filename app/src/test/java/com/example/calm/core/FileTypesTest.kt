@@ -134,7 +134,33 @@ class FileTypesTest {
     }
 
     @Test
-    fun `naturalCompare 数字段按数值比较`() {        val src = listOf("10.png", "2.png", "1.png", "001.png")
+    fun `downloadFolderFor 视频一律进 Videos`() {
+        // 2026-12-08 统一：曾经出现 /Download/视频/ 与 /Download/Videos/ 并存（B 站 vs YouTube）。
+        // video 集合里每个扩展名都必须落到 Videos，且目录名是全英常量。
+        assertEquals("Videos", FileTypes.DOWNLOAD_DIR_VIDEO)
+        assertEquals("Videos", FileTypes.downloadFolderFor("a.mp4"))
+        assertEquals("Videos", FileTypes.downloadFolderFor("a.MKV"))
+        assertEquals("Videos", FileTypes.downloadFolderFor("a.webm"))
+        // m3u8 清单本身不算视频分类，但 DownloadManager 入库前会把它改名成 .mp4 再取目录
+        assertEquals("Others", FileTypes.downloadFolderFor("a.m3u8"))
+        assertEquals("Videos", FileTypes.downloadFolderFor("a.mp4"))
+        // 带 query 的 URL 也要能认出扩展名
+        assertEquals("Videos", FileTypes.downloadFolderFor("https://x/a.mp4?token=1"))
+        // 其他分类保持全英
+        assertEquals("Music", FileTypes.downloadFolderFor("a.mp3"))
+        assertEquals("Pictures", FileTypes.downloadFolderFor("a.png"))
+        assertEquals("Documents", FileTypes.downloadFolderFor("a.pdf"))
+        assertEquals("Archives", FileTypes.downloadFolderFor("a.zip"))
+        // 不应再出现中文目录名
+        listOf("a.mp4", "a.mp3", "a.png", "a.pdf", "a.zip", "a.apk", "a.bin").forEach {
+            val dir = FileTypes.downloadFolderFor(it)
+            assertTrue("目录名应为全英: $dir", dir.all { c -> !c.isLetter() || c.code < 128 })
+        }
+    }
+
+    @Test
+    fun `naturalCompare 数字段按数值比较`() {
+        val src = listOf("10.png", "2.png", "1.png", "001.png")
         // 数值相等（1 与 001）时比较器返回 0，保持原有相对顺序（稳定排序），不额外细化
         assertEquals(listOf("1.png", "001.png", "2.png", "10.png"), src.sortedWith(FileTypes.naturalOrder))
         val chapter = listOf("ch10/x", "ch9/x", "ch100/x", "ch2/x")

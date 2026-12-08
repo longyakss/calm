@@ -83,6 +83,9 @@ object FileTypes {
     fun isImage(nameOrUrl: String) = extOf(nameOrUrl) in image
     fun isEbook(nameOrUrl: String) = extOf(nameOrUrl) in ebook
 
+    /** 下载分类子目录名（全英，避免在汉字系统上出现 `/Download/视频/` 与 `/Download/Videos/` 并存） */
+    const val DOWNLOAD_DIR_VIDEO = "Videos"
+
     /** 能否用内置播放器打开（`mpd` 不算：缺 media3-dash 依赖） */
     fun isPlayable(nameOrUrl: String) = extOf(nameOrUrl) in playable
 
@@ -90,9 +93,12 @@ object FileTypes {
      * 下载分类子目录（合并自 `DownloadManager.typeFolder`）。
      *
      * 行为变化（有意为之）：`.mpd` 由 Others 变 Videos；`.jar/.cbz` 由 Others 变 Archives。
+     *
+     * 目录名一律全英：[DOWNLOAD_DIR_VIDEO] 等常量是唯一出处（2026-12-08 统一为 `Videos`，
+     * 旧的 `Download/视频/` 不再写入；历史文件留在原处不动）。
      */
     fun downloadFolderFor(fileNameOrUrl: String): String = when (extOf(fileNameOrUrl)) {
-        in video -> "Videos"
+        in video -> DOWNLOAD_DIR_VIDEO
         in audio -> "Music"
         in image -> "Pictures"
         in document -> "Documents"
