@@ -87,7 +87,7 @@
 
 | 项 | 状态 |
 |---|---|
-| MuMu 实例 1 adb 端口 | **16417**（会变）。**以 `MuMuManager.exe info -v 1` 的 `adb_port` 为准** |
+| MuMu 实例 1 adb 端口 | 当前 **16416**（会变）。**每次先 `MuMuManager.exe info -v 1` 看 `adb_port`**；实例被关停过就用 `control -v 1 launch` 拉起 |
 | MuMuManager | `C:\Game\mumu\MuMuPlayer\nx_main\MuMuManager.exe`（`info` / `control -v 1 restart`） |
 | 设备上的代理 | 已清除（`http_proxy :0`、reverse 已删）。测外网时要重新挂：`adb reverse tcp:7897 tcp:7897` + `settings put global http_proxy 127.0.0.1:7897` |
 | ML Kit 语言包 | 英→中模型已下载到实例 1，以后翻译不用再等 |

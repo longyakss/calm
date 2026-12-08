@@ -76,8 +76,65 @@ class FileTypesTest {
     }
 
     @Test
-    fun `naturalCompare 数字段按数值比较`() {
-        val src = listOf("10.png", "2.png", "1.png", "001.png")
+    fun `truncateSafely 不切出半截括号`() {
+        // 2026-12-08 实测：…(Official Video) (4K Remaster) 被切成 …(4K Remas，再接 _144p 就成 …(O_144p.mp4
+        val title = "Rick Astley_-_Never Gonna Give You Up (Official Video) (4K Remaster)"
+        val out = FileTypes.truncateSafely(title, 40)
+        assertTrue("不应以半个括号结尾: $out", out.count { it == '(' } == out.count { it == ')' })
+        assertFalse(out.contains("Remas)"))
+        assertTrue("截断后应保留词边界: $out", !out.endsWith("(") && !out.endsWith("-") && !out.endsWith("_"))
+    }
+
+    @Test
+    fun `truncateSafely 按词边界截断`() {
+        val out = FileTypes.truncateSafely("alpha_beta_gamma_delta_eps", 18)
+        assertTrue("应在词中间边界结束: $out", out == "alpha_beta_gamma" || out == "alpha_beta_gamma_")
+        assertTrue(out.length <= 18)
+    }
+
+    @Test
+    fun `truncateSafely 中文按码点数不按 UTF16 单元`() {
+        val title = "这是一个很长很长的中文视频标题需要被合理截断掉"
+        val out = FileTypes.truncateSafely(title, 10)
+        assertEquals(10, out.codePointCount(0, out.length))
+        assertEquals(title.substring(0, 10), out) // 中文无词边界，硬切到第 10 个字
+    }
+
+    @Test
+    fun `truncateSafely 不切坏 emoji 代理对`() {
+        val s = "猫猫猫猫猫\uD83D\uDC31\uD83D\uDC31"
+        val out = FileTypes.truncateSafely(s, 6)
+        assertEquals(6, out.codePointCount(0, out.length))
+        assertFalse("不能留下孤立代理单元", out.any { it.isSurrogate() && out.count { c -> c.isSurrogate() } % 2 != 0 })
+        assertEquals("猫猫猫猫猫\uD83D\uDC31", out)
+    }
+
+    @Test
+    fun `truncateSafely 足够短时原样返回`() {
+        assertEquals("abc", FileTypes.truncateSafely("abc", 40))
+        assertEquals("资源", FileTypes.truncateSafely("  ", 40))
+        assertEquals("资源", FileTypes.truncateSafely("___", 40))
+    }
+
+    @Test
+    fun `truncateSafely 方括号与全角括号同样补齐`() {
+        listOf("a [b c d] e", "a （b c d） e").forEach { s ->
+            val out = FileTypes.truncateSafely(s, 7)
+            val hasOpen = out.any { it == '[' || it == '（' }
+            val hasClose = out.any { it == ']' || it == '）' }
+            assertTrue("括号应成对或整段丢弃: $out", hasOpen == hasClose)
+        }
+    }
+
+    @Test
+    fun `sanitizeName 走同样的安全截断`() {
+        val out = FileTypes.sanitizeName("Rick Astley_-_Never Gonna Give You Up (Official Video) (4K Remaster)")
+        assertTrue(out.length <= 40)
+        assertEquals(out.count { it == '(' }, out.count { it == ')' })
+    }
+
+    @Test
+    fun `naturalCompare 数字段按数值比较`() {        val src = listOf("10.png", "2.png", "1.png", "001.png")
         // 数值相等（1 与 001）时比较器返回 0，保持原有相对顺序（稳定排序），不额外细化
         assertEquals(listOf("1.png", "001.png", "2.png", "10.png"), src.sortedWith(FileTypes.naturalOrder))
         val chapter = listOf("ch10/x", "ch9/x", "ch100/x", "ch2/x")

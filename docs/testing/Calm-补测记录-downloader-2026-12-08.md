@@ -71,9 +71,46 @@
 
 ---
 
-## 五、下一批
+## 五、第二批：文件名截断（2026-12-08 续）
+
+设备回归时发现 YouTube 下载的文件名是 `…(O_144p.mp4`。顺着查到根因在 `core/FileTypes.sanitizeName`：
+
+- 原实现 `raw.replace(非法字符).take(maxLen)`，两个问题：
+  1. `take()` 按 **UTF-16 单元**切：遇到 emoji 会切出半个代理对（乱码文件名），中文也只算一半长度；
+  2. 切点**无视括号**：`…(4K Remaster)` 被切成 `…(4K Remas` 再 `trim('_',' ')`，尾部没被去掉，
+     后面再接 `_144p` 就成了 `…(O_144p` 这种半截括号名。
+- 修法：新增 `truncateSafely`——按码点截断 → 回退到最近词边界（后半个窗口内）→ 丢弃未配对括号之后的部分。
+- 这个函数的 5 个调用方（YouTube / B 站 / 网页另存 / 抓图打包 / WebView 下载）全部受益。
+
+**测试**：`FileTypesTest` 新增 7 例：半截括号、词边界、中文按码点、emoji 不切坏、短串原样返回、
+方括号与全角括号同样补齐、`sanitizeName` 走同一路径。
+
+**设备实测**（MuMu，YouTube 经代理，同一视频同一档 144p）：
+
+| | 文件名 |
+|---|---|
+| 修前 | `Rick_Astley_-_Never_Gonna_Give_You_Up_(O_144p.mp4` |
+| 修后 | `Rick_Astley_-_Never_Gonna_Give_You_Up_144p.mp4` |
+
+两份文件字节数一致（5,493,822），轨道齐全（`avc1` + `mp4a`），只是命名不同。
+代价是括号里的内容被整体丢弃——这是「宁可不写，也不写半截」的取舍。
+
+---
+
+## 六、结果（含第二批）
+
+| 指标 | 前 | 后 |
+|---|---|---|
+| 单测总数 | 161 | **192**（+31） |
+| 测试类 | 18 | 20 |
+| `downloader` 单测 | 0 | 24 例 |
+| 整套单测本地耗时 | — | 约 6 秒 |
+
+---
+
+## 七、下一批
 
 1. `media`：先做可测性重构（把 `SharedPreferences` / `Context` 抽成参数），再测
    `VideoQualityPolicy.apply/modeOf`、`PlaybackDiagnostics.diagnose` 的错误分类、`PiPControls` 的动作映射。
-2. `downloader`：`YouTubeResolver` 的清晰度筛选与文件名生成、`BilibiliResolver.bvidFrom`、`DownloadSpeedLimit` 的令牌计算。
-   （YouTube 文件名截断问题见 ARCHITECTURE 已知问题 #11，补测时一并修）
+2. `downloader`：`YouTubeResolver` 的清晰度筛选、`BilibiliResolver.bvidFrom`、`DownloadSpeedLimit` 的令牌计算。
+3. 落盘目录统一（B 站 `视频/` vs YouTube `Videos/`），见 ARCHITECTURE 已知问题 #10。

@@ -112,15 +112,49 @@ object FileTypes {
      * 合并前这段正则出现在 5 处（DownloadManager × 2、BatchImageGrabberSheet、BrowserTabManager、
      * CalmWebViewContainer），各自 `take(40)` 或 `take(60)` 不等。
      *
+     * 截断默认按**字符数**（码点）而不是 UTF-16 单元：`take()` 数的是单元，
+     * 遇到 emoji 可能切出半个代理对（生成乱码文件名），中文标题也因此少算一半长度。
+     *
      * 注意：**故意不剥离站点后缀**（`- YouTube` / `- Bilibili`）。原实现里有几处顺手剥离，
      * 但那属于「标题美化」而不是「文件名安全」，统一进来会悄悄改变已下载文件的命名习惯，另行处理。
      */
     fun sanitizeName(raw: String, maxLen: Int = 40, fallback: String = "资源"): String =
-        raw.replace(ILLEGAL_CHARS, "_")
-            .trim('_', ' ')
-            .take(maxLen)
-            .trim('_', ' ')
-            .ifBlank { fallback }
+        truncateSafely(raw.replace(ILLEGAL_CHARS, "_").trim('_', ' '), maxLen, fallback)
+
+    /**
+     * 按码点截断，且不破坏括号配对（2026-12-08 修 YouTube 文件名截断）：
+     * 原 `take(n)` 按 UTF-16 单元切，且切点无视括号，`…(4K Remaster)` 被切成 `…(4K Remas`；
+     * 标题后再接 `_144p` 就成了 `…_144p.mp4` 这种「少了一半括号」的怪名。
+     *
+     * 规则：字符数够短则原样返回；需要截断时先切到 maxLen，再回退到最近一个完整的
+     * 「词边界」（`_` / 空格 / 连字符等），找不到就硬切，最后补齐未闭合的括号。
+     */
+    internal fun truncateSafely(cleaned: String, maxLen: Int, fallback: String = "资源"): String {
+        val trimmed = cleaned.trim('_', ' ')
+        if (trimmed.codePointCount(0, trimmed.length) <= maxLen) return trimmed.ifBlank { fallback }
+        // 按码点取前 maxLen 个
+        val cut = trimmed.offsetByCodePoints(0, maxLen)
+        var head = trimmed.substring(0, cut)
+        // 回退到最近的词边界（只在后半段内找，避免截得太短）
+        val boundary = head.lastIndexOfAny(charArrayOf('_', ' ', '-', '.', ',', '，'))
+        if (boundary >= maxLen / 2) head = head.substring(0, boundary)
+        head = head.trim('_', ' ', '-', '.')
+        // 补齐未闭合的括号：直接丢弃尾部不配对的左括号之后的部分，避免半截括号
+        head = dropUnclosedBracketTail(head)
+        return head.ifBlank { fallback }
+    }
+
+    /** 从左往右匹配 `(`/`[`/`（`/`【`，遇到不配对的左括号就截断到它之前 */
+    private fun dropUnclosedBracketTail(s: String): String {
+        val pairs = mapOf('(' to ')', '[' to ']', '（' to '）', '【' to '】')
+        val closers = pairs.values.toSet()
+        val stack = ArrayDeque<Int>()
+        for ((i, ch) in s.withIndex()) {
+            if (ch in pairs) stack.addLast(i)
+            else if (ch in closers && stack.isNotEmpty()) stack.removeLast()
+        }
+        return if (stack.isEmpty()) s else s.substring(0, stack.first()).trim('_', ' ', '-', '.', ',', '，')
+    }
 
     // ================= 自然排序 =================
 

@@ -362,7 +362,7 @@ OpenAI 兼容接口（Ollama 同此路径）：配置 baseUrl/apiKey/model/系�
 8. **UA 净化漏删末尾 `wv` 标记**（2026-12-02 发现）：`identity/IdentityManager.kt:sanitizedDefaultUa` 只做 `.replace("; wv", "")`，但 Android 10+ 主流 WebView UA 形态是 `... Safari/537.36 wv`（**空格**分隔，非分号），导致 `wv` 标记在相当一部分设备上**未被剥离**——而该功能的用途正是避免站点识别 WebView 后降级（踩坑经验 #2 记录轻小说文库正文只显示 104 字符即此因）。✅ 已修复（2026-12-02，`IdentityManager.sanitizeUa` 同时处理 `" wv"` 与 `"; wv"`；本条状态 2026-12-08 补正）。
 9. **阅读器加载中点击穿透到浏览器** ✅ 已修复（2026-12-03）：阅读器是叠在浏览器内容区上面的覆盖层，`openNovel` 把子模块置回 `NONE` 后底下重新组合出网页 WebView；加载态的阅读器内容区只有一圈进度指示器、没有 pointer-input，Compose 命中测试直接跳过它，点击落到网页上（表现为「加载中点屏幕，浏览器打开网页」）。修法：`Modifier.blockTouchPassthrough()` 挂到四个阅读器根节点 + 覆盖层打开期间内容区留空（见 #2.4、#7 约束 6）。正文渲染完成后原本没漏，只是因为 `SelectionContainer` 自带的 pointerInput 碰巧盖住了。
 10. **视频下载落盘目录不统一**（2026-12-08 实测）：B 站解析下载进 `Download/视频/`，YouTube 解析下载进 `Download/Videos/`。
-11. **YouTube 下载文件名截断不对劲**（2026-12-08 实测）：标题 `…(Official Video) (4K Remaster)` 被截成 `…(O_144p.mp4`，括号内容被吃掉且没加省略。
+11. **YouTube 下载文件名截断不对劲** ✅ 已修复（2026-12-08）：`FileTypes.sanitizeName` 原用 `take(n)` 按 UTF-16 单元硬切、无视括号，`…(Official Video) (4K Remaster)` 被切成 `…(O`。现改为 `truncateSafely`：按码点截断（不会切坏 emoji）、先回退到词边界、再丢弃未配对括号之后的部分。实测旧 `…_(O_144p.mp4` → 新 `…_144p.mp4`。
 12. **`WebDebugBridge` receiver 泄漏**（2026-12-08 实测）：Activity 重建时系统报 `IntentReceiverLeaked`，`core/WebDebugBridge.kt:44` 注册后未注销。仅 debug 构建启用，release 不受影响。
 13. **网页翻译会翻到页面自身的 UI 文字**（如维基的「Article / Talk」页签，它们不在 `nav/header` 里）。可接受，暂不处理。
 
